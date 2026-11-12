@@ -52,17 +52,8 @@ export const SUPER_ADMIN_PROFILE = {
   avatarInitials: 'SL',
 } as const;
 
+/** Local demo accounts for the Business Owner portal only. Super Admin uses Firebase Auth. */
 export const DEMO_ACCOUNTS = {
-  superAdmin: {
-    uid: 'USR-ADM-001',
-    fullName: 'Sililo Lubinda',
-    email: 'sililo.lubinda@tellerbud.co.zm',
-    password: 'password123',
-    role: 'super_admin' as const,
-    roleLabel: 'TellerBud Admin',
-    initials: 'SL',
-    accountStatus: 'Active' as const,
-  },
   businessOwner: {
     uid: 'USR-BO-001',
     fullName: 'Chileshe Mwamba',

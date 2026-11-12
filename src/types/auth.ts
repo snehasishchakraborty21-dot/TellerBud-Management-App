@@ -5,6 +5,9 @@ export type UserRole =
   | 'agent'
   | 'auditor';
 
+/** Where the authenticated session originated. Super Admin must be Firebase. */
+export type AuthSource = 'firebase' | 'local';
+
 export interface AuthenticatedUser {
   uid: string;
   fullName: string;
@@ -15,6 +18,7 @@ export interface AuthenticatedUser {
   businessName?: string;
   initials: string;
   accountStatus: 'Active' | 'Suspended' | 'Pending';
+  authSource?: AuthSource;
 }
 
 export interface AuthContextType {
@@ -26,7 +30,7 @@ export interface AuthContextType {
     password: string,
     portalRole: UserRole
   ) => Promise<{ success: boolean; error?: string; roleMismatch?: boolean }>;
-  logout: () => void;
+  logout: () => Promise<void>;
   isLoading: boolean;
   isCheckingAuth: boolean;
 }

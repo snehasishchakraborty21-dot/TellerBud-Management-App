@@ -92,10 +92,10 @@ function RootRedirect() {
   if (!currentUser) {
     return <Navigate to="/login" replace />;
   }
-  if (currentUser.role === 'business_owner') {
-    return <Navigate to="/business-owner/dashboard" replace />;
+  if (currentUser.role === 'super_admin' && currentUser.authSource === 'firebase') {
+    return <Navigate to="/super-admin/dashboard" replace />;
   }
-  return <Navigate to="/super-admin/dashboard" replace />;
+  return <Navigate to="/business-owner/dashboard" replace />;
 }
 
 /**
@@ -107,10 +107,10 @@ function PublicLoginRoute() {
     return <LoadingState message="Loading portal..." />;
   }
   if (currentUser) {
-    if (currentUser.role === 'business_owner') {
-      return <Navigate to="/business-owner/dashboard" replace />;
+    if (currentUser.role === 'super_admin' && currentUser.authSource === 'firebase') {
+      return <Navigate to="/super-admin/dashboard" replace />;
     }
-    return <Navigate to="/super-admin/dashboard" replace />;
+    return <Navigate to="/business-owner/dashboard" replace />;
   }
   return <LoginPage />;
 }
@@ -126,10 +126,10 @@ function LegacyRedirect({ defaultSuperAdminPath, defaultBusinessOwnerPath }: { d
   if (!currentUser) {
     return <Navigate to="/login" replace />;
   }
-  if (currentUser.role === 'business_owner') {
-    return <Navigate to={defaultBusinessOwnerPath} replace />;
+  if (currentUser.role === 'super_admin' && currentUser.authSource === 'firebase') {
+    return <Navigate to={defaultSuperAdminPath} replace />;
   }
-  return <Navigate to={defaultSuperAdminPath} replace />;
+  return <Navigate to={defaultBusinessOwnerPath} replace />;
 }
 
 function TellerbudAdminBusinessIdRedirect() {
