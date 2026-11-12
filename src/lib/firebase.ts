@@ -1,5 +1,10 @@
 import { FirebaseApp, getApp, getApps, initializeApp } from 'firebase/app';
 import { Auth, connectAuthEmulator, getAuth } from 'firebase/auth';
+import {
+  Functions,
+  connectFunctionsEmulator,
+  getFunctions,
+} from 'firebase/functions';
 
 /**
  * Client-only Firebase configuration for project tellerbud-65534.
@@ -22,7 +27,14 @@ const firebaseConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID as string | undefined,
 };
 
+const FUNCTIONS_REGION = 'us-central1';
+
 let authEmulatorConnected = false;
+let functionsEmulatorConnected = false;
+
+function envFlagTrue(value: string | undefined): boolean {
+  return String(value || '').toLowerCase() === 'true';
+}
 
 export function isFirebaseClientConfigured(): boolean {
   return Boolean(
@@ -31,6 +43,32 @@ export function isFirebaseClientConfigured(): boolean {
       firebaseConfig.messagingSenderId &&
       firebaseConfig.projectId
   );
+}
+
+export function isAuthEmulatorEnabled(): boolean {
+  return (
+    import.meta.env.DEV &&
+    envFlagTrue(import.meta.env.VITE_USE_FIREBASE_AUTH_EMULATOR)
+  );
+}
+
+export function isFunctionsEmulatorEnabled(): boolean {
+  return (
+    import.meta.env.DEV &&
+    envFlagTrue(import.meta.env.VITE_USE_FIREBASE_FUNCTIONS_EMULATOR)
+  );
+}
+
+/** Pure guard: never mix an Auth emulator session with production Functions. */
+export function assertAuthEmulatorNotAgainstProductionFunctions(
+  authEmulator: boolean,
+  functionsEmulator: boolean
+): void {
+  if (authEmulator && !functionsEmulator) {
+    throw new Error(
+      'Auth emulator is enabled but Functions emulator is not. Refusing to call production Functions with an emulator Auth session. Set VITE_USE_FIREBASE_FUNCTIONS_EMULATOR=true for local development.'
+    );
+  }
 }
 
 function assertClientConfig(): void {
@@ -59,12 +97,7 @@ export function getFirebaseApp(): FirebaseApp {
 export function getFirebaseAuth(): Auth {
   const auth = getAuth(getFirebaseApp());
 
-  const useEmulator =
-    import.meta.env.DEV &&
-    String(import.meta.env.VITE_USE_FIREBASE_AUTH_EMULATOR || '').toLowerCase() ===
-      'true';
-
-  if (useEmulator && !authEmulatorConnected) {
+  if (isAuthEmulatorEnabled() && !authEmulatorConnected) {
     const host =
       (import.meta.env.VITE_FIREBASE_AUTH_EMULATOR_HOST as string | undefined) ||
       '127.0.0.1:9099';
@@ -75,6 +108,39 @@ export function getFirebaseAuth(): Auth {
   return auth;
 }
 
+/**
+ * Callable Functions in us-central1.
+ * Refuses Auth-emulator sessions against production Functions.
+ */
+export function getFirebaseFunctions(): Functions {
+  assertClientConfig();
+
+  assertAuthEmulatorNotAgainstProductionFunctions(
+    isAuthEmulatorEnabled(),
+    isFunctionsEmulatorEnabled()
+  );
+
+  const functions = getFunctions(getFirebaseApp(), FUNCTIONS_REGION);
+
+  if (isFunctionsEmulatorEnabled() && !functionsEmulatorConnected) {
+    const host =
+      (import.meta.env.VITE_FIREBASE_FUNCTIONS_EMULATOR_HOST as
+        | string
+        | undefined) || '127.0.0.1';
+    const port = Number(
+      import.meta.env.VITE_FIREBASE_FUNCTIONS_EMULATOR_PORT || 5001
+    );
+    connectFunctionsEmulator(functions, host, port);
+    functionsEmulatorConnected = true;
+  }
+
+  return functions;
+}
+
 export function getFirebaseProjectId(): string {
   return firebaseConfig.projectId || 'tellerbud-65534';
+}
+
+export function getFunctionsRegion(): string {
+  return FUNCTIONS_REGION;
 }

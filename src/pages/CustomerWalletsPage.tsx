@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
-import { CheckCircle2, ShieldAlert } from 'lucide-react';
+import { Banknote, CheckCircle2, ShieldAlert } from 'lucide-react';
 import {
   CustomerWalletRecord,
   CustomerWalletSummary,
@@ -253,6 +253,24 @@ export const CustomerWalletsPage: React.FC = () => {
         id="frozen-customer-wallets-top-section"
         className="shrink-0 space-y-2.5 bg-[#FAFAFA]"
       >
+        {/* Live credit entry — separate from mock listing balances */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-cyan-100 bg-cyan-50/40 px-3 py-2.5">
+          <p className="text-[11px] sm:text-xs text-slate-600 leading-relaxed">
+            <span className="font-semibold text-[#0D93AA]">Live action:</span> Credit a
+            Firebase customer wallet by phone. Listing rows below remain mock/demo data
+            and are not used as verified balances or customer IDs.
+          </p>
+          <button
+            type="button"
+            id="btn-credit-customer-wallet"
+            onClick={() => navigate('/super-admin/wallets/credit-customer-wallet')}
+            className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-[#0D93AA] hover:bg-[#0b8296] rounded-lg shadow-2xs transition-colors shrink-0 whitespace-nowrap"
+          >
+            <Banknote size={14} />
+            <span>Credit Customer Wallet</span>
+          </button>
+        </div>
+
         {/* 1. Compact KPI Cards */}
         <CustomerWalletKpiCards
           summary={summary}

@@ -155,6 +155,13 @@ export const AdminLayout: React.FC = () => {
     }
 
     if (
+      pathname === '/super-admin/wallets/credit-customer-wallet' ||
+      pathname.endsWith('/wallets/credit-customer-wallet')
+    ) {
+      return 'Credit Customer Wallet';
+    }
+
+    if (
       pathname.includes('/wallets/customers/') &&
       pathname !== '/super-admin/wallets/customers'
     ) {

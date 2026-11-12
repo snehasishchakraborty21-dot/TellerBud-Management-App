@@ -153,6 +153,12 @@ export const SUPER_ADMIN_NAVIGATION_CONFIG: NavGroup[] = [
         icon: Wallet,
       },
       {
+        id: 'credit-customer-wallet',
+        label: 'Credit Customer Wallet',
+        path: '/super-admin/wallets/credit-customer-wallet',
+        icon: Banknote,
+      },
+      {
         id: 'customer-withdrawals',
         label: 'Customer Withdrawals',
         path: '/super-admin/wallets/customer-withdrawals',

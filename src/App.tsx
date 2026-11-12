@@ -52,6 +52,7 @@ import { TabletPhysicalOnboardingPage } from './pages/TabletPhysicalOnboardingPa
 import { WebsiteBusinessSignUpPage } from './pages/WebsiteBusinessSignUpPage';
 import { CustomerWalletsPage } from './pages/CustomerWalletsPage';
 import { CustomerWalletDetailPage } from './pages/CustomerWalletDetailPage';
+import { CreditCustomerWalletPage } from './pages/CreditCustomerWalletPage';
 import { BusinessGlobalWalletsPage } from './pages/BusinessGlobalWalletsPage';
 import { BusinessGlobalWalletDetailPage } from './pages/BusinessGlobalWalletDetailPage';
 import { WalletFundingPage } from './pages/WalletFundingPage';
@@ -149,6 +150,7 @@ function AppRoutes() {
     '/super-admin/operations/requests',
     '/super-admin/wallets/customers',
     '/super-admin/customer-wallets',
+    '/super-admin/wallets/credit-customer-wallet',
     '/super-admin/wallets/add-funds',
     '/super-admin/wallets/funding',
     '/super-admin/wallet-funding',
@@ -318,6 +320,10 @@ function AppRoutes() {
 
         {/* Customer Wallets */}
         <Route path="wallets/customers" element={<CustomerWalletsPage />} />
+        <Route
+          path="wallets/credit-customer-wallet"
+          element={<CreditCustomerWalletPage />}
+        />
         <Route path="wallets/customers/:walletId" element={<CustomerWalletDetailPage />} />
         <Route path="customer-wallets" element={<Navigate to="/super-admin/wallets/customers" replace />} />
         <Route path="customer-wallets/:walletId" element={<CustomerWalletDetailPage />} />
