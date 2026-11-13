@@ -238,4 +238,42 @@ describe('walletCreditService Firebase callable payloads', () => {
     ).rejects.toMatchObject({ kind: 'validation' });
     expect(mockCallable).not.toHaveBeenCalled();
   });
+
+  it('allows the ZMW 5,000.00 maximum and does not call when amount is 5000.01', async () => {
+    mockCallable.mockResolvedValue({
+      data: {
+        ledgerEntryId: 'led_max',
+        created: true,
+        customerId: 'cus_1',
+        amount: '5000.00',
+        settledBalance: 5000,
+        heldAmount: 0,
+        spendableAmount: 5000,
+      },
+    });
+
+    await walletCreditService.creditCustomerWallet({
+      customerId: 'cus_1',
+      amount: '5000.00',
+      reason: 'Max boundary credit',
+      idempotencyKey: 'key-max',
+    });
+    expect(mockCallable).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: '5000.00' })
+    );
+
+    mockCallable.mockClear();
+    await expect(
+      walletCreditService.creditCustomerWallet({
+        customerId: 'cus_1',
+        amount: '5000.01',
+        reason: 'Over max credit',
+        idempotencyKey: 'key-over',
+      })
+    ).rejects.toMatchObject({
+      kind: 'validation',
+      message: expect.stringMatching(/ZMW 5,000\.00/),
+    });
+    expect(mockCallable).not.toHaveBeenCalled();
+  });
 });

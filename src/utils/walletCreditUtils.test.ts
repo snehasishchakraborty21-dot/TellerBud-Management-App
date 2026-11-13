@@ -7,6 +7,8 @@ import {
   resolveWalletCreditIdempotencyKey,
   validateWalletCreditAmount,
   validateWalletCreditReason,
+  WALLET_CREDIT_MAX_AMOUNT,
+  WALLET_CREDIT_MAX_AMOUNT_LABEL,
 } from './walletCreditUtils';
 
 describe('Zambia phone validation for wallet credit', () => {
@@ -40,6 +42,39 @@ describe('wallet credit amount and reason', () => {
     expect(validateWalletCreditAmount('1.234').ok).toBe(false);
     expect(validateWalletCreditAmount('').ok).toBe(false);
     expect(validateWalletCreditAmount('20.000').ok).toBe(false);
+  });
+
+  it('allows amounts through the ZMW 5,000.00 maximum boundary', () => {
+    expect(validateWalletCreditAmount('4999.99')).toEqual({
+      ok: true,
+      value: '4999.99',
+    });
+    expect(validateWalletCreditAmount('5000')).toEqual({
+      ok: true,
+      value: WALLET_CREDIT_MAX_AMOUNT,
+    });
+    expect(validateWalletCreditAmount('5000.00')).toEqual({
+      ok: true,
+      value: WALLET_CREDIT_MAX_AMOUNT,
+    });
+  });
+
+  it('rejects amounts above ZMW 5,000.00 before confirmation or callable submit', () => {
+    const overByCent = validateWalletCreditAmount('5000.01');
+    expect(overByCent.ok).toBe(false);
+    expect(overByCent.message).toContain(WALLET_CREDIT_MAX_AMOUNT_LABEL);
+
+    const overRound = validateWalletCreditAmount('5000.10');
+    expect(overRound.ok).toBe(false);
+
+    const overWhole = validateWalletCreditAmount('5001');
+    expect(overWhole.ok).toBe(false);
+    expect(overWhole.message).toBe(
+      `The maximum per credit is ${WALLET_CREDIT_MAX_AMOUNT_LABEL}.`
+    );
+
+    const farOver = validateWalletCreditAmount('10000.00');
+    expect(farOver.ok).toBe(false);
   });
 
   it('requires a non-empty reason', () => {

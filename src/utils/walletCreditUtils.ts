@@ -7,6 +7,11 @@ const ZAMBIA_E164_REGEX = /^\+260\d{9}$/;
 /** Digits with optional 1–2 decimal places (no scientific notation). */
 const AMOUNT_INPUT_REGEX = /^(\d+)(?:\.(\d{1,2}))?$/;
 
+/** Exact two-decimal maximum per manual Super Admin credit (backend-aligned). */
+export const WALLET_CREDIT_MAX_AMOUNT = '5000.00';
+export const WALLET_CREDIT_MAX_AMOUNT_LABEL = 'ZMW 5,000.00';
+const WALLET_CREDIT_MAX_CENTS = 500000n;
+
 export function normalizeZambiaPhoneInput(raw: string): string {
   const trimmed = raw.trim().replace(/[\s-]/g, '');
   if (trimmed.startsWith('+260')) {
@@ -85,6 +90,15 @@ export function validateWalletCreditAmount(amountStr: string): {
   const isZero = /^0*$/.test(intPart) && fracPart === '00';
   if (isZero) {
     return { ok: false, message: 'Amount must be greater than zero.' };
+  }
+
+  // Max ZMW 5,000.00 via integer cents (BigInt) — no floating-point rounding.
+  const cents = BigInt(intPart) * 100n + BigInt(fracPart);
+  if (cents > WALLET_CREDIT_MAX_CENTS) {
+    return {
+      ok: false,
+      message: `The maximum per credit is ${WALLET_CREDIT_MAX_AMOUNT_LABEL}.`,
+    };
   }
 
   const value = `${intPart}.${fracPart}`;

@@ -25,6 +25,7 @@ import {
   resolveWalletCreditIdempotencyKey,
   validateWalletCreditAmount,
   validateWalletCreditReason,
+  WALLET_CREDIT_MAX_AMOUNT_LABEL,
 } from '../utils/walletCreditUtils';
 
 function BalanceTile({
@@ -380,8 +381,29 @@ export const CreditCustomerWalletPage: React.FC = () => {
                     }
                   }}
                   placeholder="0.00"
-                  className="w-full px-3.5 py-2.5 bg-gray-50/70 border border-gray-200 rounded-xl text-sm font-mono text-[#102025] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D93AA]/30 focus:border-[#0D93AA]"
+                  aria-describedby="wallet-credit-amount-hint wallet-credit-amount-error"
+                  className={`w-full px-3.5 py-2.5 bg-gray-50/70 border rounded-xl text-sm font-mono text-[#102025] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D93AA]/30 focus:border-[#0D93AA] ${
+                    amountStr.trim() && !amountCheck.ok
+                      ? 'border-rose-300'
+                      : 'border-gray-200'
+                  }`}
                 />
+                <p
+                  id="wallet-credit-amount-hint"
+                  className="mt-1.5 text-[11px] text-slate-500 leading-relaxed"
+                >
+                  Maximum per credit: {WALLET_CREDIT_MAX_AMOUNT_LABEL}. Backend validation
+                  remains authoritative if the server rejects the amount.
+                </p>
+                {amountStr.trim() && !amountCheck.ok && amountCheck.message && (
+                  <p
+                    id="wallet-credit-amount-error"
+                    role="alert"
+                    className="mt-1 text-[11px] font-medium text-rose-700"
+                  >
+                    {amountCheck.message}
+                  </p>
+                )}
               </div>
 
               <div>
