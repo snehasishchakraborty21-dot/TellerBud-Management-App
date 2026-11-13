@@ -21,6 +21,14 @@ export interface AuthenticatedUser {
   authSource?: AuthSource;
 }
 
+export interface AuthLoginResult {
+  success: boolean;
+  error?: string;
+  roleMismatch?: boolean;
+  /** True when credentials were valid but emailVerified is still false. Portal stays locked. */
+  needsEmailVerification?: boolean;
+}
+
 export interface AuthContextType {
   currentUser: AuthenticatedUser | null;
   selectedLoginRole: UserRole | null;
@@ -29,7 +37,15 @@ export interface AuthContextType {
     email: string,
     password: string,
     portalRole: UserRole
-  ) => Promise<{ success: boolean; error?: string; roleMismatch?: boolean }>;
+  ) => Promise<AuthLoginResult>;
+  /**
+   * Signs in briefly to call Firebase sendEmailVerification, then signs out.
+   * Never grants Super Admin access.
+   */
+  resendEmailVerification: (
+    email: string,
+    password: string
+  ) => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
   isLoading: boolean;
   isCheckingAuth: boolean;

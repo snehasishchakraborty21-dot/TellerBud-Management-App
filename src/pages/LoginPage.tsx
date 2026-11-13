@@ -22,7 +22,13 @@ import {
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { selectedLoginRole, setSelectedLoginRole, login, isLoading } = useAuth();
+  const {
+    selectedLoginRole,
+    setSelectedLoginRole,
+    login,
+    resendEmailVerification,
+    isLoading,
+  } = useAuth();
   const businessOwnerEnabled = isBusinessOwnerPortalEnabled();
 
   const [email, setEmail] = useState<string>('');
@@ -31,6 +37,11 @@ export const LoginPage: React.FC = () => {
   const [rememberMe, setRememberMe] = useState<boolean>(false);
   const [forgotPasswordModal, setForgotPasswordModal] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [awaitingEmailVerification, setAwaitingEmailVerification] =
+    useState<boolean>(false);
+  const [inboxMessage, setInboxMessage] = useState<string | null>(null);
+  const [isResendingVerification, setIsResendingVerification] =
+    useState<boolean>(false);
 
   // Sync URL search params with portal role
   useEffect(() => {
@@ -84,8 +95,44 @@ export const LoginPage: React.FC = () => {
     setEmail('');
     setPassword('');
     setErrorMessage(null);
+    setAwaitingEmailVerification(false);
+    setInboxMessage(null);
     setSelectedLoginRole(null);
     setSearchParams({});
+  };
+
+  const handleRetrySignInAfterVerification = () => {
+    setAwaitingEmailVerification(false);
+    setInboxMessage(null);
+    setErrorMessage(null);
+    setPassword('');
+  };
+
+  const handleResendVerification = async () => {
+    if (!password.trim() || isResendingVerification || isLoading) {
+      setErrorMessage(
+        'Enter your password again to resend the verification email.'
+      );
+      return;
+    }
+    setErrorMessage(null);
+    setIsResendingVerification(true);
+    try {
+      const result = await resendEmailVerification(email, password);
+      setPassword('');
+      if (result.success) {
+        setInboxMessage(
+          result.error ||
+            'Check your inbox for a verification link. After you verify, sign in again.'
+        );
+      } else {
+        setErrorMessage(
+          result.error || 'Could not resend the verification email.'
+        );
+      }
+    } finally {
+      setIsResendingVerification(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -93,19 +140,35 @@ export const LoginPage: React.FC = () => {
     if (!isFormValid || !selectedLoginRole || isLoading) return;
 
     setErrorMessage(null);
+    setInboxMessage(null);
 
     const result = await login(email, password, selectedLoginRole);
 
     if (result.success) {
+      setAwaitingEmailVerification(false);
       navigate(getPostAuthLandingPath(selectedLoginRole), { replace: true });
-    } else {
-      setErrorMessage(
-        result.error ||
-          (selectedLoginRole === 'super_admin'
-            ? 'Invalid administrator email or password.'
-            : 'Invalid username/email or password for this business portal.')
-      );
+      return;
     }
+
+    if (result.needsEmailVerification) {
+      // Never keep the password after triggering verification.
+      setPassword('');
+      setAwaitingEmailVerification(true);
+      setInboxMessage(
+        result.error ||
+          'Check your inbox for a verification link. After you verify, sign in again.'
+      );
+      setErrorMessage(null);
+      return;
+    }
+
+    setAwaitingEmailVerification(false);
+    setErrorMessage(
+      result.error ||
+        (selectedLoginRole === 'super_admin'
+          ? 'Invalid administrator email or password.'
+          : 'Invalid username/email or password for this business portal.')
+    );
   };
 
   return (
@@ -376,6 +439,50 @@ export const LoginPage: React.FC = () => {
                 >
                   <AlertCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
                   <span>{errorMessage}</span>
+                </div>
+              )}
+
+              {/* Email verification required — portal remains locked */}
+              {awaitingEmailVerification && selectedLoginRole === 'super_admin' && (
+                <div
+                  role="status"
+                  className="mb-4 p-4 bg-cyan-50 border border-cyan-100 rounded-xl space-y-3"
+                >
+                  <div className="flex items-start gap-2.5">
+                    <Mail className="w-4 h-4 text-[#0D93AA] shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      <p className="text-sm font-bold text-[#102025]">
+                        Check your inbox
+                      </p>
+                      <p className="text-xs text-slate-600 leading-relaxed">
+                        {inboxMessage ||
+                          'A verification email was sent. Verify your address, then sign in again. The Admin portal stays locked until verification and role checks succeed.'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <button
+                      type="button"
+                      onClick={handleRetrySignInAfterVerification}
+                      className="flex-1 py-2 px-4 bg-[#0D93AA] hover:bg-[#0b8296] text-white font-bold rounded-xl text-sm transition-colors"
+                    >
+                      I&apos;ve verified — sign in again
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleResendVerification()}
+                      disabled={isResendingVerification}
+                      className="flex-1 py-2 px-4 bg-white border border-[#0D93AA]/40 text-[#0D93AA] hover:bg-cyan-50 disabled:opacity-50 disabled:cursor-not-allowed font-semibold rounded-xl text-xs transition-colors"
+                    >
+                      {isResendingVerification
+                        ? 'Sending…'
+                        : 'Resend verification email'}
+                    </button>
+                  </div>
+                  <p className="text-[10px] text-slate-500 leading-relaxed">
+                    Re-enter your password below to resend or to sign in after
+                    verifying. The password is not stored.
+                  </p>
                 </div>
               )}
 

@@ -8,11 +8,21 @@ import React, {
 } from 'react';
 import {
   onAuthStateChanged,
+  sendEmailVerification,
   signInWithEmailAndPassword,
   signOut,
   User,
 } from 'firebase/auth';
-import { AuthenticatedUser, UserRole, AuthContextType } from '../types/auth';
+import {
+  AuthenticatedUser,
+  UserRole,
+  AuthContextType,
+  AuthLoginResult,
+} from '../types/auth';
+import {
+  emailVerificationInboxMessage,
+  requestEmailVerificationForUser,
+} from '../auth/emailVerification';
 import { businessService } from '../services/businessService';
 import { organizationService } from '../services/organizationService';
 import { getFirebaseAuth, isFirebaseClientConfigured } from '../lib/firebase';
@@ -320,10 +330,42 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     return { success: true };
   };
 
+  const sendVerificationAndLockPortal = async (
+    user: User
+  ): Promise<AuthLoginResult> => {
+    const auth = getFirebaseAuth();
+    const sendResult = await requestEmailVerificationForUser(
+      user,
+      sendEmailVerification
+    );
+    // Always sign out — unverified users must not keep a portal session.
+    try {
+      bypassFirebaseListenerRef.current = true;
+      await signOut(auth);
+    } finally {
+      bypassFirebaseListenerRef.current = false;
+    }
+    setCurrentUser(null);
+
+    if (sendResult.ok === false) {
+      return {
+        success: false,
+        needsEmailVerification: true,
+        error: sendResult.message,
+      };
+    }
+
+    return {
+      success: false,
+      needsEmailVerification: true,
+      error: emailVerificationInboxMessage(user.email || ''),
+    };
+  };
+
   const loginSuperAdmin = async (
     email: string,
     password: string
-  ): Promise<{ success: boolean; error?: string }> => {
+  ): Promise<AuthLoginResult> => {
     if (!isFirebaseClientConfigured()) {
       return {
         success: false,
@@ -341,6 +383,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     const evaluation = await resolveFirebaseSuperAdmin(credential.user);
     if (evaluation.ok === false) {
+      if (evaluation.reason === 'unverified_email') {
+        return sendVerificationAndLockPortal(credential.user);
+      }
+
       const rejectionReason = evaluation.reason;
       await signOut(auth);
       return {
@@ -355,11 +401,72 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     return { success: true };
   };
 
+  const resendEmailVerification = async (
+    email: string,
+    password: string
+  ): Promise<{ success: boolean; error?: string }> => {
+    if (!isFirebaseClientConfigured()) {
+      return {
+        success: false,
+        error:
+          'TellerBud Admin sign-in is unavailable until Firebase client configuration is set.',
+      };
+    }
+
+    const auth = getFirebaseAuth();
+    try {
+      bypassFirebaseListenerRef.current = true;
+      const credential = await signInWithEmailAndPassword(
+        auth,
+        email.trim(),
+        password
+      );
+
+      if (credential.user.emailVerified) {
+        await signOut(auth);
+        return {
+          success: false,
+          error: 'This email is already verified. Sign in again to continue.',
+        };
+      }
+
+      const sendResult = await requestEmailVerificationForUser(
+        credential.user,
+        sendEmailVerification
+      );
+      await signOut(auth);
+      setCurrentUser(null);
+
+      if (sendResult.ok === false) {
+        return { success: false, error: sendResult.message };
+      }
+
+      return {
+        success: true,
+        error: emailVerificationInboxMessage(credential.user.email || email),
+      };
+    } catch (err) {
+      console.error('Resend verification failed:', err);
+      try {
+        await signOut(auth);
+      } catch {
+        /* ignore */
+      }
+      setCurrentUser(null);
+      return {
+        success: false,
+        error: 'Could not resend verification. Check your email and password.',
+      };
+    } finally {
+      bypassFirebaseListenerRef.current = false;
+    }
+  };
+
   const login = async (
     email: string,
     password: string,
     portalRole: UserRole
-  ): Promise<{ success: boolean; error?: string; roleMismatch?: boolean }> => {
+  ): Promise<AuthLoginResult> => {
     setIsLoading(true);
 
     try {
@@ -434,6 +541,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         selectedLoginRole,
         setSelectedLoginRole,
         login,
+        resendEmailVerification,
         logout,
         isLoading,
         isCheckingAuth,
