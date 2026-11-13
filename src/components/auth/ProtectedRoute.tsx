@@ -2,6 +2,7 @@ import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { UserRole } from '../../types/auth';
+import { getPostAuthLandingPath } from '../../config/productionSafety';
 import { LoadingState } from '../common/LoadingState';
 
 interface ProtectedRouteProps {
@@ -39,11 +40,9 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
 
   // Business Owner / Admin sessions must never unlock Super Admin routes.
   if (allowedRoles && !allowedRoles.includes(currentUser.role)) {
-    const fallbackPath =
-      currentUser.role === 'super_admin'
-        ? '/super-admin/dashboard'
-        : '/business-owner/dashboard';
-    return <Navigate to={fallbackPath} replace />;
+    return (
+      <Navigate to={getPostAuthLandingPath(currentUser.role)} replace />
+    );
   }
 
   if (

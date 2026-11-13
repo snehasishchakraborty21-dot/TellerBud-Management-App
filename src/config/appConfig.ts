@@ -52,13 +52,15 @@ export const SUPER_ADMIN_PROFILE = {
   avatarInitials: 'SL',
 } as const;
 
-/** Local demo accounts for the Business Owner portal only. Super Admin uses Firebase Auth. */
+/**
+ * Non-secret demo account metadata for development UI labels.
+ * Passwords live only in `src/auth/demoBusinessAuth.ts` behind a DEV gate.
+ */
 export const DEMO_ACCOUNTS = {
   businessOwner: {
     uid: 'USR-BO-001',
     fullName: 'Chileshe Mwamba',
     email: 'chileshe.mwamba@lusakaagency.zm',
-    password: 'password123',
     role: 'business_owner' as const,
     roleLabel: 'Business Owner',
     businessId: 'BIZ-LUS-001',
@@ -70,7 +72,6 @@ export const DEMO_ACCOUNTS = {
     uid: 'USR-BA-001',
     fullName: 'Mwape Banda',
     email: 'mwape.banda@lusakaagency.zm',
-    password: 'password123',
     role: 'business_admin' as const,
     roleLabel: 'Business Admin',
     businessId: 'BIZ-LUS-001',

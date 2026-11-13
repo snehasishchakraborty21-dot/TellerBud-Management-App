@@ -1,5 +1,6 @@
 import { CustomerWalletRecord, WalletAccountState } from '../types/customerWallet';
 import { MOCK_CUSTOMER_WALLETS } from '../data/mockCustomerWalletData';
+import { assertDemoOperationalActionsAllowed } from '../config/productionSafety';
 
 const STORAGE_KEY = 'tellerbud_customer_wallets_v1';
 
@@ -24,6 +25,12 @@ class CustomerWalletService {
   }
 
   private init() {
+    // Production: do not load or persist mock wallet operational state.
+    if (!assertDemoOperationalActionsAllowed()) {
+      this.wallets = [];
+      return;
+    }
+
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
@@ -56,6 +63,9 @@ class CustomerWalletService {
   }
 
   private saveToStorage() {
+    if (!assertDemoOperationalActionsAllowed()) {
+      return;
+    }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(this.wallets));
     } catch (e) {
@@ -91,6 +101,9 @@ class CustomerWalletService {
     reason: string,
     actingAdmin: string = 'Sililo Lubinda (Admin)'
   ): boolean {
+    if (!assertDemoOperationalActionsAllowed()) {
+      return false;
+    }
     const index = this.wallets.findIndex(
       (w) => w.walletId === walletId || w.customerId === walletId
     );
@@ -126,6 +139,9 @@ class CustomerWalletService {
     walletId: string,
     actingAdmin: string = 'Sililo Lubinda (Admin)'
   ): boolean {
+    if (!assertDemoOperationalActionsAllowed()) {
+      return false;
+    }
     const index = this.wallets.findIndex(
       (w) => w.walletId === walletId || w.customerId === walletId
     );

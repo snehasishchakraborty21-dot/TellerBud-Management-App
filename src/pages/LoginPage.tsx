@@ -14,11 +14,16 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { UserRole } from '../types/auth';
+import {
+  getPostAuthLandingPath,
+  isBusinessOwnerPortalEnabled,
+} from '../config/productionSafety';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { selectedLoginRole, setSelectedLoginRole, login, isLoading } = useAuth();
+  const businessOwnerEnabled = isBusinessOwnerPortalEnabled();
 
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
@@ -32,15 +37,27 @@ export const LoginPage: React.FC = () => {
     const portalParam = searchParams.get('portal');
     if (portalParam === 'admin') {
       setSelectedLoginRole('super_admin');
-    } else if (portalParam === 'business-owner') {
+    } else if (portalParam === 'business-owner' && businessOwnerEnabled) {
       setSelectedLoginRole('business_owner');
+    } else if (portalParam === 'business-owner' && !businessOwnerEnabled) {
+      // Production: Business Owner portal disabled — force Admin sign-in.
+      setSelectedLoginRole('super_admin');
+      setSearchParams({ portal: 'admin' }, { replace: true });
+      return;
+    } else if (!businessOwnerEnabled) {
+      // Production: skip portal picker — Admin only.
+      setSelectedLoginRole('super_admin');
+      if (portalParam !== 'admin') {
+        setSearchParams({ portal: 'admin' }, { replace: true });
+        return;
+      }
     } else {
       setSelectedLoginRole(null);
     }
     setEmail('');
     setPassword('');
     setErrorMessage(null);
-  }, [searchParams, setSelectedLoginRole]);
+  }, [searchParams, setSelectedLoginRole, setSearchParams, businessOwnerEnabled]);
 
   // Validation for email or business owner username
   const isInputValid = (val: string): boolean => {
@@ -80,11 +97,7 @@ export const LoginPage: React.FC = () => {
     const result = await login(email, password, selectedLoginRole);
 
     if (result.success) {
-      if (selectedLoginRole === 'super_admin') {
-        navigate('/super-admin/dashboard', { replace: true });
-      } else {
-        navigate('/business-owner/dashboard', { replace: true });
-      }
+      navigate(getPostAuthLandingPath(selectedLoginRole), { replace: true });
     } else {
       setErrorMessage(
         result.error ||
@@ -183,7 +196,11 @@ export const LoginPage: React.FC = () => {
             {/* 5 & 6. Full-Width Portal Cards Container */}
             {/* container: width: calc(100% - 80px), max-width: 1180px */}
             <div className="w-[calc(100%-32px)] sm:w-[calc(100%-48px)] md:w-[calc(100%-80px)] max-w-[1180px] mx-auto">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-6 w-full items-stretch">
+              <div
+                className={`grid grid-cols-1 gap-5 md:gap-6 w-full items-stretch ${
+                  businessOwnerEnabled ? 'md:grid-cols-2' : 'md:grid-cols-1 max-w-xl mx-auto'
+                }`}
+              >
                 
                 {/* Card 1: TellerBud Admin */}
                 <div
@@ -229,7 +246,8 @@ export const LoginPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Card 2: Business Owner */}
+                {/* Card 2: Business Owner (development only) */}
+                {businessOwnerEnabled && (
                 <div
                   id="portal-card-business-owner"
                   role="button"
@@ -272,10 +290,12 @@ export const LoginPage: React.FC = () => {
                     </div>
                   </div>
                 </div>
+                )}
 
               </div>
 
-              {/* Website Registration Entry Point */}
+              {/* Website Registration Entry Point (development only) */}
+              {businessOwnerEnabled && (
               <div className="mt-5 text-center">
                 <button
                   type="button"
@@ -286,6 +306,7 @@ export const LoginPage: React.FC = () => {
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
+              )}
             </div>
           </section>
         ) : (
@@ -301,15 +322,21 @@ export const LoginPage: React.FC = () => {
               
               {/* Back to Portal Selection Bar */}
               <div className="flex items-center justify-between pb-3.5 mb-4 border-b border-gray-100">
-                <button
-                  type="button"
-                  id="btn-back-to-portals"
-                  onClick={handleBackToPortalSelection}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-600 hover:text-[#0D93AA] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D93AA] rounded px-1 py-0.5"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Select Portal</span>
-                </button>
+                {businessOwnerEnabled ? (
+                  <button
+                    type="button"
+                    id="btn-back-to-portals"
+                    onClick={handleBackToPortalSelection}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-600 hover:text-[#0D93AA] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D93AA] rounded px-1 py-0.5"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Select Portal</span>
+                  </button>
+                ) : (
+                  <span className="text-xs font-semibold text-gray-500">
+                    Secure Admin access
+                  </span>
+                )}
 
                 {/* Portal Badge */}
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-cyan-50 text-[#0D93AA] border border-cyan-100">
@@ -464,14 +491,16 @@ export const LoginPage: React.FC = () => {
                     )}
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={handleBackToPortalSelection}
-                    className="w-full py-1.5 text-xs font-semibold text-gray-500 hover:text-gray-800 transition-colors flex items-center justify-center gap-1.5 cursor-pointer focus:outline-none focus:underline"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Change Portal</span>
-                  </button>
+                  {businessOwnerEnabled && (
+                    <button
+                      type="button"
+                      onClick={handleBackToPortalSelection}
+                      className="w-full py-1.5 text-xs font-semibold text-gray-500 hover:text-gray-800 transition-colors flex items-center justify-center gap-1.5 cursor-pointer focus:outline-none focus:underline"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Change Portal</span>
+                    </button>
+                  )}
                 </div>
               </form>
             </div>

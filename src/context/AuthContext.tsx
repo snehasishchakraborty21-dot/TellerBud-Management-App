@@ -13,7 +13,6 @@ import {
   User,
 } from 'firebase/auth';
 import { AuthenticatedUser, UserRole, AuthContextType } from '../types/auth';
-import { DEMO_ACCOUNTS } from '../config/appConfig';
 import { businessService } from '../services/businessService';
 import { organizationService } from '../services/organizationService';
 import { getFirebaseAuth, isFirebaseClientConfigured } from '../lib/firebase';
@@ -23,6 +22,14 @@ import {
   restoreNonSuperAdminSessionFromStorage,
   superAdminRejectionMessage,
 } from '../auth/superAdminAuth';
+import {
+  attemptDemoBusinessLogin,
+  isDemoPasswordAllowed,
+} from '../auth/demoBusinessAuth';
+import {
+  isDemoUiEnabled,
+  isProductionBuild,
+} from '../config/productionSafety';
 
 const AUTH_STORAGE_KEY = 'tellerbud_auth_user';
 
@@ -58,38 +65,44 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     const bootstrap = async () => {
       try {
-        const saved = sessionStorage.getItem(AUTH_STORAGE_KEY);
-        if (saved) {
-          try {
-            const parsed = JSON.parse(saved);
-            if (isForgedSuperAdminStorage(parsed)) {
-              sessionStorage.removeItem(AUTH_STORAGE_KEY);
-              localStorage.removeItem(AUTH_STORAGE_KEY);
-            } else {
-              const restored = restoreNonSuperAdminSessionFromStorage(parsed);
-              if (restored && !cancelled) {
-                setCurrentUser(restored);
-              } else if (!restored) {
+        // Production: never restore mock/local Business Owner sessions from storage.
+        if (isProductionBuild()) {
+          sessionStorage.removeItem(AUTH_STORAGE_KEY);
+          localStorage.removeItem(AUTH_STORAGE_KEY);
+        } else {
+          const saved = sessionStorage.getItem(AUTH_STORAGE_KEY);
+          if (saved) {
+            try {
+              const parsed = JSON.parse(saved);
+              if (isForgedSuperAdminStorage(parsed)) {
                 sessionStorage.removeItem(AUTH_STORAGE_KEY);
+                localStorage.removeItem(AUTH_STORAGE_KEY);
+              } else {
+                const restored = restoreNonSuperAdminSessionFromStorage(parsed);
+                if (restored && !cancelled) {
+                  setCurrentUser(restored);
+                } else if (!restored) {
+                  sessionStorage.removeItem(AUTH_STORAGE_KEY);
+                }
+              }
+            } catch (e) {
+              console.error('Failed to parse saved auth session:', e);
+              sessionStorage.removeItem(AUTH_STORAGE_KEY);
+            }
+          }
+
+          // Also clear any legacy Super Admin payload left in localStorage.
+          try {
+            const legacy = localStorage.getItem(AUTH_STORAGE_KEY);
+            if (legacy) {
+              const parsedLegacy = JSON.parse(legacy);
+              if (isForgedSuperAdminStorage(parsedLegacy)) {
+                localStorage.removeItem(AUTH_STORAGE_KEY);
               }
             }
-          } catch (e) {
-            console.error('Failed to parse saved auth session:', e);
-            sessionStorage.removeItem(AUTH_STORAGE_KEY);
+          } catch {
+            localStorage.removeItem(AUTH_STORAGE_KEY);
           }
-        }
-
-        // Also clear any legacy Super Admin payload left in localStorage.
-        try {
-          const legacy = localStorage.getItem(AUTH_STORAGE_KEY);
-          if (legacy) {
-            const parsedLegacy = JSON.parse(legacy);
-            if (isForgedSuperAdminStorage(parsedLegacy)) {
-              localStorage.removeItem(AUTH_STORAGE_KEY);
-            }
-          }
-        } catch {
-          localStorage.removeItem(AUTH_STORAGE_KEY);
         }
 
         if (!isFirebaseClientConfigured()) {
@@ -189,46 +202,19 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     email: string,
     password: string
   ): Promise<{ success: boolean; error?: string }> => {
+    if (!isDemoUiEnabled()) {
+      return {
+        success: false,
+        error:
+          'Business Owner portal sign-in is not available in this environment.',
+      };
+    }
+
     const normalizedEmail = email.trim().toLowerCase();
-    let authenticatedAccount: AuthenticatedUser | null = null;
+    let authenticatedAccount: AuthenticatedUser | null =
+      attemptDemoBusinessLogin(email, password);
 
-    const isBusinessOwnerTest =
-      (normalizedEmail === 'test1@gmail.com' && password === '12345') ||
-      (normalizedEmail === 'chileshe.mwamba@lusakaagency.zm' &&
-        (password === '12345' || password === 'password123'));
-
-    const isBusinessAdminTest =
-      (normalizedEmail === 'test2@gmail.com' && password === '12345') ||
-      (normalizedEmail === 'mwape.banda@lusakaagency.zm' &&
-        (password === '12345' || password === 'password123'));
-
-    if (isBusinessOwnerTest) {
-      authenticatedAccount = {
-        uid: DEMO_ACCOUNTS.businessOwner.uid,
-        fullName: 'Chileshe Mwamba',
-        email: 'chileshe.mwamba@lusakaagency.zm',
-        role: 'business_owner',
-        roleLabel: 'Business Owner',
-        businessId: 'BIZ-LUS-001',
-        businessName: 'Lusaka Central Express Agency',
-        initials: 'CM',
-        accountStatus: 'Active',
-        authSource: 'local',
-      };
-    } else if (isBusinessAdminTest) {
-      authenticatedAccount = {
-        uid: DEMO_ACCOUNTS.businessAdmin.uid,
-        fullName: 'Mwape Banda',
-        email: 'mwape.banda@lusakaagency.zm',
-        role: 'business_admin',
-        roleLabel: 'Business Admin',
-        businessId: 'BIZ-LUS-001',
-        businessName: 'Lusaka Central Express Agency',
-        initials: 'MB',
-        accountStatus: 'Active',
-        authSource: 'local',
-      };
-    } else {
+    if (!authenticatedAccount) {
       const registeredOwners = businessService.getRegisteredOwnerCredentials();
       const found = registeredOwners.find(
         (o) =>
@@ -245,11 +231,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         }
         const computedHash = `$2b$12$secure.${Math.abs(hash).toString(16).padStart(8, '0')}.tellerbud`;
 
-        if (
-          computedHash === found.passwordHash ||
-          password === '12345' ||
-          password === 'password123'
-        ) {
+        if (computedHash === found.passwordHash || isDemoPasswordAllowed(password)) {
           const initials =
             found.ownerFullName
               .split(' ')
@@ -284,12 +266,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             `${u.firstName} ${u.lastName}`.toLowerCase() === normalizedEmail
         );
 
-        if (
-          orgUser &&
-          (password === '12345' ||
-            password === 'password123' ||
-            password === 'admin123')
-        ) {
+        if (orgUser && isDemoPasswordAllowed(password)) {
           const fullName = `${orgUser.firstName} ${orgUser.lastName}`.trim();
           const initials =
             `${orgUser.firstName[0] || ''}${orgUser.lastName[0] || ''}`.toUpperCase() ||
@@ -317,6 +294,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           };
         }
       }
+    }
+
+    if (!authenticatedAccount) {
+      return {
+        success: false,
+        error: 'Invalid email, password, or selected portal.',
+      };
     }
 
     // Ensure a lingering Firebase Super Admin session cannot unlock admin routes
@@ -386,6 +370,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       }
 
       if (portalRole === 'business_owner') {
+        if (!isDemoUiEnabled()) {
+          setIsLoading(false);
+          return {
+            success: false,
+            error:
+              'Business Owner portal sign-in is not available in this environment.',
+          };
+        }
         const result = await loginBusinessPortal(email, password);
         setIsLoading(false);
         return result;

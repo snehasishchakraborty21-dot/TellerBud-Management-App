@@ -36,6 +36,10 @@ import {
 } from 'lucide-react';
 import React from 'react';
 import { UserRole } from '../types/auth';
+import {
+  isPathAllowedInProduction,
+  isProductionBuild,
+} from './productionSafety';
 
 export interface NavSubItem {
   id: string;
@@ -393,7 +397,31 @@ export const BUSINESS_OWNER_NAVIGATION_CONFIG: NavGroup[] = [
   },
 ];
 
-export function getNavigationConfigForRole(role?: UserRole | null): NavGroup[] {
+function filterNavGroupsForProduction(groups: NavGroup[]): NavGroup[] {
+  return groups
+    .map((group) => ({
+      ...group,
+      items: group.items
+        .filter((item) => isPathAllowedInProduction(item.path, true))
+        .map((item) => ({
+          ...item,
+          children: item.children?.filter((child) =>
+            isPathAllowedInProduction(child.path, true)
+          ),
+        })),
+    }))
+    .filter((group) => group.items.length > 0);
+}
+
+export function getNavigationConfigForRole(
+  role?: UserRole | null,
+  isProd: boolean = isProductionBuild()
+): NavGroup[] {
+  // Production: Business Owner portal is disabled — empty nav.
+  if (isProd && (role === 'business_owner' || role === 'business_admin')) {
+    return [];
+  }
+
   if (role === 'business_owner') {
     return BUSINESS_OWNER_NAVIGATION_CONFIG;
   }
@@ -415,6 +443,12 @@ export function getNavigationConfigForRole(role?: UserRole | null): NavGroup[] {
       return group;
     });
   }
+
+  if (isProd) {
+    // Production Super Admin: live Credit Customer Wallet only.
+    return filterNavGroupsForProduction(SUPER_ADMIN_NAVIGATION_CONFIG);
+  }
+
   return SUPER_ADMIN_NAVIGATION_CONFIG;
 }
 

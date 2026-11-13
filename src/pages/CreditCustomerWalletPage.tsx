@@ -27,6 +27,7 @@ import {
   validateWalletCreditReason,
   WALLET_CREDIT_MAX_AMOUNT_LABEL,
 } from '../utils/walletCreditUtils';
+import { isDemoUiEnabled } from '../config/productionSafety';
 
 function BalanceTile({
   label,
@@ -204,13 +205,20 @@ export const CreditCustomerWalletPage: React.FC = () => {
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200/80 pb-4">
         <div className="flex items-center gap-3">
-          <Link
-            to="/super-admin/wallets/customers"
-            className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 hover:text-[#0D93AA] bg-white hover:bg-slate-50 border border-slate-200 px-3 py-2 rounded-xl transition-colors shadow-2xs"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Back to Customer Wallets</span>
-          </Link>
+          {isDemoUiEnabled() ? (
+            <Link
+              to="/super-admin/wallets/customers"
+              className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 hover:text-[#0D93AA] bg-white hover:bg-slate-50 border border-slate-200 px-3 py-2 rounded-xl transition-colors shadow-2xs"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Back to Customer Wallets</span>
+            </Link>
+          ) : (
+            <div className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 px-3 py-2 rounded-xl shadow-2xs">
+              <Wallet className="w-4 h-4 text-[#0D93AA]" />
+              <span>Live wallet credit</span>
+            </div>
+          )}
           <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500">
             <span>Wallets</span>
             <span>/</span>
@@ -572,12 +580,14 @@ export const CreditCustomerWalletPage: React.FC = () => {
           </div>
 
           <div className="flex flex-col sm:flex-row gap-2 sm:justify-end">
-            <Link
-              to="/super-admin/wallets/customers"
-              className="inline-flex items-center justify-center px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 border border-slate-200 hover:bg-slate-50"
-            >
-              Return to Customer Wallets
-            </Link>
+            {isDemoUiEnabled() && (
+              <Link
+                to="/super-admin/wallets/customers"
+                className="inline-flex items-center justify-center px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 border border-slate-200 hover:bg-slate-50"
+              >
+                Return to Customer Wallets
+              </Link>
+            )}
             <button
               type="button"
               onClick={handleStartOver}

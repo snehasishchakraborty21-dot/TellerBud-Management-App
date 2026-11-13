@@ -2,6 +2,11 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
+import { ProductionSafetyGate } from './components/auth/ProductionSafetyGate';
+import {
+  getPostAuthLandingPath,
+  isProductionBuild,
+} from './config/productionSafety';
 import { AdminLayout } from './layouts/AdminLayout';
 import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -94,9 +99,9 @@ function RootRedirect() {
     return <Navigate to="/login" replace />;
   }
   if (currentUser.role === 'super_admin' && currentUser.authSource === 'firebase') {
-    return <Navigate to="/super-admin/dashboard" replace />;
+    return <Navigate to={getPostAuthLandingPath('super_admin')} replace />;
   }
-  return <Navigate to="/business-owner/dashboard" replace />;
+  return <Navigate to={getPostAuthLandingPath(currentUser.role)} replace />;
 }
 
 /**
@@ -109,9 +114,9 @@ function PublicLoginRoute() {
   }
   if (currentUser) {
     if (currentUser.role === 'super_admin' && currentUser.authSource === 'firebase') {
-      return <Navigate to="/super-admin/dashboard" replace />;
+      return <Navigate to={getPostAuthLandingPath('super_admin')} replace />;
     }
-    return <Navigate to="/business-owner/dashboard" replace />;
+    return <Navigate to={getPostAuthLandingPath(currentUser.role)} replace />;
   }
   return <LoginPage />;
 }
@@ -128,7 +133,19 @@ function LegacyRedirect({ defaultSuperAdminPath, defaultBusinessOwnerPath }: { d
     return <Navigate to="/login" replace />;
   }
   if (currentUser.role === 'super_admin' && currentUser.authSource === 'firebase') {
-    return <Navigate to={defaultSuperAdminPath} replace />;
+    return (
+      <Navigate
+        to={
+          isProductionBuild()
+            ? getPostAuthLandingPath('super_admin')
+            : defaultSuperAdminPath
+        }
+        replace
+      />
+    );
+  }
+  if (isProductionBuild()) {
+    return <Navigate to="/login" replace />;
   }
   return <Navigate to={defaultBusinessOwnerPath} replace />;
 }
@@ -1030,7 +1047,9 @@ export default function App() {
         <BusinessOwnerDateProvider>
           <VendorProvider>
             <BrowserRouter>
-              <AppRoutes />
+              <ProductionSafetyGate>
+                <AppRoutes />
+              </ProductionSafetyGate>
             </BrowserRouter>
           </VendorProvider>
         </BusinessOwnerDateProvider>
