@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ShieldCheck,
   Building2,
+  Tablet,
   ArrowRight,
   ArrowLeft,
   Lock,
   Mail,
+  Phone,
   Eye,
   EyeOff,
   AlertCircle,
@@ -14,18 +16,35 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { UserRole } from '../types/auth';
+import { resolveExecutivePostLoginPath } from '../auth/executiveLoginRedirect';
+import {
+  EXECUTIVE_RECAPTCHA_CONTAINER_ID,
+  isValidExecutivePhoneE164,
+  normalizeExecutivePhoneE164,
+} from '../auth/executivePhoneAuth';
 import {
   getPostAuthLandingPath,
   isBusinessOwnerPortalEnabled,
 } from '../config/productionSafety';
 
+function portalQueryForRole(role: UserRole): string {
+  if (role === 'super_admin') return 'admin';
+  if (role === 'business_owner') return 'business-owner';
+  if (role === 'executive') return 'executive';
+  return 'admin';
+}
+
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const {
     selectedLoginRole,
     setSelectedLoginRole,
     login,
+    sendExecutivePhoneCode,
+    verifyExecutivePhoneCode,
+    resetExecutivePhoneSignIn,
     resendEmailVerification,
     isLoading,
   } = useAuth();
@@ -42,11 +61,25 @@ export const LoginPage: React.FC = () => {
   const [inboxMessage, setInboxMessage] = useState<string | null>(null);
   const [isResendingVerification, setIsResendingVerification] =
     useState<boolean>(false);
+  const [executivePhone, setExecutivePhone] = useState<string>('+260');
+  const [executiveSmsCode, setExecutiveSmsCode] = useState<string>('');
+  const [executiveCodeSent, setExecutiveCodeSent] = useState<boolean>(false);
+  const [executiveSentTo, setExecutiveSentTo] = useState<string | null>(null);
+
+  const resetExecutiveFormState = () => {
+    setExecutivePhone('+260');
+    setExecutiveSmsCode('');
+    setExecutiveCodeSent(false);
+    setExecutiveSentTo(null);
+    resetExecutivePhoneSignIn();
+  };
 
   // Sync URL search params with portal role
   useEffect(() => {
     const portalParam = searchParams.get('portal');
-    if (portalParam === 'admin') {
+    if (portalParam === 'executive') {
+      setSelectedLoginRole('executive');
+    } else if (portalParam === 'admin') {
       setSelectedLoginRole('super_admin');
     } else if (portalParam === 'business-owner' && businessOwnerEnabled) {
       setSelectedLoginRole('business_owner');
@@ -56,7 +89,7 @@ export const LoginPage: React.FC = () => {
       setSearchParams({ portal: 'admin' }, { replace: true });
       return;
     } else if (!businessOwnerEnabled) {
-      // Production: skip portal picker — Admin only.
+      // Production: skip portal picker — Admin default (Executive via ?portal=executive).
       setSelectedLoginRole('super_admin');
       if (portalParam !== 'admin') {
         setSearchParams({ portal: 'admin' }, { replace: true });
@@ -68,9 +101,14 @@ export const LoginPage: React.FC = () => {
     setEmail('');
     setPassword('');
     setErrorMessage(null);
-  }, [searchParams, setSelectedLoginRole, setSearchParams, businessOwnerEnabled]);
+    setExecutivePhone('+260');
+    setExecutiveSmsCode('');
+    setExecutiveCodeSent(false);
+    setExecutiveSentTo(null);
+    resetExecutivePhoneSignIn();
+  }, [searchParams, setSelectedLoginRole, setSearchParams, businessOwnerEnabled, resetExecutivePhoneSignIn]);
 
-  // Validation for email or business owner username
+  // Validation for email (Admin) or Business Owner ID
   const isInputValid = (val: string): boolean => {
     if (selectedLoginRole === 'business_owner') {
       return val.trim().length >= 3;
@@ -78,8 +116,13 @@ export const LoginPage: React.FC = () => {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val.trim());
   };
 
+  const executivePhoneNormalized = normalizeExecutivePhoneE164(executivePhone);
+  const executivePhoneValid = isValidExecutivePhoneE164(executivePhoneNormalized);
+  const executiveCodeValid = /^\d{6}$/.test(executiveSmsCode.trim());
+
   const isFormValid =
     selectedLoginRole !== null &&
+    selectedLoginRole !== 'executive' &&
     isInputValid(email) &&
     password.trim().length > 0;
 
@@ -87,8 +130,9 @@ export const LoginPage: React.FC = () => {
     setEmail('');
     setPassword('');
     setErrorMessage(null);
+    resetExecutiveFormState();
     setSelectedLoginRole(role);
-    setSearchParams({ portal: role === 'super_admin' ? 'admin' : 'business-owner' });
+    setSearchParams({ portal: portalQueryForRole(role) });
   };
 
   const handleBackToPortalSelection = () => {
@@ -97,8 +141,79 @@ export const LoginPage: React.FC = () => {
     setErrorMessage(null);
     setAwaitingEmailVerification(false);
     setInboxMessage(null);
+    resetExecutiveFormState();
     setSelectedLoginRole(null);
     setSearchParams({});
+  };
+
+  const handleExecutiveSendCode = async () => {
+    if (isLoading || !executivePhoneValid) {
+      setErrorMessage(
+        'Enter a valid Zambian mobile number as +260 followed by exactly nine digits.'
+      );
+      return;
+    }
+    setErrorMessage(null);
+    const result = await sendExecutivePhoneCode(
+      executivePhoneNormalized,
+      EXECUTIVE_RECAPTCHA_CONTAINER_ID
+    );
+    if (result.success) {
+      setExecutiveCodeSent(true);
+      setExecutiveSentTo(result.phoneE164 || executivePhoneNormalized);
+      setExecutiveSmsCode('');
+      return;
+    }
+    setErrorMessage(result.error || 'Could not send the verification code.');
+  };
+
+  const handleExecutiveVerifyCode = async () => {
+    if (isLoading || !executiveCodeValid) {
+      setErrorMessage('Enter the 6-digit verification code from the SMS.');
+      return;
+    }
+    setErrorMessage(null);
+    const code = executiveSmsCode.trim();
+    // Clear from the input immediately after read — keep code out of the DOM after submit.
+    setExecutiveSmsCode('');
+    const result = await verifyExecutivePhoneCode(code);
+    if (result.success) {
+      navigate(
+        resolveExecutivePostLoginPath(
+          (location.state as { from?: unknown } | null)?.from
+        ),
+        { replace: true }
+      );
+      return;
+    }
+    setErrorMessage(
+      result.error ||
+        'This account is not authorised for the Executive tablet portal.'
+    );
+    if (
+      result.error?.includes('expired') ||
+      result.error?.includes('Request a verification code')
+    ) {
+      setExecutiveCodeSent(false);
+      setExecutiveSentTo(null);
+      resetExecutivePhoneSignIn();
+    }
+  };
+
+  const handleExecutiveChangeNumber = () => {
+    setErrorMessage(null);
+    setExecutiveSmsCode('');
+    setExecutiveCodeSent(false);
+    setExecutiveSentTo(null);
+    resetExecutivePhoneSignIn();
+  };
+
+  const handleExecutiveResendCode = async () => {
+    setExecutiveSmsCode('');
+    setErrorMessage(null);
+    resetExecutivePhoneSignIn();
+    setExecutiveCodeSent(false);
+    await handleExecutiveSendCode();
   };
 
   const handleRetrySignInAfterVerification = () => {
@@ -144,8 +259,22 @@ export const LoginPage: React.FC = () => {
 
     const result = await login(email, password, selectedLoginRole);
 
+    if (selectedLoginRole === 'business_owner') {
+      // Never keep the Owner passcode in the form after a submit attempt.
+      setPassword('');
+    }
+
     if (result.success) {
       setAwaitingEmailVerification(false);
+      if (selectedLoginRole === 'executive') {
+        navigate(
+          resolveExecutivePostLoginPath(
+            (location.state as { from?: unknown } | null)?.from
+          ),
+          { replace: true }
+        );
+        return;
+      }
       navigate(getPostAuthLandingPath(selectedLoginRole), { replace: true });
       return;
     }
@@ -167,7 +296,9 @@ export const LoginPage: React.FC = () => {
       result.error ||
         (selectedLoginRole === 'super_admin'
           ? 'Invalid administrator email or password.'
-          : 'Invalid username/email or password for this business portal.')
+          : selectedLoginRole === 'executive'
+            ? 'This account is not authorised for the Executive tablet portal.'
+            : 'Invalid Business Owner ID or passcode.')
     );
   };
 
@@ -261,7 +392,9 @@ export const LoginPage: React.FC = () => {
             <div className="w-[calc(100%-32px)] sm:w-[calc(100%-48px)] md:w-[calc(100%-80px)] max-w-[1180px] mx-auto">
               <div
                 className={`grid grid-cols-1 gap-5 md:gap-6 w-full items-stretch ${
-                  businessOwnerEnabled ? 'md:grid-cols-2' : 'md:grid-cols-1 max-w-xl mx-auto'
+                  businessOwnerEnabled
+                    ? 'md:grid-cols-3'
+                    : 'md:grid-cols-2 max-w-3xl mx-auto'
                 }`}
               >
                 
@@ -309,7 +442,43 @@ export const LoginPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Card 2: Business Owner (development only) */}
+                {/* Card 2: Executive */}
+                <div
+                  id="portal-card-executive"
+                  role="button"
+                  tabIndex={0}
+                  aria-label="TellerBud Executive: Field tablet onboarding assignments. Click to open Executive Sign-In."
+                  onClick={() => handleSelectPortal('executive')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleSelectPortal('executive');
+                    }
+                  }}
+                  className="group relative w-full h-full min-h-[180px] sm:min-h-[195px] md:min-h-[205px] bg-white border border-gray-200/90 hover:border-[#0D93AA] rounded-2xl p-6 sm:p-7 flex flex-col justify-between shadow-xs hover:shadow-lg hover:-translate-y-1 transition-all duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D93AA] focus-visible:ring-offset-2"
+                >
+                  <div>
+                    <div className="w-11 h-11 rounded-xl bg-cyan-50/90 border border-cyan-100 text-[#0D93AA] flex items-center justify-center mb-3.5 transition-colors group-hover:bg-[#0D93AA] group-hover:text-white group-hover:border-[#0D93AA]">
+                      <Tablet className="w-5.5 h-5.5 transition-colors" />
+                    </div>
+                    <h2 className="text-base sm:text-lg font-bold text-[#102025] tracking-tight group-hover:text-[#0D93AA] transition-colors">
+                      TellerBud Executive
+                    </h2>
+                    <p className="text-xs sm:text-sm text-gray-600 mt-1 leading-relaxed">
+                      Field tablet onboarding and assignment management
+                    </p>
+                  </div>
+                  <div className="pt-3.5 mt-4 flex items-center justify-between border-t border-gray-100">
+                    <span className="text-xs font-semibold text-gray-500 group-hover:text-[#0D93AA] transition-colors">
+                      Continue to Executive
+                    </span>
+                    <div className="w-7 h-7 rounded-lg bg-gray-50 group-hover:bg-cyan-50 text-gray-400 group-hover:text-[#0D93AA] flex items-center justify-center transition-all group-hover:translate-x-0.5">
+                      <ArrowRight className="w-4 h-4" />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Card 3: Business Owner (development only) */}
                 {businessOwnerEnabled && (
                 <div
                   id="portal-card-business-owner"
@@ -378,22 +547,41 @@ export const LoginPage: React.FC = () => {
           /* ------------------------------------------------------- */
           <section
             id="portal-signin-section"
-            aria-label={`${selectedLoginRole === 'super_admin' ? 'TellerBud Admin' : 'Business Owner'} Sign-In`}
+            aria-label={
+              selectedLoginRole === 'super_admin'
+                ? 'TellerBud Admin Sign-In'
+                : selectedLoginRole === 'executive'
+                  ? 'TellerBud Executive Sign-In'
+                  : 'Business Owner Sign-In'
+            }
             className="w-full max-w-md mx-auto px-4 py-4 sm:py-6 animate-in fade-in duration-200 shrink-0"
           >
             <div className="bg-white border border-gray-200/90 rounded-2xl shadow-sm p-6 sm:p-7">
               
               {/* Back to Portal Selection Bar */}
               <div className="flex items-center justify-between pb-3.5 mb-4 border-b border-gray-100">
-                {businessOwnerEnabled ? (
+                {businessOwnerEnabled || selectedLoginRole === 'executive' ? (
                   <button
                     type="button"
                     id="btn-back-to-portals"
-                    onClick={handleBackToPortalSelection}
+                    onClick={
+                      businessOwnerEnabled
+                        ? handleBackToPortalSelection
+                        : () => {
+                            setEmail('');
+                            setPassword('');
+                            setErrorMessage(null);
+                            resetExecutiveFormState();
+                            setSelectedLoginRole('super_admin');
+                            setSearchParams({ portal: 'admin' }, { replace: true });
+                          }
+                    }
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-600 hover:text-[#0D93AA] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D93AA] rounded px-1 py-0.5"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>Select Portal</span>
+                    <span>
+                      {businessOwnerEnabled ? 'Select Portal' : 'Admin Sign-In'}
+                    </span>
                   </button>
                 ) : (
                   <span className="text-xs font-semibold text-gray-500">
@@ -407,6 +595,11 @@ export const LoginPage: React.FC = () => {
                     <>
                       <ShieldCheck className="w-3 h-3 text-[#0D93AA]" />
                       <span>Admin Portal</span>
+                    </>
+                  ) : selectedLoginRole === 'executive' ? (
+                    <>
+                      <Tablet className="w-3 h-3 text-[#0D93AA]" />
+                      <span>Executive Portal</span>
                     </>
                   ) : (
                     <>
@@ -422,12 +615,16 @@ export const LoginPage: React.FC = () => {
                 <h2 className="text-lg sm:text-xl font-bold text-[#102025] tracking-tight">
                   {selectedLoginRole === 'super_admin'
                     ? 'TellerBud Admin Sign-In'
-                    : 'Business Owner Sign-In'}
+                    : selectedLoginRole === 'executive'
+                      ? 'TellerBud Executive Sign-In'
+                      : 'Business Owner Sign-In'}
                 </h2>
                 <p className="text-xs text-gray-600 mt-1 leading-relaxed">
                   {selectedLoginRole === 'super_admin'
                     ? 'Enter administrator credentials to access platform operations.'
-                    : 'Enter registered credentials to manage business, agents and transactions.'}
+                    : selectedLoginRole === 'executive'
+                      ? 'Sign in with your provisioned Executive Firebase phone identity. Access requires tellerbudRole executive.'
+                      : 'Enter your Business Owner ID and passcode to manage business, agents and transactions.'}
                 </p>
               </div>
 
@@ -486,7 +683,163 @@ export const LoginPage: React.FC = () => {
                 </div>
               )}
 
-              {/* Sign-In Form */}
+              {selectedLoginRole === 'executive' ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (executiveCodeSent) {
+                      void handleExecutiveVerifyCode();
+                    } else {
+                      void handleExecutiveSendCode();
+                    }
+                  }}
+                  className="space-y-3.5"
+                >
+                  {/* Invisible reCAPTCHA host — must remain mounted for Send code. */}
+                  <div id={EXECUTIVE_RECAPTCHA_CONTAINER_ID} />
+
+                  {!executiveCodeSent ? (
+                    <>
+                      <div>
+                        <label
+                          htmlFor="executive-phone"
+                          className="block text-[10.5px] font-bold text-gray-700 uppercase tracking-wider mb-1"
+                        >
+                          Mobile Number
+                        </label>
+                        <div className="relative">
+                          <Phone className="w-4 h-4 text-gray-400 absolute left-3.5 top-3 pointer-events-none" />
+                          <input
+                            id="executive-phone"
+                            type="tel"
+                            inputMode="tel"
+                            autoComplete="tel"
+                            value={executivePhone}
+                            onChange={(e) =>
+                              setExecutivePhone(
+                                normalizeExecutivePhoneE164(e.target.value)
+                              )
+                            }
+                            placeholder="+260971234567"
+                            required
+                            disabled={isLoading}
+                            className="w-full pl-10 pr-3.5 py-2 bg-gray-50/70 border border-gray-200 rounded-xl text-sm text-[#102025] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D93AA]/30 focus:border-[#0D93AA] transition-all font-medium placeholder:text-gray-400 disabled:opacity-60"
+                          />
+                        </div>
+                        <p className="mt-1.5 text-[10px] text-gray-500 leading-relaxed">
+                          Exact format:{' '}
+                          <span className="font-mono">+260XXXXXXXXX</span> (nine
+                          digits after +260).
+                        </p>
+                      </div>
+                      <button
+                        type="submit"
+                        id="btn-executive-send-code"
+                        disabled={!executivePhoneValid || isLoading}
+                        className="w-full py-2.5 px-4 bg-[#0D93AA] hover:bg-[#0b8296] active:bg-[#096e80] disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed text-white font-bold rounded-xl text-sm transition-all shadow-xs hover:shadow-md flex items-center justify-center gap-2 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0D93AA]/40"
+                      >
+                        {isLoading ? (
+                          <>
+                            <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                            <span>Sending code…</span>
+                          </>
+                        ) : (
+                          <span>Send code</span>
+                        )}
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <div
+                        role="status"
+                        className="p-3 bg-cyan-50 border border-cyan-100 rounded-xl text-xs text-slate-600 leading-relaxed"
+                      >
+                        Enter the 6-digit code sent to{' '}
+                        <span className="font-mono font-semibold text-[#102025]">
+                          {executiveSentTo || executivePhoneNormalized}
+                        </span>
+                        . Access requires{' '}
+                        <span className="font-mono">
+                          tellerbudRole === &quot;executive&quot;
+                        </span>
+                        .
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="executive-sms-code"
+                          className="block text-[10.5px] font-bold text-gray-700 uppercase tracking-wider mb-1"
+                        >
+                          Verification Code
+                        </label>
+                        <div className="relative">
+                          <Lock className="w-4 h-4 text-gray-400 absolute left-3.5 top-3 pointer-events-none" />
+                          <input
+                            id="executive-sms-code"
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            value={executiveSmsCode}
+                            onChange={(e) =>
+                              setExecutiveSmsCode(
+                                e.target.value.replace(/\D/g, '').slice(0, 6)
+                              )
+                            }
+                            placeholder="••••••"
+                            required
+                            disabled={isLoading}
+                            className="w-full pl-10 pr-3.5 py-2 bg-gray-50/70 border border-gray-200 rounded-xl text-sm text-[#102025] tracking-widest focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D93AA]/30 focus:border-[#0D93AA] transition-all font-medium placeholder:text-gray-400 disabled:opacity-60"
+                          />
+                        </div>
+                      </div>
+                      <button
+                        type="submit"
+                        id="btn-executive-verify-code"
+                        disabled={!executiveCodeValid || isLoading}
+                        className="w-full py-2.5 px-4 bg-[#0D93AA] hover:bg-[#0b8296] active:bg-[#096e80] disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed text-white font-bold rounded-xl text-sm transition-all shadow-xs hover:shadow-md flex items-center justify-center gap-2 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0D93AA]/40"
+                      >
+                        {isLoading ? (
+                          <>
+                            <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                            <span>Verifying…</span>
+                          </>
+                        ) : (
+                          <span>Verify code</span>
+                        )}
+                      </button>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void handleExecutiveResendCode()}
+                          disabled={isLoading}
+                          className="flex-1 py-2 px-3 bg-white border border-[#0D93AA]/40 text-[#0D93AA] hover:bg-cyan-50 disabled:opacity-50 disabled:cursor-not-allowed font-semibold rounded-xl text-xs transition-colors"
+                        >
+                          Resend code
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleExecutiveChangeNumber}
+                          disabled={isLoading}
+                          className="flex-1 py-2 px-3 bg-white border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed font-semibold rounded-xl text-xs transition-colors"
+                        >
+                          Change number
+                        </button>
+                      </div>
+                    </>
+                  )}
+
+                  {businessOwnerEnabled && (
+                    <button
+                      type="button"
+                      onClick={handleBackToPortalSelection}
+                      className="w-full py-1.5 text-xs font-semibold text-gray-500 hover:text-gray-800 transition-colors flex items-center justify-center gap-1.5 cursor-pointer focus:outline-none focus:underline"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Change Portal</span>
+                    </button>
+                  )}
+                </form>
+              ) : (
+              /* Sign-In Form */
               <form onSubmit={handleSubmit} className="space-y-3.5">
                 {/* Username or Email Address Field */}
                 <div>
@@ -495,7 +848,7 @@ export const LoginPage: React.FC = () => {
                     className="block text-[10.5px] font-bold text-gray-700 uppercase tracking-wider mb-1"
                   >
                     {selectedLoginRole === 'business_owner'
-                      ? 'Username or Email Address'
+                      ? 'Business Owner ID'
                       : 'Email Address'}
                   </label>
                   <div className="relative">
@@ -507,7 +860,7 @@ export const LoginPage: React.FC = () => {
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder={
                         selectedLoginRole === 'business_owner'
-                          ? 'Username or email'
+                          ? 'TB-BOO-000001'
                           : 'name@domain.com'
                       }
                       required
@@ -519,13 +872,13 @@ export const LoginPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Password Field with Show/Hide Toggle */}
+                {/* Password / Passcode Field with Show/Hide Toggle */}
                 <div>
                   <label
                     htmlFor="login-password"
                     className="block text-[10.5px] font-bold text-gray-700 uppercase tracking-wider mb-1"
                   >
-                    Password
+                    {selectedLoginRole === 'business_owner' ? 'Passcode' : 'Password'}
                   </label>
                   <div className="relative">
                     <Lock className="w-4 h-4 text-gray-400 absolute left-3.5 top-3 pointer-events-none" />
@@ -610,6 +963,7 @@ export const LoginPage: React.FC = () => {
                   )}
                 </div>
               </form>
+              )}
             </div>
           </section>
         )}

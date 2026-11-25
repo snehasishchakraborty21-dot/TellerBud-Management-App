@@ -113,10 +113,16 @@ export const BusinessOwnerDashboardPage: React.FC = () => {
   const [agentsLoggedInCount, setAgentsLoggedInCount] = useState<number>(6);
   const [loading, setLoading] = useState<boolean>(true);
 
+  // Live Owner sessions carry the canonical Business from getBusinessOwnerSession;
+  // do not let demo profile mocks overwrite that name.
   const businessName =
-    businessProfile?.businessName ||
-    currentUser?.businessName ||
-    'Lusaka Central Express Agency';
+    currentUser?.authSource === 'firebase'
+      ? currentUser.businessName ||
+        businessProfile?.businessName ||
+        'Business'
+      : businessProfile?.businessName ||
+        currentUser?.businessName ||
+        'Lusaka Central Express Agency';
   const logoUrl = businessProfile?.logoUrl;
 
   const [isStickyScrolled, setIsStickyScrolled] = useState<boolean>(false);

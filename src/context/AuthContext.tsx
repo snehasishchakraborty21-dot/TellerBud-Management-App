@@ -1,5 +1,6 @@
 import React, {
   createContext,
+  useCallback,
   useContext,
   useState,
   useEffect,
@@ -7,7 +8,9 @@ import React, {
   ReactNode,
 } from 'react';
 import {
+  ConfirmationResult,
   onAuthStateChanged,
+  RecaptchaVerifier,
   sendEmailVerification,
   signInWithEmailAndPassword,
   signOut,
@@ -23,8 +26,13 @@ import {
   emailVerificationInboxMessage,
   requestEmailVerificationForUser,
 } from '../auth/emailVerification';
+import { mapBusinessOwnerAuthError } from '../auth/businessOwnerAuth';
 import { businessService } from '../services/businessService';
 import { organizationService } from '../services/organizationService';
+import {
+  resolveBusinessOwnerSessionForUser,
+  signInBusinessOwnerWithPasscode,
+} from '../services/businessOwnerAuthService';
 import { getFirebaseAuth, isFirebaseClientConfigured } from '../lib/firebase';
 import {
   isForgedSuperAdminStorage,
@@ -32,6 +40,16 @@ import {
   restoreNonSuperAdminSessionFromStorage,
   superAdminRejectionMessage,
 } from '../auth/superAdminAuth';
+import { resolveFirebaseExecutive } from '../auth/executiveAuth';
+import {
+  clearRecaptchaVerifier,
+  createExecutiveRecaptchaVerifier,
+  EXECUTIVE_RECAPTCHA_CONTAINER_ID,
+  isValidExecutivePhoneE164,
+  mapExecutivePhoneAuthError,
+  normalizeExecutivePhoneE164,
+  requestExecutivePhoneSignIn,
+} from '../auth/executivePhoneAuth';
 import {
   attemptDemoBusinessLogin,
   isDemoPasswordAllowed,
@@ -63,10 +81,26 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const currentUserRef = useRef<AuthenticatedUser | null>(null);
   const bypassFirebaseListenerRef = useRef(false);
+  const executivePhoneConfirmationRef = useRef<ConfirmationResult | null>(null);
+  const executiveRecaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
+  const executivePhonePendingRef = useRef(false);
 
   useEffect(() => {
     currentUserRef.current = currentUser;
   }, [currentUser]);
+
+  const resetExecutivePhoneSignIn = useCallback(() => {
+    executivePhoneConfirmationRef.current = null;
+    clearRecaptchaVerifier(executiveRecaptchaVerifierRef.current);
+    executiveRecaptchaVerifierRef.current = null;
+    executivePhonePendingRef.current = false;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      resetExecutivePhoneSignIn();
+    };
+  }, [resetExecutivePhoneSignIn]);
 
   // Restore Business Owner / Admin local sessions only. Never Super Admin from storage.
   useEffect(() => {
@@ -146,12 +180,36 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
               sessionStorage.removeItem(AUTH_STORAGE_KEY);
               localStorage.removeItem(AUTH_STORAGE_KEY);
               setCurrentUser(evaluation.user);
-            } else {
-              // Invalid Super Admin candidate — sign out Firebase; do not elevate.
+              return;
+            }
+
+            // Not Super Admin — Executive claim is separate from Owner portal.
+            const executiveEvaluation =
+              await resolveFirebaseExecutive(firebaseUser);
+            if (cancelled) return;
+            if (executiveEvaluation.ok) {
+              sessionStorage.removeItem(AUTH_STORAGE_KEY);
+              localStorage.removeItem(AUTH_STORAGE_KEY);
+              setCurrentUser(executiveEvaluation.user);
+              return;
+            }
+
+            // Confirm Owner portal access via backend session.
+            // Dashboard stays locked until getBusinessOwnerSession succeeds.
+            try {
+              const ownerUser =
+                await resolveBusinessOwnerSessionForUser(firebaseUser);
+              if (cancelled) return;
+              sessionStorage.removeItem(AUTH_STORAGE_KEY);
+              localStorage.removeItem(AUTH_STORAGE_KEY);
+              setCurrentUser(ownerUser);
+            } catch {
               await signOut(auth);
               if (
                 currentUserRef.current?.authSource === 'firebase' ||
-                currentUserRef.current?.role === 'super_admin'
+                currentUserRef.current?.role === 'super_admin' ||
+                currentUserRef.current?.role === 'executive' ||
+                currentUserRef.current?.role === 'business_owner'
               ) {
                 setCurrentUser(null);
               }
@@ -362,6 +420,50 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     };
   };
 
+  const loginBusinessOwnerFirebase = async (
+    businessOwnerId: string,
+    passcode: string
+  ): Promise<AuthLoginResult> => {
+    if (!isFirebaseClientConfigured()) {
+      return {
+        success: false,
+        error:
+          'Business Owner sign-in is unavailable until Firebase client configuration is set.',
+      };
+    }
+
+    try {
+      bypassFirebaseListenerRef.current = true;
+      // Drop any lingering Super Admin Auth session before Owner custom-token sign-in.
+      try {
+        await signOut(getFirebaseAuth());
+      } catch {
+        /* ignore */
+      }
+
+      const ownerUser = await signInBusinessOwnerWithPasscode(
+        businessOwnerId,
+        passcode
+      );
+
+      sessionStorage.removeItem(AUTH_STORAGE_KEY);
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+      setCurrentUser(ownerUser);
+      return { success: true };
+    } catch (err) {
+      try {
+        await signOut(getFirebaseAuth());
+      } catch {
+        /* ignore */
+      }
+      setCurrentUser(null);
+      const mapped = mapBusinessOwnerAuthError(err);
+      return { success: false, error: mapped.message };
+    } finally {
+      bypassFirebaseListenerRef.current = false;
+    }
+  };
+
   const loginSuperAdmin = async (
     email: string,
     password: string
@@ -477,6 +579,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       }
 
       if (portalRole === 'business_owner') {
+        if (isFirebaseClientConfigured()) {
+          // `email` / `password` carry Business Owner ID and passcode from LoginPage.
+          const result = await loginBusinessOwnerFirebase(email, password);
+          setIsLoading(false);
+          return result;
+        }
+
         if (!isDemoUiEnabled()) {
           setIsLoading(false);
           return {
@@ -490,13 +599,23 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         return result;
       }
 
+      if (portalRole === 'executive') {
+        setIsLoading(false);
+        return {
+          success: false,
+          error:
+            'Executive accounts use Firebase phone sign-in. Use Send code / Verify code on the Executive portal.',
+        };
+      }
+
       setIsLoading(false);
       return {
         success: false,
         error: 'Invalid email, password, or selected portal.',
       };
     } catch (err) {
-      console.error('Login error:', err);
+      // Do not log credentials, passcodes, SMS codes, or custom tokens.
+      console.error('Login error.');
       setIsLoading(false);
       if (portalRole === 'super_admin') {
         try {
@@ -509,14 +628,205 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           error: 'Invalid administrator email or password.',
         };
       }
+      if (portalRole === 'business_owner') {
+        try {
+          if (isFirebaseClientConfigured()) {
+            await signOut(getFirebaseAuth());
+          }
+        } catch {
+          /* ignore */
+        }
+        return {
+          success: false,
+          error: mapBusinessOwnerAuthError(err).message,
+        };
+      }
       return { success: false, error: 'Invalid email, password, or selected portal.' };
     }
   };
 
+  const sendExecutivePhoneCode = async (
+    phoneRaw: string,
+    recaptchaContainerId: string = EXECUTIVE_RECAPTCHA_CONTAINER_ID
+  ): Promise<{ success: boolean; error?: string; phoneE164?: string }> => {
+    if (executivePhonePendingRef.current || isLoading) {
+      return {
+        success: false,
+        error: 'A phone sign-in request is already in progress.',
+      };
+    }
+
+    if (!isFirebaseClientConfigured()) {
+      return {
+        success: false,
+        error:
+          'Executive phone sign-in is unavailable until Firebase client configuration is set.',
+      };
+    }
+
+    const phoneE164 = normalizeExecutivePhoneE164(phoneRaw);
+    if (!isValidExecutivePhoneE164(phoneE164)) {
+      return {
+        success: false,
+        error:
+          'Enter a valid Zambian mobile number as +260 followed by exactly nine digits.',
+      };
+    }
+
+    executivePhonePendingRef.current = true;
+    setIsLoading(true);
+
+    try {
+      const auth = getFirebaseAuth();
+      // Drop any lingering session before starting a new phone challenge.
+      try {
+        bypassFirebaseListenerRef.current = true;
+        await signOut(auth);
+      } catch {
+        /* ignore */
+      } finally {
+        bypassFirebaseListenerRef.current = false;
+      }
+      setCurrentUser(null);
+
+      clearRecaptchaVerifier(executiveRecaptchaVerifierRef.current);
+      executiveRecaptchaVerifierRef.current = null;
+      executivePhoneConfirmationRef.current = null;
+
+      const verifier = createExecutiveRecaptchaVerifier(
+        auth,
+        recaptchaContainerId
+      );
+      executiveRecaptchaVerifierRef.current = verifier;
+
+      const confirmation = await requestExecutivePhoneSignIn(
+        auth,
+        phoneE164,
+        verifier
+      );
+      executivePhoneConfirmationRef.current = confirmation;
+
+      // Invisible reCAPTCHA can be cleared after a successful send; confirmation is kept.
+      clearRecaptchaVerifier(executiveRecaptchaVerifierRef.current);
+      executiveRecaptchaVerifierRef.current = null;
+
+      return { success: true, phoneE164 };
+    } catch (err) {
+      clearRecaptchaVerifier(executiveRecaptchaVerifierRef.current);
+      executiveRecaptchaVerifierRef.current = null;
+      executivePhoneConfirmationRef.current = null;
+      // Never log SMS codes or full Auth error payloads that may include them.
+      console.error('Executive phone code request failed.');
+      return { success: false, error: mapExecutivePhoneAuthError(err) };
+    } finally {
+      executivePhonePendingRef.current = false;
+      setIsLoading(false);
+    }
+  };
+
+  const verifyExecutivePhoneCode = async (
+    smsCode: string
+  ): Promise<AuthLoginResult> => {
+    if (executivePhonePendingRef.current || isLoading) {
+      return {
+        success: false,
+        error: 'A phone sign-in request is already in progress.',
+      };
+    }
+
+    const code = smsCode.trim();
+    if (!/^\d{6}$/.test(code)) {
+      return {
+        success: false,
+        error: 'Enter the 6-digit verification code from the SMS.',
+      };
+    }
+
+    const confirmation = executivePhoneConfirmationRef.current;
+    if (!confirmation) {
+      return {
+        success: false,
+        error: 'Request a verification code before signing in.',
+      };
+    }
+
+    if (!isFirebaseClientConfigured()) {
+      return {
+        success: false,
+        error:
+          'Executive phone sign-in is unavailable until Firebase client configuration is set.',
+      };
+    }
+
+    executivePhonePendingRef.current = true;
+    setIsLoading(true);
+
+    try {
+      bypassFirebaseListenerRef.current = true;
+      const credential = await confirmation.confirm(code);
+      // Drop confirmation immediately — SMS code must not linger in memory via the ref.
+      executivePhoneConfirmationRef.current = null;
+
+      const evaluation = await resolveFirebaseExecutive(credential.user);
+      if (!evaluation.ok) {
+        try {
+          await signOut(getFirebaseAuth());
+        } catch {
+          /* ignore */
+        }
+        setCurrentUser(null);
+        return {
+          success: false,
+          roleMismatch: true,
+          error:
+            evaluation.message ||
+            'This account is not authorised for the Executive tablet portal.',
+        };
+      }
+
+      sessionStorage.removeItem(AUTH_STORAGE_KEY);
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+      setCurrentUser(evaluation.user);
+      return { success: true };
+    } catch (err) {
+      // Invalid/expired code — keep confirmation so the user can retry the same SMS
+      // unless Firebase invalidated the session (mapped errors guide resend).
+      const mapped = mapExecutivePhoneAuthError(err);
+      if (
+        err &&
+        typeof err === 'object' &&
+        'code' in err &&
+        (String((err as { code?: unknown }).code) === 'auth/code-expired' ||
+          String((err as { code?: unknown }).code) === 'auth/session-expired' ||
+          String((err as { code?: unknown }).code) === 'auth/invalid-verification-id')
+      ) {
+        executivePhoneConfirmationRef.current = null;
+      }
+      try {
+        // If confirm partially signed in, drop the session.
+        if (getFirebaseAuth().currentUser) {
+          await signOut(getFirebaseAuth());
+        }
+      } catch {
+        /* ignore */
+      }
+      setCurrentUser(null);
+      console.error('Executive phone code verification failed.');
+      return { success: false, error: mapped };
+    } finally {
+      bypassFirebaseListenerRef.current = false;
+      executivePhonePendingRef.current = false;
+      setIsLoading(false);
+    }
+  };
+
   const logout = async () => {
-    const wasFirebase = currentUserRef.current?.authSource === 'firebase' ||
+    // Firebase Super Admin, Executive, and Owner use authSource === 'firebase'.
+    const wasFirebase =
+      currentUserRef.current?.authSource === 'firebase' ||
       currentUserRef.current?.role === 'super_admin';
 
+    resetExecutivePhoneSignIn();
     setCurrentUser(null);
     setSelectedLoginRole(null);
     sessionStorage.removeItem(AUTH_STORAGE_KEY);
@@ -527,7 +837,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         bypassFirebaseListenerRef.current = true;
         await signOut(getFirebaseAuth());
       } catch (err) {
-        console.error('Firebase sign-out failed:', err);
+        console.error('Firebase sign-out failed.');
       } finally {
         bypassFirebaseListenerRef.current = false;
       }
@@ -541,6 +851,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         selectedLoginRole,
         setSelectedLoginRole,
         login,
+        sendExecutivePhoneCode,
+        verifyExecutivePhoneCode,
+        resetExecutivePhoneSignIn,
         resendEmailVerification,
         logout,
         isLoading,

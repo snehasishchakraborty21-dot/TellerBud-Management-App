@@ -7,8 +7,10 @@ import {
   getPostAuthLandingPath,
   isProductionBuild,
 } from './config/productionSafety';
+import { resolveExecutivePostLoginPath } from './auth/executiveLoginRedirect';
 import { AdminLayout } from './layouts/AdminLayout';
 import { LoginPage } from './pages/LoginPage';
+import { SetupPasscodePage } from './pages/SetupPasscodePage';
 import { DashboardPage } from './pages/DashboardPage';
 import { BusinessOwnerDashboardPage } from './pages/BusinessOwnerDashboardPage';
 import { CustomerWithdrawalsPage } from './pages/CustomerWithdrawalsPage';
@@ -54,6 +56,7 @@ import { BusinessDetailsPage } from './pages/BusinessDetailsPage';
 import { BusinessOnboardingPage } from './pages/BusinessOnboardingPage';
 import { BusinessOnboardingDetailPage } from './pages/BusinessOnboardingDetailPage';
 import { TabletPhysicalOnboardingPage } from './pages/TabletPhysicalOnboardingPage';
+import { ExecutiveAssignmentsPage } from './pages/ExecutiveAssignmentsPage';
 import { WebsiteBusinessSignUpPage } from './pages/WebsiteBusinessSignUpPage';
 import { CustomerWalletsPage } from './pages/CustomerWalletsPage';
 import { CustomerWalletDetailPage } from './pages/CustomerWalletDetailPage';
@@ -72,6 +75,7 @@ import { ServiceModesPage } from './pages/ServiceModesPage';
 import { ServiceModeDetailPage } from './pages/ServiceModeDetailPage';
 import { RevenueSplitSettingsPage } from './pages/RevenueSplitSettingsPage';
 import { SystemSettingsPage } from './pages/SystemSettingsPage';
+import { ProvincesCitiesPage } from './pages/ProvincesCitiesPage';
 import { StoresBoothsPage } from './pages/organization/StoresBoothsPage';
 import { UsersRolesPage } from './pages/organization/UsersRolesPage';
 import { BalanceAdjustmentsPage } from './pages/organization/BalanceAdjustmentsPage';
@@ -101,6 +105,9 @@ function RootRedirect() {
   if (currentUser.role === 'super_admin' && currentUser.authSource === 'firebase') {
     return <Navigate to={getPostAuthLandingPath('super_admin')} replace />;
   }
+  if (currentUser.role === 'executive' && currentUser.authSource === 'firebase') {
+    return <Navigate to={getPostAuthLandingPath('executive')} replace />;
+  }
   return <Navigate to={getPostAuthLandingPath(currentUser.role)} replace />;
 }
 
@@ -109,12 +116,23 @@ function RootRedirect() {
  */
 function PublicLoginRoute() {
   const { currentUser, isCheckingAuth } = useAuth();
+  const location = useLocation();
   if (isCheckingAuth) {
     return <LoadingState message="Loading portal..." />;
   }
   if (currentUser) {
     if (currentUser.role === 'super_admin' && currentUser.authSource === 'firebase') {
       return <Navigate to={getPostAuthLandingPath('super_admin')} replace />;
+    }
+    if (currentUser.role === 'executive' && currentUser.authSource === 'firebase') {
+      return (
+        <Navigate
+          to={resolveExecutivePostLoginPath(
+            (location.state as { from?: unknown } | null)?.from
+          )}
+          replace
+        />
+      );
     }
     return <Navigate to={getPostAuthLandingPath(currentUser.role)} replace />;
   }
@@ -229,6 +247,8 @@ function AppRoutes() {
     '/configuration/settings',
     '/super-admin/settings',
     '/settings',
+    '/super-admin/configuration/provinces-cities',
+    '/configuration/provinces-cities',
     '/super-admin/configuration/devices',
     '/configuration/devices',
   ];
@@ -287,6 +307,9 @@ function AppRoutes() {
 
       {/* Login Route */}
       <Route path="/login" element={<PublicLoginRoute />} />
+
+      {/* Business Owner single-use passcode setup (email link) */}
+      <Route path="/portal/setup-passcode" element={<SetupPasscodePage />} />
 
       {/* Website Business Owner Sign Up Form Routes */}
       <Route path="/business-signup" element={<WebsiteBusinessSignUpPage />} />
@@ -471,6 +494,18 @@ function AppRoutes() {
         {/* Configuration: System Settings */}
         <Route path="configuration/settings" element={<SystemSettingsPage />} />
         <Route path="settings" element={<Navigate to="/super-admin/configuration/settings" replace />} />
+
+        {/* Configuration: Provinces & Cities */}
+        <Route
+          path="configuration/provinces-cities"
+          element={<ProvincesCitiesPage />}
+        />
+        <Route
+          path="provinces-cities"
+          element={
+            <Navigate to="/super-admin/configuration/provinces-cities" replace />
+          }
+        />
 
         {/* Configuration: Device Allocation */}
         <Route path="configuration/devices" element={<AdminDeviceAllocationPage />} />
@@ -1033,6 +1068,45 @@ function AppRoutes() {
         <Route index element={<SystemSettingsPage />} />
       </Route>
       <Route path="/settings" element={<Navigate to="/super-admin/configuration/settings" replace />} />
+
+      <Route
+        path="/configuration/provinces-cities"
+        element={
+          <ProtectedRoute allowedRoles={['super_admin']}>
+            <AdminLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route index element={<ProvincesCitiesPage />} />
+      </Route>
+      <Route
+        path="/provinces-cities"
+        element={
+          <Navigate to="/super-admin/configuration/provinces-cities" replace />
+        }
+      />
+
+      {/* Executive tablet portal — Firebase tellerbudRole: executive only */}
+      <Route
+        path="/executive"
+        element={<Navigate to="/executive/assignments" replace />}
+      />
+      <Route
+        path="/executive/assignments"
+        element={
+          <ProtectedRoute allowedRoles={['executive']}>
+            <ExecutiveAssignmentsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/executive/assignments/:id/tablet"
+        element={
+          <ProtectedRoute allowedRoles={['executive']}>
+            <TabletPhysicalOnboardingPage />
+          </ProtectedRoute>
+        }
+      />
 
       {/* Catch-all Fallback */}
       <Route path="*" element={<RootRedirect />} />

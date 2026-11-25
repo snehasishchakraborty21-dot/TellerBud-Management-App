@@ -56,6 +56,10 @@ export function isPathAllowedInProduction(
     return true;
   }
 
+  if (path === '/executive' || path.startsWith('/executive/')) {
+    return true;
+  }
+
   return false;
 }
 
@@ -89,13 +93,16 @@ export function isBusinessOwnerPath(pathname: string): boolean {
  * Where to send a user after successful auth or when resolving `/`.
  */
 export function getPostAuthLandingPath(
-  role: 'super_admin' | 'business_owner' | 'business_admin' | string,
+  role: 'super_admin' | 'executive' | 'business_owner' | 'business_admin' | string,
   isProd: boolean = isProductionBuild()
 ): string {
   if (role === 'super_admin') {
     return isProd
       ? PRODUCTION_SUPER_ADMIN_HOME
       : '/super-admin/dashboard';
+  }
+  if (role === 'executive') {
+    return '/executive/assignments';
   }
   if (isProd) {
     return '/login';

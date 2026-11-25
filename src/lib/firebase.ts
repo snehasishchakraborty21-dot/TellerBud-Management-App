@@ -102,6 +102,8 @@ export function getFirebaseAuth(): Auth {
       (import.meta.env.VITE_FIREBASE_AUTH_EMULATOR_HOST as string | undefined) ||
       '127.0.0.1:9099';
     connectAuthEmulator(auth, `http://${host}`, { disableWarnings: true });
+    // Phone OTP against the Auth emulator does not need production reCAPTCHA.
+    auth.settings.appVerificationDisabledForTesting = true;
     authEmulatorConnected = true;
   }
 

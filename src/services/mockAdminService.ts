@@ -1474,7 +1474,12 @@ class MockAdminService implements IAdminService {
 
   async getBusinessProfile(businessId?: string): Promise<BusinessProfile | null> {
     const targetId = businessId || 'BIZ-LUS-001';
-    const profile = this.businessProfiles[targetId] || this.businessProfiles['BIZ-LUS-001'];
+    // Do not substitute another agency's demo profile for an unknown live TB-BIZ id.
+    const profile =
+      this.businessProfiles[targetId] ||
+      (targetId.startsWith('TB-BIZ-')
+        ? null
+        : this.businessProfiles['BIZ-LUS-001']);
     if (!profile) return null;
 
     // Dynamically derive agent counts from shared agent state

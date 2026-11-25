@@ -125,8 +125,17 @@ export const ProfileDropdown: React.FC<ProfileDropdownProps> = ({
     if (onSelectAction) {
       onSelectAction('signout');
     }
-    logout();
-    navigate('/login', { replace: true });
+    const returnToOwnerSignIn = currentUser.role === 'business_owner';
+    const returnToExecutiveSignIn = currentUser.role === 'executive';
+    void logout();
+    navigate(
+      returnToOwnerSignIn
+        ? '/login?portal=business-owner'
+        : returnToExecutiveSignIn
+          ? '/login?portal=executive'
+          : '/login',
+      { replace: true }
+    );
   };
 
   const handleProfileClick = () => {

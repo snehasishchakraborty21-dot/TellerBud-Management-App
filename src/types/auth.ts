@@ -1,5 +1,6 @@
 export type UserRole =
   | 'super_admin'
+  | 'executive'
   | 'business_owner'
   | 'business_admin'
   | 'agent'
@@ -16,6 +17,8 @@ export interface AuthenticatedUser {
   roleLabel: string;
   businessId?: string;
   businessName?: string;
+  /** Stable Owner ID from backend session (e.g. TB-BOO-…); never a secret. */
+  businessOwnerId?: string;
   initials: string;
   accountStatus: 'Active' | 'Suspended' | 'Pending';
   authSource?: AuthSource;
@@ -38,6 +41,21 @@ export interface AuthContextType {
     password: string,
     portalRole: UserRole
   ) => Promise<AuthLoginResult>;
+  /**
+   * Executive portal: send Firebase phone OTP (+260 + 9 digits).
+   * Stores ConfirmationResult in memory only — never persists SMS codes.
+   */
+  sendExecutivePhoneCode: (
+    phoneRaw: string,
+    recaptchaContainerId?: string
+  ) => Promise<{ success: boolean; error?: string; phoneE164?: string }>;
+  /**
+   * Executive portal: confirm SMS code, then require tellerbudRole === "executive".
+   * Ends the Firebase session when the claim is missing.
+   */
+  verifyExecutivePhoneCode: (smsCode: string) => Promise<AuthLoginResult>;
+  /** Clears pending phone OTP challenge and disposes reCAPTCHA for retry / navigation. */
+  resetExecutivePhoneSignIn: () => void;
   /**
    * Signs in briefly to call Firebase sendEmailVerification, then signs out.
    * Never grants Super Admin access.
