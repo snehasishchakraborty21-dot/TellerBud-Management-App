@@ -429,8 +429,9 @@ export const BusinessOnboardingDetailPage: React.FC = () => {
       const app = await fetchOnboardingApplicationDetail(applicationId);
       setApplication(app);
       setLoadError(null);
-      // Canonical Firestore applicationId from the live detail API.
-      await Promise.all([
+      if (!quiet) setIsLoading(false);
+      // Evidence / captured details are secondary — do not block the detail shell.
+      void Promise.all([
         loadAdminEvidence(app.id, app.status),
         loadAdminCapturedDetails(app.id, app.status),
       ]);
@@ -624,19 +625,24 @@ export const BusinessOnboardingDetailPage: React.FC = () => {
       setAssignmentReceipt(receipt);
       setAssignmentSucceeded(true);
       showToast(
-        `Assigned to ${receipt.executiveAssignment.executiveName}. Onboarding in progress.`
+        application.status === 'Returned for Correction'
+          ? `Rescheduled with ${receipt.executiveAssignment.executiveName}. Onboarding in progress.`
+          : `Assigned to ${receipt.executiveAssignment.executiveName}. Onboarding in progress.`
       );
 
-      const refreshed = await loadDetail(application.id, true);
-      if (refreshed) {
-        setAssignRefreshFailed(false);
-        setAssignRefreshError(null);
-      } else {
-        setAssignRefreshFailed(true);
-        setAssignRefreshError(
-          'Assignment succeeded, but refreshing detail failed. Retry refresh without assigning again.'
-        );
-      }
+      // Refresh in background so a slow evidence preload cannot stick the modal.
+      void (async () => {
+        const refreshed = await loadDetail(application.id, true);
+        if (refreshed) {
+          setAssignRefreshFailed(false);
+          setAssignRefreshError(null);
+        } else {
+          setAssignRefreshFailed(true);
+          setAssignRefreshError(
+            'Assignment succeeded, but refreshing detail failed. Retry refresh without assigning again.'
+          );
+        }
+      })();
     } catch (err) {
       setAssignError(mapBusinessOnboardingAssignError(err).message);
     } finally {
@@ -1113,9 +1119,24 @@ export const BusinessOnboardingDetailPage: React.FC = () => {
             </button>
           )}
 
-          {/* If Onboarding in Progress or Returned */}
+          {/* Returned + Pending Reschedule — same assign callable, new appointment */}
+          {application.status === 'Returned for Correction' &&
+            application.executiveAssignment?.status === 'Pending Reschedule' && (
+              <button
+                type="button"
+                onClick={openAssignModal}
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
+              >
+                <Calendar size={14} />
+                <span>Reschedule Appointment</span>
+              </button>
+            )}
+
+          {/* If Onboarding in Progress or Returned (after schedule is set) */}
           {(application.status === 'Onboarding in Progress' ||
-            application.status === 'Returned for Correction') && (
+            (application.status === 'Returned for Correction' &&
+              application.executiveAssignment?.status !==
+                'Pending Reschedule')) && (
             <button
               type="button"
               onClick={() =>
@@ -1608,6 +1629,17 @@ export const BusinessOnboardingDetailPage: React.FC = () => {
                       </p>
                     </div>
                   )}
+                  {application.status === 'Returned for Correction' &&
+                    application.executiveAssignment.status ===
+                      'Pending Reschedule' && (
+                      <button
+                        type="button"
+                        onClick={openAssignModal}
+                        className="mt-2 w-full py-2 rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-800 font-bold text-[11px] hover:bg-indigo-100 transition-colors cursor-pointer"
+                      >
+                        Reschedule Appointment
+                      </button>
+                    )}
                 </div>
               ) : (
                 <div className="text-slate-500 italic py-2">
@@ -2287,6 +2319,12 @@ export const BusinessOnboardingDetailPage: React.FC = () => {
         refreshErrorMessage={assignRefreshError}
         isRefreshing={isAssignRefreshing}
         onRetryRefresh={() => void handleRetryAssignRefresh()}
+        mode={
+          application.status === 'Returned for Correction' &&
+          application.executiveAssignment?.status === 'Pending Reschedule'
+            ? 'reschedule'
+            : 'assign'
+        }
       />
       <RequestMoreInfoModal
         application={application}

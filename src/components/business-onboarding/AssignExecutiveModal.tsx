@@ -41,6 +41,8 @@ interface AssignExecutiveModalProps {
   refreshErrorMessage?: string | null;
   isRefreshing?: boolean;
   onRetryRefresh?: () => void;
+  /** Returned for Correction + Pending Reschedule uses the same assign callable. */
+  mode?: 'assign' | 'reschedule';
 }
 
 const DEFAULT_NOTES =
@@ -73,7 +75,9 @@ export const AssignExecutiveModal: React.FC<AssignExecutiveModalProps> = ({
   refreshErrorMessage = null,
   isRefreshing = false,
   onRetryRefresh,
+  mode = 'assign',
 }) => {
+  const isReschedule = mode === 'reschedule';
   const [selectedExecId, setSelectedExecId] = useState('');
   const [scheduledDate, setScheduledDate] = useState(
     defaultOnboardingAppointmentLocalValue
@@ -136,9 +140,17 @@ export const AssignExecutiveModal: React.FC<AssignExecutiveModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
 
-    setSelectedExecId('');
+    const priorExecId =
+      isReschedule && application.executiveAssignment?.executiveId
+        ? application.executiveAssignment.executiveId
+        : '';
+    setSelectedExecId(priorExecId);
     setScheduledDate(defaultOnboardingAppointmentLocalValue());
-    setAppointmentNotes(DEFAULT_NOTES);
+    setAppointmentNotes(
+      isReschedule && application.executiveAssignment?.appointmentNotes
+        ? application.executiveAssignment.appointmentNotes
+        : DEFAULT_NOTES
+    );
     setLocalError(null);
     setExecutives([]);
     setNextPageToken(null);
@@ -158,6 +170,13 @@ export const AssignExecutiveModal: React.FC<AssignExecutiveModalProps> = ({
         setNextPageToken(page.nextPageToken);
         setRosterError(null);
         setRosterLoaded(true);
+        if (
+          priorExecId &&
+          !page.executives.some((e) => e.executiveId === priorExecId)
+        ) {
+          // Keep prior selection; Load more may still find them.
+          setSelectedExecId(priorExecId);
+        }
       } catch (err) {
         if (cancelled) return;
         setExecutives([]);
@@ -172,18 +191,31 @@ export const AssignExecutiveModal: React.FC<AssignExecutiveModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, application.id]);
+  }, [isOpen, application.id, application.executiveAssignment, isReschedule]);
 
   if (!isOpen) return null;
 
   const busy = isSubmitting || isRefreshing;
   const hasValidAppointment = Boolean(scheduledDate.trim());
-  const canSubmitLive =
-    rosterLoaded &&
+  const priorRescheduleExecId =
+    isReschedule && application.executiveAssignment?.executiveId
+      ? application.executiveAssignment.executiveId
+      : '';
+  const selectedExecKnown =
+    executives.some((e) => e.executiveId === selectedExecId) ||
+    (Boolean(priorRescheduleExecId) &&
+      selectedExecId === priorRescheduleExecId);
+  const hasAnyExecutiveChoice =
+    executives.length > 0 || Boolean(priorRescheduleExecId);
+  const fieldsReady =
+    (rosterLoaded || Boolean(priorRescheduleExecId)) &&
     !rosterLoading &&
+    hasAnyExecutiveChoice;
+  const canSubmitLive =
+    fieldsReady &&
     Boolean(selectedExecId) &&
     hasValidAppointment &&
-    executives.some((e) => e.executiveId === selectedExecId);
+    selectedExecKnown;
 
   const handleRetryRoster = () => {
     if (rosterLoading || rosterLoadingMore) return;
@@ -238,10 +270,14 @@ export const AssignExecutiveModal: React.FC<AssignExecutiveModalProps> = ({
             </div>
             <div>
               <h3 className="text-sm font-bold text-slate-900">
-                Assign TellerBud Executive
+                {isReschedule
+                  ? 'Reschedule Onboarding Appointment'
+                  : 'Assign TellerBud Executive'}
               </h3>
               <p className="text-xs text-slate-500">
-                Physical Tablet Onboarding Assignment
+                {isReschedule
+                  ? 'Set a new appointment after return for correction'
+                  : 'Physical Tablet Onboarding Assignment'}
               </p>
             </div>
           </div>
@@ -385,7 +421,9 @@ export const AssignExecutiveModal: React.FC<AssignExecutiveModalProps> = ({
                     {rosterLoading ? 'Retrying…' : 'Retry roster'}
                   </button>
                 </div>
-              ) : rosterLoaded && executives.length === 0 ? (
+              ) : rosterLoaded &&
+                executives.length === 0 &&
+                !priorRescheduleExecId ? (
                 <div className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-600">
                   No eligible Executives are available to assign right now.
                 </div>
@@ -398,6 +436,16 @@ export const AssignExecutiveModal: React.FC<AssignExecutiveModalProps> = ({
                     className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 font-medium focus:ring-2 focus:ring-[#0D93AA] focus:border-transparent cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                   >
                     <option value="">Select an Executive…</option>
+                    {priorRescheduleExecId &&
+                      application.executiveAssignment &&
+                      !executives.some(
+                        (e) => e.executiveId === priorRescheduleExecId
+                      ) && (
+                        <option value={priorRescheduleExecId}>
+                          {application.executiveAssignment.executiveName}{' '}
+                          (current)
+                        </option>
+                      )}
                     {executives.map((exec) => (
                       <option key={exec.executiveId} value={exec.executiveId}>
                         {exec.name}
@@ -457,7 +505,7 @@ export const AssignExecutiveModal: React.FC<AssignExecutiveModalProps> = ({
                 type="datetime-local"
                 value={scheduledDate}
                 onChange={(e) => setScheduledDate(e.target.value)}
-                disabled={busy || !rosterLoaded || executives.length === 0}
+                disabled={busy || !fieldsReady}
                 className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 font-medium focus:ring-2 focus:ring-[#0D93AA] focus:border-transparent disabled:opacity-60"
               />
               <p className="text-[11px] text-slate-500">
@@ -476,7 +524,7 @@ export const AssignExecutiveModal: React.FC<AssignExecutiveModalProps> = ({
                 rows={3}
                 value={appointmentNotes}
                 onChange={(e) => setAppointmentNotes(e.target.value)}
-                disabled={busy || !rosterLoaded || executives.length === 0}
+                disabled={busy || !fieldsReady}
                 placeholder="Enter meeting venue, contact instructions, or verification guidance..."
                 className="w-full bg-white border border-slate-200 rounded-xl p-3 text-xs text-slate-800 focus:ring-2 focus:ring-[#0D93AA] focus:border-transparent disabled:opacity-60"
               />
@@ -497,8 +545,12 @@ export const AssignExecutiveModal: React.FC<AssignExecutiveModalProps> = ({
                 className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {isSubmitting
-                  ? 'Assigning...'
-                  : 'Assign Executive & Schedule'}
+                  ? isReschedule
+                    ? 'Rescheduling...'
+                    : 'Assigning...'
+                  : isReschedule
+                    ? 'Save New Appointment'
+                    : 'Assign Executive & Schedule'}
               </button>
             </div>
           </form>
