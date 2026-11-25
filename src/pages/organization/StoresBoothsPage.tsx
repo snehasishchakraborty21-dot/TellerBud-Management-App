@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Store,
@@ -28,18 +28,99 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { organizationService } from '../../services/organizationService';
 import {
+  createBusinessStore,
+  listAllBusinessStores,
+  listPublicOperatingCities,
+} from '../../services/businessStoresService';
+import {
+  createBusinessBooth,
+  listAllBusinessBooths,
+} from '../../services/businessBoothsService';
+import { mapBusinessStoresError } from '../../auth/businessStores';
+import { mapBusinessBoothsError } from '../../auth/businessBooths';
+import {
   StoreWithStats,
   BoothWithDetails,
   OrgUser,
   StoreStatus,
   BoothStatus,
 } from '../../types/organization';
+import type { BusinessStoreListItem } from '../../types/businessStores';
+import type { BusinessBoothListItem } from '../../types/businessBooths';
 import { CityDropdown } from '../../components/organization/CityDropdown';
 import { City, formatStoreLocation } from '../../data/mockCityData';
+
+function mapLiveStoreToWithStats(
+  store: BusinessStoreListItem,
+  businessId: string
+): StoreWithStats {
+  return {
+    id: store.storeId,
+    businessId,
+    storeName: store.storeName,
+    storeNumber: store.storeNumber,
+    storeCode: store.storeCode,
+    cityId: store.cityId || undefined,
+    cityName: store.cityName || undefined,
+    province: store.province || undefined,
+    physicalAddress: store.physicalAddress || undefined,
+    location: formatStoreLocation(
+      store.physicalAddress || undefined,
+      store.cityName || undefined
+    ),
+    status: (store.status as StoreStatus) || 'Active',
+    createdAt: store.createdAt || '',
+    createdBy: '',
+    updatedAt: store.createdAt || '',
+    updatedBy: '',
+    boothCount: store.boothCount,
+    assignedStaffCount: store.assignedStaffCount,
+    // Server field from listBusinessStores — authoritative Store device total.
+    assignedDeviceCount: store.assignedDeviceCount,
+  };
+}
+
+function mapLiveBoothToDetails(
+  booth: BusinessBoothListItem,
+  businessId: string
+): BoothWithDetails {
+  return {
+    id: booth.boothId,
+    businessId,
+    storeId: booth.storeId,
+    boothName: booth.boothName,
+    boothNumber: booth.boothNumber,
+    status: (booth.status as BoothStatus) || 'Active',
+    createdAt: booth.createdAt || '',
+    createdBy: '',
+    updatedAt: booth.createdAt || '',
+    updatedBy: '',
+    storeName: booth.storeName || '',
+    assignedStaffNames: booth.assignedStaffNames ?? [],
+    assignedStaffIds: booth.assignedStaffIds ?? [],
+    // Server fields from listBusinessBooths — ids drive count, names drive labels.
+    assignedDeviceNames: booth.assignedDeviceNames ?? [],
+    assignedDeviceIds: booth.assignedDeviceIds ?? [],
+  };
+}
+
+/** Booth device summary from live list fields (count ≠ missing/error). */
+function formatBoothDeviceSummary(booth: BoothWithDetails): {
+  count: number;
+  labels: string;
+} {
+  const count = booth.assignedDeviceIds?.length ?? 0;
+  const labels = (booth.assignedDeviceNames ?? []).filter(Boolean).join(', ');
+  return { count, labels };
+}
 
 export const StoresBoothsPage: React.FC = () => {
   const { currentUser } = useAuth();
   const isBusinessOwner = currentUser?.role === 'business_owner';
+  /** Live Owner Firebase session — Store List / Add Store use us-central1 callables. */
+  const liveOwnerStores =
+    currentUser?.role === 'business_owner' &&
+    currentUser.authSource === 'firebase';
   const [searchParams] = useSearchParams();
 
   const parseTabParam = (param: string | null): 'hierarchy' | 'booths' | 'assignments' => {
@@ -51,6 +132,31 @@ export const StoresBoothsPage: React.FC = () => {
   const [stores, setStores] = useState<StoreWithStats[]>([]);
   const [booths, setBooths] = useState<BoothWithDetails[]>([]);
   const [users, setUsers] = useState<OrgUser[]>([]);
+  const [isLoadingStores, setIsLoadingStores] = useState(false);
+  const [storesLoadError, setStoresLoadError] = useState<string | null>(null);
+  const [refreshFailedAfterCreate, setRefreshFailedAfterCreate] =
+    useState(false);
+  const [isRetryRefreshingStores, setIsRetryRefreshingStores] = useState(false);
+
+  /** Per-Store Booth list load state (live Owner). */
+  const [boothsLoadingByStoreId, setBoothsLoadingByStoreId] = useState<
+    Record<string, boolean>
+  >({});
+  const [boothsErrorByStoreId, setBoothsErrorByStoreId] = useState<
+    Record<string, string | null>
+  >({});
+  const [boothsLoadedStoreIds, setBoothsLoadedStoreIds] = useState<Set<string>>(
+    () => new Set()
+  );
+  const [refreshFailedAfterBoothCreateStoreId, setRefreshFailedAfterBoothCreateStoreId] =
+    useState<string | null>(null);
+  const [isRetryRefreshingBooths, setIsRetryRefreshingBooths] = useState(false);
+  const [isSubmittingBooth, setIsSubmittingBooth] = useState(false);
+  const [boothFormErrors, setBoothFormErrors] = useState<{
+    storeId?: string;
+    boothName?: string;
+    general?: string;
+  }>({});
   const [activeTab, setActiveTab] = useState<'hierarchy' | 'booths' | 'assignments'>(() =>
     parseTabParam(searchParams.get('tab'))
   );
@@ -140,7 +246,89 @@ export const StoresBoothsPage: React.FC = () => {
 
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
-  const loadData = () => {
+  const replaceBoothsForStore = useCallback(
+    (storeId: string, nextBooths: BoothWithDetails[]) => {
+      setBooths((prev) => [
+        ...prev.filter((b) => b.storeId !== storeId),
+        ...nextBooths,
+      ]);
+    },
+    []
+  );
+
+  const loadBoothsForStore = useCallback(
+    async (storeId: string, quiet = false) => {
+      if (!currentUser?.businessId || !storeId) return false;
+      if (!quiet) {
+        setBoothsLoadingByStoreId((prev) => ({ ...prev, [storeId]: true }));
+        setBoothsErrorByStoreId((prev) => ({ ...prev, [storeId]: null }));
+      }
+      try {
+        const rows = await listAllBusinessBooths({ storeId });
+        const mapped = rows.map((row) =>
+          mapLiveBoothToDetails(row, currentUser.businessId!)
+        );
+        replaceBoothsForStore(storeId, mapped);
+        setBoothsErrorByStoreId((prev) => ({ ...prev, [storeId]: null }));
+        setBoothsLoadedStoreIds((prev) => new Set(prev).add(storeId));
+        setRefreshFailedAfterBoothCreateStoreId((prev) =>
+          prev === storeId ? null : prev
+        );
+        return true;
+      } catch (err) {
+        if (!quiet) {
+          setBoothsErrorByStoreId((prev) => ({
+            ...prev,
+            [storeId]: mapBusinessBoothsError(err).message,
+          }));
+        }
+        return false;
+      } finally {
+        if (!quiet) {
+          setBoothsLoadingByStoreId((prev) => ({ ...prev, [storeId]: false }));
+        }
+      }
+    },
+    [currentUser?.businessId, replaceBoothsForStore]
+  );
+
+  const loadLiveStores = useCallback(
+    async (quiet = false) => {
+      if (!currentUser?.businessId) return false;
+      if (!quiet) {
+        setIsLoadingStores(true);
+        setStoresLoadError(null);
+      }
+      try {
+        const rows = await listAllBusinessStores();
+        const mapped = rows.map((row) =>
+          mapLiveStoreToWithStats(row, currentUser.businessId!)
+        );
+        setStores(mapped);
+        setStoresLoadError(null);
+        setRefreshFailedAfterCreate(false);
+        setExpandedStoreIds((prev) => {
+          if (prev.size > 0 || mapped.length === 0) return prev;
+          return new Set([mapped[0].id]);
+        });
+        // Load Booths for every Store so search/filters cover the full directory.
+        await Promise.all(
+          mapped.map((store) => loadBoothsForStore(store.id, quiet))
+        );
+        return true;
+      } catch (err) {
+        if (!quiet) {
+          setStoresLoadError(mapBusinessStoresError(err).message);
+        }
+        return false;
+      } finally {
+        if (!quiet) setIsLoadingStores(false);
+      }
+    },
+    [currentUser?.businessId, loadBoothsForStore]
+  );
+
+  const loadMockOrgData = useCallback(() => {
     if (!currentUser) return;
     const s = organizationService.getStores(currentUser);
     const b = organizationService.getBooths(currentUser);
@@ -148,46 +336,102 @@ export const StoresBoothsPage: React.FC = () => {
     setStores(s);
     setBooths(b);
     setUsers(u);
+    setStoresLoadError(null);
+    setIsLoadingStores(false);
 
-    // Expand first store by default if none expanded
-    if (expandedStoreIds.size === 0 && s.length > 0) {
-      setExpandedStoreIds(new Set([s[0].id]));
-    }
-  };
+    setExpandedStoreIds((prev) => {
+      if (prev.size > 0 || s.length === 0) return prev;
+      return new Set([s[0].id]);
+    });
+  }, [currentUser]);
 
-  const loadCities = () => {
+  const loadCities = useCallback(async () => {
     setIsLoadingCities(true);
     setCityLoadError(null);
     try {
-      const res = organizationService.getSupportedCities(currentUser);
-      if (!res.success) {
-        setCityLoadError(res.error || 'Cities could not be loaded. Please refresh and try again.');
-        setAvailableCities([]);
-      } else {
-        setAvailableCities(res.cities);
+      if (liveOwnerStores) {
+        // Backend create validates active operatingCities only — no Business
+        // eligibility contract exists yet (mock permittedBusinessIds only).
+        const { cities } = await listPublicOperatingCities();
+        setAvailableCities(
+          cities.map(
+            (c): City => ({
+              cityId: c.cityId,
+              cityName: c.cityName,
+              province: c.province || undefined,
+              isActive: true,
+            })
+          )
+        );
         setCityLoadError(null);
+      } else {
+        const res = organizationService.getSupportedCities(currentUser);
+        if (!res.success) {
+          setCityLoadError(
+            res.error ||
+              'Cities could not be loaded. Please refresh and try again.'
+          );
+          setAvailableCities([]);
+        } else {
+          setAvailableCities(res.cities);
+          setCityLoadError(null);
+        }
       }
-    } catch {
-      setCityLoadError('Cities could not be loaded. Please refresh and try again.');
+    } catch (err) {
+      setCityLoadError(
+        liveOwnerStores
+          ? mapBusinessStoresError(err).message
+          : 'Cities could not be loaded. Please refresh and try again.'
+      );
       setAvailableCities([]);
     } finally {
       setIsLoadingCities(false);
     }
-  };
+  }, [currentUser, liveOwnerStores]);
 
   useEffect(() => {
-    loadData();
-    loadCities();
+    if (!currentUser) return;
+
+    if (liveOwnerStores) {
+      // Remount / return from Devices or Booth Assignment → full store+booth reload.
+      setBooths([]);
+      setBoothsLoadedStoreIds(new Set());
+      setBoothsErrorByStoreId({});
+      setBoothsLoadingByStoreId({});
+      void loadLiveStores();
+      setUsers(organizationService.getUsers(currentUser));
+      void loadCities();
+      return;
+    }
+
+    loadMockOrgData();
+    void loadCities();
     const unsubscribe = organizationService.subscribe(() => {
-      loadData();
+      loadMockOrgData();
     });
     return () => unsubscribe();
-  }, [currentUser]);
+  }, [
+    currentUser,
+    liveOwnerStores,
+    loadLiveStores,
+    loadMockOrgData,
+    loadCities,
+  ]);
 
   const toggleExpand = (id: string) => {
     const next = new Set(expandedStoreIds);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
+    if (next.has(id)) {
+      next.delete(id);
+    } else {
+      next.add(id);
+      if (
+        liveOwnerStores &&
+        !boothsLoadedStoreIds.has(id) &&
+        !boothsLoadingByStoreId[id]
+      ) {
+        void loadBoothsForStore(id);
+      }
+    }
     setExpandedStoreIds(next);
   };
 
@@ -197,7 +441,13 @@ export const StoresBoothsPage: React.FC = () => {
   const totalBooths = booths.filter((b) => b.status !== 'Archived').length;
   const activeBooths = booths.filter((b) => b.status === 'Active').length;
   const totalStaffAssigned = users.filter((u) => u.boothId && u.status === 'Active').length;
-  const totalDevicesAssigned = booths.reduce((acc, b) => acc + b.assignedDeviceIds.length, 0);
+  // Live: sum Store assignedDeviceCount from listBusinessStores after a successful read.
+  // Mock: sum Booth assignedDeviceIds.
+  const totalDevicesAssigned = liveOwnerStores
+    ? stores.reduce((acc, s) => acc + (s.assignedDeviceCount || 0), 0)
+    : booths.reduce((acc, b) => acc + b.assignedDeviceIds.length, 0);
+  const devicesKpiPending =
+    liveOwnerStores && (isLoadingStores || !!storesLoadError);
 
   // Filtered stores
   const filteredStores = stores.filter((store) => {
@@ -294,9 +544,43 @@ export const StoresBoothsPage: React.FC = () => {
     setShowStoreModal(true);
   };
 
-  const handleSaveStore = (e: React.FormEvent) => {
-    e.preventDefault();
+  const reloadMockBoothsAndUsers = () => {
     if (!currentUser) return;
+    setBooths(organizationService.getBooths(currentUser));
+    setUsers(organizationService.getUsers(currentUser));
+  };
+
+  /** After booth/staff mock mutations — never overwrite live store directory. */
+  const afterOrgMutation = () => {
+    if (liveOwnerStores) {
+      reloadMockBoothsAndUsers();
+    } else {
+      loadMockOrgData();
+    }
+  };
+
+  const handleRetryStoresRefresh = async () => {
+    if (!liveOwnerStores || isRetryRefreshingStores) return;
+    setIsRetryRefreshingStores(true);
+    const ok = await loadLiveStores(true);
+    if (ok) {
+      setFeedback({
+        type: 'success',
+        message: 'Store directory refreshed.',
+      });
+    } else {
+      setFeedback({
+        type: 'error',
+        message:
+          'Refresh failed. Retry refresh without creating the store again.',
+      });
+    }
+    setIsRetryRefreshingStores(false);
+  };
+
+  const handleSaveStore = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser || isSubmittingStore) return;
     setFeedback(null);
 
     const errors: {
@@ -334,6 +618,14 @@ export const StoresBoothsPage: React.FC = () => {
     setStoreFormErrors({});
 
     if (editingStore) {
+      if (liveOwnerStores) {
+        setIsSubmittingStore(false);
+        setStoreFormErrors({
+          general:
+            'Editing an existing store is not connected to live APIs in this step. Close and use Add Store for new locations.',
+        });
+        return;
+      }
       const res = organizationService.updateStore(currentUser, editingStore.id, {
         storeName: storeForm.storeName,
         cityId: storeForm.cityId,
@@ -350,36 +642,86 @@ export const StoresBoothsPage: React.FC = () => {
       const code = res.store?.storeNumber || editingStore.storeNumber;
       setFeedback({ type: 'success', message: `Store "${storeForm.storeName}" (${code}) updated successfully.` });
       setShowStoreModal(false);
-      loadData();
-    } else {
-      const res = organizationService.createStore(currentUser, {
-        storeName: storeForm.storeName,
-        cityId: storeForm.cityId,
-        cityName: storeForm.cityName,
-        province: storeForm.province,
-        physicalAddress: storeForm.physicalAddress,
-      });
-      setIsSubmittingStore(false);
-      if (!res.success) {
-        setStoreFormErrors({ general: res.error || 'Failed to create store.' });
-        return;
-      }
-      const code = res.store?.storeNumber || res.store?.storeCode || 'TB-STR-000001';
-      setFeedback({ type: 'success', message: `Store "${res.store?.storeName}" (${code}) created successfully.` });
-      setShowStoreModal(false);
-      loadData();
+      loadMockOrgData();
+      return;
     }
+
+    if (liveOwnerStores) {
+      try {
+        const { store } = await createBusinessStore({
+          storeName: storeForm.storeName,
+          cityId: storeForm.cityId,
+          physicalAddress: storeForm.physicalAddress,
+        });
+        const mapped = mapLiveStoreToWithStats(
+          store,
+          currentUser.businessId || ''
+        );
+        setStores((prev) => {
+          const without = prev.filter((s) => s.id !== mapped.id);
+          return [...without, mapped].sort((a, b) =>
+            a.id.localeCompare(b.id)
+          );
+        });
+        setFeedback({
+          type: 'success',
+          message: `Store "${store.storeName}" (${store.storeId}) created successfully.`,
+        });
+        setShowStoreModal(false);
+
+        const refreshed = await loadLiveStores(true);
+        if (!refreshed) {
+          setRefreshFailedAfterCreate(true);
+          setFeedback({
+            type: 'success',
+            message: `Store "${store.storeName}" (${store.storeId}) created, but directory refresh failed. Retry refresh without creating again.`,
+          });
+        }
+      } catch (err) {
+        // Preserve form entries on error.
+        setStoreFormErrors({
+          general: mapBusinessStoresError(err).message,
+        });
+      } finally {
+        setIsSubmittingStore(false);
+      }
+      return;
+    }
+
+    const res = organizationService.createStore(currentUser, {
+      storeName: storeForm.storeName,
+      cityId: storeForm.cityId,
+      cityName: storeForm.cityName,
+      province: storeForm.province,
+      physicalAddress: storeForm.physicalAddress,
+    });
+    setIsSubmittingStore(false);
+    if (!res.success) {
+      setStoreFormErrors({ general: res.error || 'Failed to create store.' });
+      return;
+    }
+    const code = res.store?.storeNumber || res.store?.storeCode || 'TB-STR-000001';
+    setFeedback({ type: 'success', message: `Store "${res.store?.storeName}" (${code}) created successfully.` });
+    setShowStoreModal(false);
+    loadMockOrgData();
   };
 
   // Handlers for Booth Modal
   const openCreateBooth = (storeId?: string) => {
+    const eligible = stores.filter((s) => s.status !== 'Archived');
+    const preferred =
+      (storeId && eligible.find((s) => s.id === storeId)?.id) ||
+      eligible[0]?.id ||
+      '';
     setEditingBooth(null);
     setBoothForm({
-      storeId: storeId || (stores[0]?.id ?? ''),
+      storeId: preferred,
       boothName: '',
       boothNumber: '',
       status: 'Active',
     });
+    setBoothFormErrors({});
+    setIsSubmittingBooth(false);
     setShowBoothModal(true);
   };
 
@@ -391,48 +733,161 @@ export const StoresBoothsPage: React.FC = () => {
       boothNumber: booth.boothNumber,
       status: booth.status,
     });
+    setBoothFormErrors({});
+    setIsSubmittingBooth(false);
     setShowBoothModal(true);
   };
 
-  const handleSaveBooth = (e: React.FormEvent) => {
+  const handleRetryBoothRefresh = async (storeId: string) => {
+    if (!liveOwnerStores || isRetryRefreshingBooths) return;
+    setIsRetryRefreshingBooths(true);
+    const [boothsOk, storesOk] = await Promise.all([
+      loadBoothsForStore(storeId, true),
+      loadLiveStores(true),
+    ]);
+    if (boothsOk && storesOk) {
+      setRefreshFailedAfterBoothCreateStoreId(null);
+      setFeedback({
+        type: 'success',
+        message: 'Booth directory refreshed.',
+      });
+    } else {
+      setFeedback({
+        type: 'error',
+        message:
+          'Refresh failed. Retry refresh without creating another booth.',
+      });
+    }
+    setIsRetryRefreshingBooths(false);
+  };
+
+  const handleSaveBooth = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentUser) return;
+    if (!currentUser || isSubmittingBooth) return;
     setFeedback(null);
 
+    const errors: {
+      storeId?: string;
+      boothName?: string;
+      general?: string;
+    } = {};
     if (!boothForm.storeId) {
-      setFeedback({ type: 'error', message: 'Please select a branch store.' });
-      return;
+      errors.storeId = 'Please select a branch store.';
     }
     if (!boothForm.boothName.trim()) {
-      setFeedback({ type: 'error', message: 'Booth name is required.' });
+      errors.boothName = 'Booth name is required.';
+    }
+    if (Object.keys(errors).length > 0) {
+      setBoothFormErrors(errors);
       return;
     }
 
     if (editingBooth) {
+      if (liveOwnerStores) {
+        setBoothFormErrors({
+          general:
+            'Editing an existing booth is not connected to live APIs in this step.',
+        });
+        return;
+      }
       const res = organizationService.updateBooth(currentUser, editingBooth.id, {
         boothName: boothForm.boothName,
         status: boothForm.status,
       });
       if (!res.success) {
-        setFeedback({ type: 'error', message: res.error || 'Failed to update booth.' });
+        setBoothFormErrors({
+          general: res.error || 'Failed to update booth.',
+        });
         return;
       }
       const code = res.booth?.boothNumber || editingBooth.boothNumber;
-      setFeedback({ type: 'success', message: `Booth "${boothForm.boothName}" (${code}) successfully updated.` });
-      loadData();
-    } else {
-      const res = organizationService.createBooth(currentUser, {
-        storeId: boothForm.storeId,
-        boothName: boothForm.boothName,
+      setFeedback({
+        type: 'success',
+        message: `Booth "${boothForm.boothName}" (${code}) successfully updated.`,
       });
-      if (!res.success) {
-        setFeedback({ type: 'error', message: res.error || 'Failed to create booth.' });
+      afterOrgMutation();
+      setShowBoothModal(false);
+      return;
+    }
+
+    if (liveOwnerStores) {
+      const parentStore = stores.find((s) => s.id === boothForm.storeId);
+      if (!parentStore || parentStore.status === 'Archived') {
+        setBoothFormErrors({
+          storeId:
+            'Select an Active or Inactive store. Archived stores cannot receive new booths.',
+        });
         return;
       }
-      const code = res.booth?.boothNumber || 'TB-BTH-000001';
-      setFeedback({ type: 'success', message: `Booth "${res.booth?.boothName}" (${code}) successfully registered.` });
-      loadData();
+
+      setIsSubmittingBooth(true);
+      setBoothFormErrors({});
+      try {
+        const { booth } = await createBusinessBooth({
+          storeId: boothForm.storeId,
+          boothName: boothForm.boothName,
+        });
+        const mapped = mapLiveBoothToDetails(
+          booth,
+          currentUser.businessId || ''
+        );
+        setBooths((prev) => {
+          const without = prev.filter((b) => b.id !== mapped.id);
+          return [...without, mapped].sort((a, b) =>
+            a.id.localeCompare(b.id)
+          );
+        });
+        setStores((prev) =>
+          prev.map((s) =>
+            s.id === booth.storeId
+              ? { ...s, boothCount: s.boothCount + 1 }
+              : s
+          )
+        );
+        setExpandedStoreIds((prev) => new Set(prev).add(booth.storeId));
+        setFeedback({
+          type: 'success',
+          message: `Booth "${booth.boothName}" (${booth.boothNumber}) successfully registered.`,
+        });
+        setShowBoothModal(false);
+
+        const [boothsOk, storesOk] = await Promise.all([
+          loadBoothsForStore(booth.storeId, true),
+          loadLiveStores(true),
+        ]);
+        if (!boothsOk || !storesOk) {
+          setRefreshFailedAfterBoothCreateStoreId(booth.storeId);
+          setFeedback({
+            type: 'success',
+            message: `Booth "${booth.boothName}" (${booth.boothNumber}) created, but refresh failed. Retry refresh without creating again.`,
+          });
+        }
+      } catch (err) {
+        setBoothFormErrors({
+          general: mapBusinessBoothsError(err).message,
+        });
+      } finally {
+        setIsSubmittingBooth(false);
+      }
+      return;
     }
+
+    const res = organizationService.createBooth(currentUser, {
+      storeId: boothForm.storeId,
+      boothName: boothForm.boothName,
+    });
+    if (!res.success) {
+      setBoothFormErrors({
+        general: res.error || 'Failed to create booth.',
+      });
+      return;
+    }
+    const code = res.booth?.boothNumber || 'TB-BTH-000001';
+    setFeedback({
+      type: 'success',
+      message: `Booth "${res.booth?.boothName}" (${code}) successfully registered.`,
+    });
+    afterOrgMutation();
     setShowBoothModal(false);
   };
 
@@ -469,7 +924,7 @@ export const StoresBoothsPage: React.FC = () => {
       }
       setShowDeleteModal(false);
       setDeleteTarget(null);
-      loadData();
+      afterOrgMutation();
       setFeedback({ type: 'success', message: 'Store deleted successfully.' });
     } else {
       const res = organizationService.deleteBooth(currentUser, deleteTarget.id);
@@ -480,7 +935,7 @@ export const StoresBoothsPage: React.FC = () => {
       }
       setShowDeleteModal(false);
       setDeleteTarget(null);
-      loadData();
+      afterOrgMutation();
       setFeedback({ type: 'success', message: 'Booth deleted successfully.' });
     }
   };
@@ -522,6 +977,7 @@ export const StoresBoothsPage: React.FC = () => {
       } successfully.`,
     });
     setShowAssignModal(false);
+    afterOrgMutation();
   };
 
   // Manage Staff Handlers
@@ -587,6 +1043,7 @@ export const StoresBoothsPage: React.FC = () => {
     }
 
     setShowManageStaffModal(false);
+    afterOrgMutation();
   };
 
   return (
@@ -666,6 +1123,51 @@ export const StoresBoothsPage: React.FC = () => {
         </div>
       )}
 
+      {liveOwnerStores && refreshFailedAfterCreate && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950">
+          <p>
+            Store was created, but the directory refresh failed. Retry refresh
+            without creating again.
+          </p>
+          <button
+            type="button"
+            onClick={() => void handleRetryStoresRefresh()}
+            disabled={isRetryRefreshingStores}
+            className="inline-flex items-center gap-1.5 font-bold underline cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${
+                isRetryRefreshingStores ? 'animate-spin' : ''
+              }`}
+            />
+            {isRetryRefreshingStores ? 'Refreshing…' : 'Retry refresh'}
+          </button>
+        </div>
+      )}
+
+      {liveOwnerStores && storesLoadError && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 space-y-2">
+          <p className="text-sm font-semibold text-rose-900">
+            Could not load stores
+          </p>
+          <p className="text-xs text-rose-800">{storesLoadError}</p>
+          <button
+            type="button"
+            onClick={() => void loadLiveStores()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-700 text-white text-xs font-bold cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            Retry
+          </button>
+        </div>
+      )}
+
+      {liveOwnerStores && isLoadingStores && !storesLoadError && (
+        <div className="rounded-xl border border-slate-200 bg-white px-4 py-6 text-center text-xs text-slate-500">
+          Loading store directory…
+        </div>
+      )}
+
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white rounded-xl px-4.5 py-3 border border-slate-200/80 shadow-xs flex items-center justify-between gap-3 min-h-[52px]">
@@ -695,7 +1197,18 @@ export const StoresBoothsPage: React.FC = () => {
         <div className="bg-white rounded-xl px-4.5 py-3 border border-slate-200/80 shadow-xs flex items-center justify-between gap-3 min-h-[52px]">
           <div className="flex items-center gap-2.5 whitespace-nowrap min-w-0">
             <span className="text-xs font-semibold text-slate-600">Assigned Devices</span>
-            <span className="text-xl font-bold text-slate-900 leading-none">{totalDevicesAssigned}</span>
+            <span
+              className="text-xl font-bold text-slate-900 leading-none"
+              title={
+                devicesKpiPending
+                  ? storesLoadError
+                    ? 'Store directory failed to load'
+                    : 'Loading store device counts…'
+                  : undefined
+              }
+            >
+              {devicesKpiPending ? '—' : totalDevicesAssigned}
+            </span>
           </div>
           <Smartphone className="w-4.5 h-4.5 text-indigo-600 shrink-0" />
         </div>
@@ -840,13 +1353,20 @@ export const StoresBoothsPage: React.FC = () => {
                           <span className="font-medium bg-white px-2.5 py-1 rounded-md border border-slate-200">
                             {store.assignedStaffCount} Staff
                           </span>
-                          <span className="font-medium bg-white px-2.5 py-1 rounded-md border border-slate-200">
-                            {store.assignedDeviceCount} Devices
+                          <span
+                            className="font-medium bg-white px-2.5 py-1 rounded-md border border-slate-200"
+                            title="assignedDeviceCount from listBusinessStores"
+                          >
+                            {store.assignedDeviceCount}{' '}
+                            {store.assignedDeviceCount === 1
+                              ? 'Device'
+                              : 'Devices'}
                           </span>
                         </div>
 
                         {isBusinessOwner && (
                           <div className="flex items-center gap-1 border-l border-slate-200 pl-3">
+                            {store.status !== 'Archived' && (
                             <button
                               onClick={() => openCreateBooth(store.id)}
                               className="min-w-[32px] min-h-[32px] inline-flex items-center justify-center p-1.5 text-slate-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
@@ -855,6 +1375,7 @@ export const StoresBoothsPage: React.FC = () => {
                             >
                               <Plus className="w-3.5 h-3.5" />
                             </button>
+                            )}
                             <button
                               onClick={() => openEditStore(store)}
                               className="min-w-[32px] min-h-[32px] inline-flex items-center justify-center p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-200 rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
@@ -879,10 +1400,57 @@ export const StoresBoothsPage: React.FC = () => {
                     {/* Booths Under Store (Expanded) */}
                     {isExpanded && (
                       <div className="border-t border-slate-100 divide-y divide-slate-100 bg-white">
-                        {storeBooths.length === 0 ? (
+                        {liveOwnerStores &&
+                          refreshFailedAfterBoothCreateStoreId === store.id && (
+                          <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-100 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
+                            <span>
+                              Booth was created, but this store&apos;s booth
+                              refresh failed.
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleRetryBoothRefresh(store.id)
+                              }
+                              disabled={isRetryRefreshingBooths}
+                              className="inline-flex items-center gap-1 font-bold underline cursor-pointer disabled:opacity-50"
+                            >
+                              <RefreshCw
+                                className={`w-3 h-3 ${
+                                  isRetryRefreshingBooths ? 'animate-spin' : ''
+                                }`}
+                              />
+                              {isRetryRefreshingBooths
+                                ? 'Refreshing…'
+                                : 'Retry refresh'}
+                            </button>
+                          </div>
+                        )}
+                        {liveOwnerStores && boothsLoadingByStoreId[store.id] ? (
+                          <div className="py-6 px-8 text-center text-xs text-slate-500">
+                            Loading booths for this store…
+                          </div>
+                        ) : liveOwnerStores && boothsErrorByStoreId[store.id] ? (
+                          <div className="py-6 px-8 text-center space-y-2">
+                            <p className="text-xs font-semibold text-rose-800">
+                              Could not load booths for this store
+                            </p>
+                            <p className="text-[11px] text-rose-700">
+                              {boothsErrorByStoreId[store.id]}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => void loadBoothsForStore(store.id)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-700 text-white text-[11px] font-bold cursor-pointer"
+                            >
+                              <RefreshCw className="w-3 h-3" />
+                              Retry
+                            </button>
+                          </div>
+                        ) : storeBooths.length === 0 ? (
                           <div className="py-6 px-8 text-center text-xs text-slate-400">
-                            No active booths registered in this store yet.
-                            {isBusinessOwner && (
+                            No booths registered in this store yet.
+                            {isBusinessOwner && store.status !== 'Archived' && (
                               <button
                                 onClick={() => openCreateBooth(store.id)}
                                 className="ml-2 font-semibold text-emerald-700 hover:underline"
@@ -892,7 +1460,9 @@ export const StoresBoothsPage: React.FC = () => {
                             )}
                           </div>
                         ) : (
-                          storeBooths.map((booth) => (
+                          storeBooths.map((booth) => {
+                            const deviceSummary = formatBoothDeviceSummary(booth);
+                            return (
                             <div
                               key={booth.id}
                               id={`booth-row-${booth.id}`}
@@ -917,7 +1487,7 @@ export const StoresBoothsPage: React.FC = () => {
                                   </span>
                                 </div>
 
-                                <div className="flex items-center gap-3 text-xs text-slate-500 mt-1">
+                                <div className="flex items-center gap-3 text-xs text-slate-500 mt-1 flex-wrap">
                                   <div className="flex items-center gap-1">
                                     <Users className="w-3 h-3 text-slate-400" />
                                     <span>
@@ -927,13 +1497,26 @@ export const StoresBoothsPage: React.FC = () => {
                                     </span>
                                   </div>
 
-                                  {booth.assignedDeviceNames.length > 0 && (
-                                    <div className="flex items-center gap-1 text-slate-400">
-                                      <span>•</span>
-                                      <Smartphone className="w-3 h-3 text-indigo-500" />
-                                      <span>{booth.assignedDeviceNames.join(', ')}</span>
-                                    </div>
-                                  )}
+                                  <div className="flex items-center gap-1 text-slate-500">
+                                    <span>•</span>
+                                    <Smartphone className="w-3 h-3 text-indigo-500" />
+                                    <span
+                                      title={
+                                        deviceSummary.count > 0
+                                          ? deviceSummary.labels ||
+                                            deviceSummary.count + ' device(s)'
+                                          : 'assignedDeviceIds length = 0'
+                                      }
+                                    >
+                                      {deviceSummary.count}{' '}
+                                      {deviceSummary.count === 1
+                                        ? 'Device'
+                                        : 'Devices'}
+                                      {deviceSummary.labels
+                                        ? ` · ${deviceSummary.labels}`
+                                        : ''}
+                                    </span>
+                                  </div>
                                 </div>
                               </div>
 
@@ -976,7 +1559,8 @@ export const StoresBoothsPage: React.FC = () => {
                                 )}
                               </div>
                             </div>
-                          ))
+                            );
+                          })
                         )}
                       </div>
                     )}
@@ -1003,7 +1587,26 @@ export const StoresBoothsPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredBooths.length === 0 ? (
+                  {liveOwnerStores && isLoadingStores ? (
+                    <tr>
+                      <td
+                        colSpan={6}
+                        className="py-8 text-center text-slate-500"
+                      >
+                        Loading booth device placements…
+                      </td>
+                    </tr>
+                  ) : liveOwnerStores && storesLoadError ? (
+                    <tr>
+                      <td
+                        colSpan={6}
+                        className="py-8 text-center text-rose-700 text-xs font-semibold"
+                      >
+                        Could not load store/booth device counts. Retry the
+                        directory load above.
+                      </td>
+                    </tr>
+                  ) : filteredBooths.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="py-8 text-center text-slate-400">
                         No booths match the filter criteria.
@@ -1036,13 +1639,32 @@ export const StoresBoothsPage: React.FC = () => {
                           )}
                         </td>
                         <td className="py-3.5 px-4">
-                          {booth.assignedDeviceNames.length > 0 ? (
-                            <span className="font-medium text-indigo-700">
-                              {booth.assignedDeviceNames.join(', ')}
-                            </span>
-                          ) : (
-                            <span className="text-slate-400 italic">None</span>
-                          )}
+                          {(() => {
+                            const deviceSummary =
+                              formatBoothDeviceSummary(booth);
+                            if (deviceSummary.count === 0) {
+                              return (
+                                <span className="text-slate-400 italic">
+                                  None
+                                </span>
+                              );
+                            }
+                            return (
+                              <div className="space-y-0.5">
+                                <div className="font-semibold text-indigo-800">
+                                  {deviceSummary.count}{' '}
+                                  {deviceSummary.count === 1
+                                    ? 'Device'
+                                    : 'Devices'}
+                                </div>
+                                {deviceSummary.labels ? (
+                                  <div className="font-medium text-indigo-700">
+                                    {deviceSummary.labels}
+                                  </div>
+                                ) : null}
+                              </div>
+                            );
+                          })()}
                         </td>
                         <td className="py-3.5 px-4">
                           <span
@@ -1414,26 +2036,54 @@ export const StoresBoothsPage: React.FC = () => {
               </button>
             </div>
 
-            <form onSubmit={handleSaveBooth} className="space-y-4 text-xs">
+            <form onSubmit={(e) => void handleSaveBooth(e)} className="space-y-4 text-xs">
+              {boothFormErrors.general && (
+                <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-800 flex items-start gap-2">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <span>{boothFormErrors.general}</span>
+                </div>
+              )}
+
               <div>
                 <label className="block text-slate-700 font-semibold mb-1">
                   Branch Store <span className="text-rose-500">*</span>
                 </label>
                 <select
                   required
-                  disabled={!!editingBooth}
+                  disabled={!!editingBooth || isSubmittingBooth}
                   value={boothForm.storeId}
-                  onChange={(e) => setBoothForm({ ...boothForm, storeId: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100"
+                  onChange={(e) => {
+                    setBoothForm({ ...boothForm, storeId: e.target.value });
+                    if (boothFormErrors.storeId) {
+                      setBoothFormErrors((prev) => ({
+                        ...prev,
+                        storeId: undefined,
+                      }));
+                    }
+                  }}
+                  className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100 ${
+                    boothFormErrors.storeId
+                      ? 'border-rose-300'
+                      : 'border-slate-300'
+                  }`}
                 >
                   {stores
                     .filter((s) => s.status !== 'Archived')
                     .map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.storeName} ({s.storeNumber})
+                        {s.storeName} ({s.storeNumber}) — {s.status}
                       </option>
                     ))}
                 </select>
+                {boothFormErrors.storeId && (
+                  <p className="mt-1 text-[11px] text-rose-700">
+                    {boothFormErrors.storeId}
+                  </p>
+                )}
+                <p className="mt-1 text-[10px] text-slate-400">
+                  Active and Inactive stores are eligible. Archived stores are
+                  excluded.
+                </p>
               </div>
 
               <div>
@@ -1443,25 +2093,47 @@ export const StoresBoothsPage: React.FC = () => {
                 <input
                   type="text"
                   required
+                  disabled={isSubmittingBooth}
                   placeholder="e.g. Counter 1 - Cash & Float Desk"
                   value={boothForm.boothName}
-                  onChange={(e) => setBoothForm({ ...boothForm, boothName: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 min-h-[38px] text-xs"
+                  onChange={(e) => {
+                    setBoothForm({ ...boothForm, boothName: e.target.value });
+                    if (boothFormErrors.boothName) {
+                      setBoothFormErrors((prev) => ({
+                        ...prev,
+                        boothName: undefined,
+                      }));
+                    }
+                  }}
+                  className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 min-h-[38px] text-xs disabled:bg-slate-100 ${
+                    boothFormErrors.boothName
+                      ? 'border-rose-300'
+                      : 'border-slate-300'
+                  }`}
                 />
+                {boothFormErrors.boothName && (
+                  <p className="mt-1 text-[11px] text-rose-700">
+                    {boothFormErrors.boothName}
+                  </p>
+                )}
               </div>
 
-              {/* Booth Code (Read-Only when editing) */}
-              {editingBooth && (
-                <div>
-                  <label className="block text-slate-700 font-semibold mb-1">
-                    Booth Code
-                  </label>
-                  <div className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-semibold text-slate-800 select-all flex items-center justify-between min-h-[38px]">
-                    <span>{boothForm.boothNumber}</span>
-                    <span className="text-[10px] text-slate-400 font-sans font-normal uppercase tracking-wider">System Generated (Read-only)</span>
-                  </div>
+              {/* Booth Code — server-assigned; never editable on create */}
+              <div>
+                <label className="block text-slate-700 font-semibold mb-1">
+                  Booth Code
+                </label>
+                <div className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-semibold text-slate-800 select-all flex items-center justify-between min-h-[38px]">
+                  <span>
+                    {editingBooth
+                      ? boothForm.boothNumber
+                      : 'TB-BTH-###### (assigned on create)'}
+                  </span>
+                  <span className="text-[10px] text-slate-400 font-sans font-normal uppercase tracking-wider">
+                    System Generated
+                  </span>
                 </div>
-              )}
+              </div>
 
               {editingBooth && (
                 <div>
@@ -1469,6 +2141,7 @@ export const StoresBoothsPage: React.FC = () => {
                   <select
                     value={boothForm.status}
                     onChange={(e) => setBoothForm({ ...boothForm, status: e.target.value as BoothStatus })}
+                    disabled={isSubmittingBooth}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   >
                     <option value="Active">Active</option>
@@ -1480,16 +2153,25 @@ export const StoresBoothsPage: React.FC = () => {
               <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={() => setShowBoothModal(false)}
-                  className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg font-semibold"
+                  onClick={() => {
+                    if (isSubmittingBooth) return;
+                    setShowBoothModal(false);
+                  }}
+                  disabled={isSubmittingBooth}
+                  className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg font-semibold disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg font-semibold shadow-xs"
+                  disabled={isSubmittingBooth}
+                  className="px-4 py-2 text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg font-semibold shadow-xs disabled:opacity-50"
                 >
-                  {editingBooth ? 'Save Booth' : 'Create Booth'}
+                  {editingBooth
+                    ? 'Save Booth'
+                    : isSubmittingBooth
+                    ? 'Creating Booth…'
+                    : 'Create Booth'}
                 </button>
               </div>
             </form>
