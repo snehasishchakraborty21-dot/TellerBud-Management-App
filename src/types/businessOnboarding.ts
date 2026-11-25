@@ -1,3 +1,5 @@
+import type { BusinessOnboardingPasscodeSetupDeliverySummary } from './businessOnboardingAdminRead';
+
 export type OnboardingApplicationStatus =
   | 'Pending Review'
   | 'Under Review'
@@ -196,6 +198,11 @@ export interface BusinessOnboardingApplication {
   activationEmailRecipient?: string;
   securePasscodeSetupLink?: string;
   securePasscodeLinkExpiresAt?: string;
+  /**
+   * Saved passcode-setup email delivery from list/get (may be null).
+   * Independent of Business / application status.
+   */
+  passcodeSetupDelivery?: BusinessOnboardingPasscodeSetupDeliverySummary | null;
 
   // Complete Audit Trail
   auditLogs: OnboardingAuditLog[];

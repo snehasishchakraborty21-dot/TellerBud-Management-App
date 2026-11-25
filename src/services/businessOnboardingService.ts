@@ -7,6 +7,7 @@ import {
   OnboardingApplicationStatus,
   WebsiteSubmissionData,
 } from '../types/businessOnboarding';
+import type { ActivateBusinessOnboardingApplicationResponse } from '../types/businessOnboardingActivation';
 import { INITIAL_MOCK_ONBOARDING_APPLICATIONS } from '../data/mockBusinessOnboardingData';
 import { createTermsAcceptanceRecord, ACTIVE_TERMS_CONFIG } from '../data/termsAndConditionsData';
 import { sequenceService } from './sequenceService';
@@ -743,6 +744,163 @@ class BusinessOnboardingService {
         passcodeLink: passcodeSetupLink,
       },
     };
+  }
+
+  /**
+   * Applies a live `activateBusinessOnboardingApplication` receipt to the
+   * local onboarding record. Does not invent setup links or send email.
+   */
+  public applyActivationReceipt(
+    receipt: ActivateBusinessOnboardingApplicationResponse,
+    adminId = 'firebase-super-admin'
+  ): { success: boolean; error?: string; application?: BusinessOnboardingApplication } {
+    const app = this.applications.find((a) => a.id === receipt.applicationId);
+    if (!app) {
+      return { success: false, error: 'Application not found.' };
+    }
+
+    const prevStatus = app.status;
+    const recipientEmail =
+      ('recipientEmail' in receipt.passcodeSetupDelivery
+        ? receipt.passcodeSetupDelivery.recipientEmail
+        : '') ||
+      app.digitalOnboarding?.ownerEmail ||
+      app.websiteData.email ||
+      app.activationEmailRecipient ||
+      '';
+
+    app.status = 'Active';
+    app.businessId = receipt.businessId;
+    app.businessOwnerId = receipt.businessOwnerId;
+    app.activatedAt = receipt.activatedAt;
+    app.activatedByAdminId = adminId;
+    app.activationEmailRecipient = recipientEmail || app.activationEmailRecipient;
+    // Saved delivery record comes from list/get; activation outcome is UI-only.
+    if (
+      receipt.passcodeSetupDelivery.outcome === 'sent' ||
+      receipt.passcodeSetupDelivery.outcome === 'already_sent'
+    ) {
+      app.activationEmailSentAt =
+        ('sentAt' in receipt.passcodeSetupDelivery &&
+          receipt.passcodeSetupDelivery.sentAt) ||
+        receipt.activatedAt;
+      if (
+        'expiresAt' in receipt.passcodeSetupDelivery &&
+        receipt.passcodeSetupDelivery.expiresAt
+      ) {
+        app.securePasscodeLinkExpiresAt =
+          receipt.passcodeSetupDelivery.expiresAt;
+      }
+      app.passcodeSetupDelivery = {
+        deliveryStatus: receipt.passcodeSetupDelivery.outcome,
+        recipientEmail:
+          'recipientEmail' in receipt.passcodeSetupDelivery
+            ? receipt.passcodeSetupDelivery.recipientEmail
+            : null,
+        deliverySentAt:
+          ('sentAt' in receipt.passcodeSetupDelivery &&
+            receipt.passcodeSetupDelivery.sentAt) ||
+          null,
+        deliveryFailedAt: null,
+        deliveryUncertainAt: null,
+        tokenExpiresAt:
+          ('expiresAt' in receipt.passcodeSetupDelivery &&
+            receipt.passcodeSetupDelivery.expiresAt) ||
+          null,
+      };
+    } else if (receipt.passcodeSetupDelivery.outcome === 'failed') {
+      app.passcodeSetupDelivery = {
+        deliveryStatus: 'failed',
+        recipientEmail:
+          'recipientEmail' in receipt.passcodeSetupDelivery
+            ? receipt.passcodeSetupDelivery.recipientEmail
+            : null,
+        deliverySentAt: null,
+        deliveryFailedAt: receipt.activatedAt,
+        deliveryUncertainAt: null,
+        tokenExpiresAt: null,
+      };
+    } else if (receipt.passcodeSetupDelivery.outcome === 'pending_unconfigured') {
+      app.passcodeSetupDelivery = {
+        deliveryStatus: 'pending_unconfigured',
+        recipientEmail: null,
+        deliverySentAt: null,
+        deliveryFailedAt: null,
+        deliveryUncertainAt: null,
+        tokenExpiresAt: null,
+      };
+    }
+
+    // Never persist or invent a raw setup token/link from the client.
+    delete app.securePasscodeSetupLink;
+
+    if (receipt.created || prevStatus !== 'Active') {
+      app.statusHistory.push({
+        status: 'Active',
+        timestamp: receipt.activatedAt,
+        changedBy: adminId,
+        reason:
+          'Final business activation completed via activateBusinessOnboardingApplication.',
+      });
+      app.auditLogs.push({
+        id: `aud_${Date.now()}_act_live`,
+        action: 'Business Account Activated',
+        previousStatus: prevStatus,
+        newStatus: 'Active',
+        actorId: adminId,
+        actorName: 'TellerBud Admin',
+        timestamp: receipt.activatedAt,
+        notes: `Live activation receipt. Business ID: ${receipt.businessId}, Owner ID: ${receipt.businessOwnerId}. Passcode setup delivery: ${receipt.passcodeSetupDelivery.outcome}.`,
+      });
+    }
+
+    const businessName =
+      app.digitalOnboarding?.tradingName ||
+      app.digitalOnboarding?.legalBusinessName ||
+      app.websiteData.businessName;
+    const ownerName =
+      app.digitalOnboarding?.ownerFullLegalName || app.websiteData.ownerFullName;
+    const phone = app.digitalOnboarding?.ownerPhone || app.websiteData.phone;
+    const province = app.websiteData.operatingCities[0] || 'Lusaka';
+
+    const existingBiz = businessService.getBusinessById(receipt.businessId);
+    if (!existingBiz) {
+      businessService.addActivatedBusiness({
+        id: receipt.businessId,
+        businessId: receipt.businessId,
+        name: businessName,
+        ownerName,
+        ownerEmail: recipientEmail,
+        ownerPhone: phone,
+        ownerUsername: (recipientEmail || 'owner').split('@')[0],
+        status: 'Active',
+        walletState: 'Active',
+        province,
+        associatedAgents:
+          app.digitalOnboarding?.numberOfAgents ||
+          app.websiteData.numberOfAgents ||
+          5,
+        sharedWalletBalance: 0,
+        availableBalance: 0,
+        reservedBalance: 0,
+        registeredDate: new Date().toLocaleDateString('en-GB', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        }),
+        registeredDateIso: new Date().toISOString().split('T')[0],
+        onboardingApplicationId: app.id,
+      });
+    } else {
+      businessService.updateBusinessStatus(
+        receipt.businessId,
+        'Active',
+        'Activated from Onboarding (live)'
+      );
+    }
+
+    this.saveApplications();
+    return { success: true, application: { ...app } };
   }
 
   /**
