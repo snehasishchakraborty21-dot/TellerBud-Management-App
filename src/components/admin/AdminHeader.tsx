@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import {
   Menu,
@@ -29,6 +29,8 @@ import {
 } from '../../utils/dateUtils';
 import { adminService } from '../../services/mockAdminService';
 import { BusinessProfile } from '../../types/businessProfile';
+import { isLiveFirebaseBusinessOwnerSession } from '../../auth/liveOwnerSession';
+import { getBusinessOwnerBusinessProfile } from '../../services/businessOwnerBusinessProfileService';
 
 interface AdminHeaderProps {
   pageTitle: string;
@@ -40,6 +42,22 @@ interface AdminHeaderProps {
   onMarkNotificationRead: (id: string) => void;
   onMarkAllNotificationsRead: () => void;
   onGlobalSearch?: (query: string) => void;
+  /** Live BA list has no authoritative unread total — never invent a badge. */
+  suppressNotificationUnreadTotal?: boolean;
+  /** Live BA preview: mark-read via BA callable; View All / row → BA inbox. */
+  liveBaNotifications?: boolean;
+  /** Live Owner bell uses the server unread total, not the five-row preview. */
+  liveOwnerNotifications?: boolean;
+  serverUnreadCount?: number | null;
+  ownerListLoading?: boolean;
+  ownerCountLoading?: boolean;
+  ownerListError?: string | null;
+  ownerCountError?: string | null;
+  ownerMarkAllError?: string | null;
+  ownerMarkAllPending?: boolean;
+  ownerMarkAllRetry?: boolean;
+  ownerDestinationError?: string | null;
+  ownerRowError?: string | null;
 }
 
 export const AdminHeader: React.FC<AdminHeaderProps> = ({
@@ -49,6 +67,19 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
   onMarkNotificationRead,
   onMarkAllNotificationsRead,
   onGlobalSearch,
+  suppressNotificationUnreadTotal = false,
+  liveBaNotifications = false,
+  liveOwnerNotifications = false,
+  serverUnreadCount = null,
+  ownerListLoading = false,
+  ownerCountLoading = false,
+  ownerListError = null,
+  ownerCountError = null,
+  ownerMarkAllError = null,
+  ownerMarkAllPending = false,
+  ownerMarkAllRetry = false,
+  ownerDestinationError = null,
+  ownerRowError = null,
 }) => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -59,40 +90,92 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
   const [businessProfile, setBusinessProfile] = useState<BusinessProfile | null>(null);
   const [logoLoadFailed, setLogoLoadFailed] = useState(false);
 
+  const liveOwnerHeader = isLiveFirebaseBusinessOwnerSession(currentUser);
+  const ownerHeaderSessionKey = `${currentUser?.uid || ''}|${currentUser?.businessId || ''}|${currentUser?.authSource || ''}`;
+  const ownerHeaderSessionKeyRef = useRef(ownerHeaderSessionKey);
+  ownerHeaderSessionKeyRef.current = ownerHeaderSessionKey;
+  const ownerHeaderRequestIdRef = useRef(0);
+
   useEffect(() => {
     if (!isBusinessOwner) return;
-    const businessId = currentUser?.businessId || 'BIZ-LUS-001';
     let isMounted = true;
+    const requestId = ++ownerHeaderRequestIdRef.current;
+    const keyAtStart = ownerHeaderSessionKeyRef.current;
 
     const loadProfile = async () => {
       try {
-        const p = await adminService.getBusinessProfile(businessId);
+        if (liveOwnerHeader) {
+          // Live Owner: never call mock getBusinessProfile (would default to BIZ-LUS-001).
+          const { profile } = await getBusinessOwnerBusinessProfile();
+          if (
+            !isMounted ||
+            requestId !== ownerHeaderRequestIdRef.current ||
+            keyAtStart !== ownerHeaderSessionKeyRef.current
+          ) {
+            return;
+          }
+          setBusinessProfile({
+            businessId: profile.businessId,
+            businessName: profile.businessName,
+            ownerName: profile.ownerName || currentUser?.fullName || '',
+            logoUrl: profile.logoUrl || undefined,
+          } as BusinessProfile);
+          setLogoLoadFailed(false);
+          return;
+        }
+
+        const businessId = currentUser?.businessId || 'BIZ-LUS-001';
+        const p = await adminService.getBusinessProfile(businessId, {
+          role: currentUser?.role,
+          authSource: currentUser?.authSource,
+        });
         if (isMounted && p) {
           setBusinessProfile(p);
           setLogoLoadFailed(false);
         }
       } catch (e) {
+        if (
+          isMounted &&
+          requestId === ownerHeaderRequestIdRef.current &&
+          keyAtStart === ownerHeaderSessionKeyRef.current
+        ) {
+          // Live: keep session identity only — never paint mock agency defaults.
+          setBusinessProfile(null);
+        }
         console.error('Failed to load business profile for header:', e);
       }
     };
 
-    loadProfile();
+    void loadProfile();
+    if (liveOwnerHeader) {
+      return () => {
+        isMounted = false;
+      };
+    }
     const unsubscribe = adminService.subscribe(loadProfile);
     return () => {
       isMounted = false;
       unsubscribe();
     };
-  }, [isBusinessOwner, currentUser?.businessId]);
+  }, [
+    isBusinessOwner,
+    liveOwnerHeader,
+    ownerHeaderSessionKey,
+    currentUser?.businessId,
+    currentUser?.role,
+    currentUser?.authSource,
+    currentUser?.fullName,
+  ]);
 
   const businessName =
     businessProfile?.businessName ||
     currentUser?.businessName ||
-    'Lusaka Central Express Agency';
+    (liveOwnerHeader ? 'Business' : 'Lusaka Central Express Agency');
 
   const ownerName =
     currentUser?.fullName ||
     businessProfile?.ownerName ||
-    'Chileshe Mwamba';
+    (liveOwnerHeader ? 'Business Owner' : 'Chileshe Mwamba');
 
   const logoUrl = businessProfile?.logoUrl;
 
@@ -180,7 +263,45 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
     }
   }, [isAllBusinessesPage, searchParams]);
 
-  const unreadNotificationsCount = notifications.filter((n) => !n.read).length;
+  const previewUnreadCount = notifications.filter((n) => !n.read).length;
+  const unreadNotificationsCount = suppressNotificationUnreadTotal
+    ? 0
+    : previewUnreadCount;
+  const liveOwnerBadgeCount =
+    liveOwnerNotifications && typeof serverUnreadCount === 'number'
+      ? serverUnreadCount
+      : null;
+  const notificationBellLabel = liveOwnerNotifications
+    ? ownerCountLoading && serverUnreadCount === null
+      ? 'Notifications, loading unread count'
+      : serverUnreadCount === null
+        ? 'Notifications, unread count unavailable'
+        : `Notifications, ${serverUnreadCount} unread`
+    : `Notifications, ${unreadNotificationsCount} unread`;
+  const showNotificationBadge = liveOwnerNotifications
+    ? liveOwnerBadgeCount !== null && liveOwnerBadgeCount > 0
+    : unreadNotificationsCount > 0;
+  const notificationBadgeValue = liveOwnerNotifications
+    ? liveOwnerBadgeCount || 0
+    : unreadNotificationsCount;
+  const notificationPanelProps = {
+    notifications,
+    onMarkAsRead: onMarkNotificationRead,
+    onMarkAllAsRead: onMarkAllNotificationsRead,
+    suppressUnreadTotal: suppressNotificationUnreadTotal,
+    liveBaMode: liveBaNotifications,
+    liveOwnerMode: liveOwnerNotifications,
+    serverUnreadCount,
+    ownerListLoading,
+    ownerCountLoading,
+    ownerListError,
+    ownerCountError,
+    ownerMarkAllError,
+    ownerMarkAllPending,
+    ownerMarkAllRetry,
+    ownerDestinationError,
+    ownerRowError,
+  };
 
   const searchResults = useMemo(() => {
     if (isAllBusinessesPage || !searchQuery.trim()) return [];
@@ -246,7 +367,9 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
     }
   };
 
-  const handleProfileDropdownAction = (action: 'profile' | 'signout') => {
+  const handleProfileDropdownAction = (
+    action: 'profile' | 'signout' | 'change-passcode'
+  ) => {
     if (action === 'profile') {
       setShowFeedbackModal(
         `${currentUser?.roleLabel || 'User'} profile settings. Managed through TellerBud Security Portal.`
@@ -356,13 +479,13 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
                   setIsProfileOpen(false);
                 }}
                 className="relative p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-50 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D93AA] cursor-pointer"
-                aria-label={`Notifications, ${unreadNotificationsCount} unread`}
+                aria-label={notificationBellLabel}
                 aria-expanded={isNotificationsOpen}
               >
                 <Bell size={20} />
-                {unreadNotificationsCount > 0 && (
+                {showNotificationBadge && (
                   <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 text-[10px] font-bold text-white bg-red-600 rounded-full flex items-center justify-center border-2 border-white shadow-sm leading-none">
-                    {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}
+                    {notificationBadgeValue > 99 ? '99+' : notificationBadgeValue}
                   </span>
                 )}
               </button>
@@ -370,9 +493,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
               <NotificationPanel
                 isOpen={isNotificationsOpen}
                 onClose={() => setIsNotificationsOpen(false)}
-                notifications={notifications}
-                onMarkAsRead={onMarkNotificationRead}
-                onMarkAllAsRead={onMarkAllNotificationsRead}
+                {...notificationPanelProps}
               />
             </div>
 
@@ -512,13 +633,13 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
                   setIsProfileOpen(false);
                 }}
                 className="relative p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-50 rounded-full transition-colors focus:outline-none focus:ring-1 focus:ring-[#0D93AA] cursor-pointer"
-                aria-label={`Notifications, ${unreadNotificationsCount} unread`}
+                aria-label={notificationBellLabel}
                 aria-expanded={isNotificationsOpen}
               >
                 <Bell size={20} />
-                {unreadNotificationsCount > 0 && (
+                {showNotificationBadge && (
                   <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 text-[10px] font-bold text-white bg-red-600 rounded-full flex items-center justify-center border-2 border-white shadow-sm leading-none">
-                    {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}
+                    {notificationBadgeValue > 99 ? '99+' : notificationBadgeValue}
                   </span>
                 )}
               </button>
@@ -526,9 +647,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
               <NotificationPanel
                 isOpen={isNotificationsOpen}
                 onClose={() => setIsNotificationsOpen(false)}
-                notifications={notifications}
-                onMarkAsRead={onMarkNotificationRead}
-                onMarkAllAsRead={onMarkAllNotificationsRead}
+                {...notificationPanelProps}
               />
             </div>
 

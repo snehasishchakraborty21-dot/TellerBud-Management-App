@@ -1,4 +1,8 @@
 import {
+  refuseLiveSuperAdminMockNotificationsConfigRead,
+  refuseLiveSuperAdminMockNotificationsConfigWrite,
+} from '../auth/liveSuperAdminSession';
+import {
   TellerBudNotification,
   NotificationSummaryMetrics,
   NotificationActivityEvent,
@@ -6,6 +10,10 @@ import {
 } from '../types/notificationsPage';
 import { INITIAL_TELLERBUD_NOTIFICATIONS } from '../data/mockTellerBudNotifications';
 import { AdminNotification } from '../types/admin';
+import {
+  assertConfigurationReadable,
+  type ConfigurationSession,
+} from './configurationUnavailable';
 
 const STORAGE_KEY = 'tellerbud_admin_notifications_v8';
 
@@ -136,11 +144,22 @@ class TellerBudNotificationService {
     };
   }
 
-  getAll(): TellerBudNotification[] {
+  getAll(session?: ConfigurationSession): TellerBudNotification[] {
+    assertConfigurationReadable(
+      refuseLiveSuperAdminMockNotificationsConfigRead(session)
+    );
     return [...this.notifications];
   }
 
-  getAdminNotifications(): AdminNotification[] {
+  /**
+   * Header bell feed. Live Super Admin returns [] (no mock badge counts) —
+   * does not throw so the shell stays usable. Configuration → Notifications
+   * pages use getAll/getById which throw ConfigurationUnavailableError.
+   */
+  getAdminNotifications(session?: ConfigurationSession): AdminNotification[] {
+    if (refuseLiveSuperAdminMockNotificationsConfigRead(session)) {
+      return [];
+    }
     return this.notifications.map((n) => ({
       id: n.id,
       title: n.title,
@@ -156,11 +175,22 @@ class TellerBudNotificationService {
     }));
   }
 
-  getById(id: string): TellerBudNotification | undefined {
+  getById(
+    id: string,
+    session?: ConfigurationSession
+  ): TellerBudNotification | undefined {
+    assertConfigurationReadable(
+      refuseLiveSuperAdminMockNotificationsConfigRead(session)
+    );
     return this.notifications.find((n) => n.id === id);
   }
 
-  getSummaryMetrics(): NotificationSummaryMetrics {
+  getSummaryMetrics(
+    session?: ConfigurationSession
+  ): NotificationSummaryMetrics {
+    assertConfigurationReadable(
+      refuseLiveSuperAdminMockNotificationsConfigRead(session)
+    );
     const total = this.notifications.length;
     const unread = this.notifications.filter((n) => n.status === 'Unread').length;
     const actionRequired = this.notifications.filter(
@@ -178,7 +208,14 @@ class TellerBudNotificationService {
     };
   }
 
-  recordViewed(id: string, viewer = 'Sililo Lubinda'): void {
+  recordViewed(
+    id: string,
+    viewer = 'Sililo Lubinda',
+    session?: ConfigurationSession
+  ): void {
+    if (refuseLiveSuperAdminMockNotificationsConfigWrite(session)) {
+      return;
+    }
     const timeStr = formatCurrentTimeString();
     let hasChanged = false;
     this.notifications = this.notifications.map((n) => {
@@ -204,7 +241,14 @@ class TellerBudNotificationService {
     }
   }
 
-  markAsRead(id: string, actor = 'Sililo Lubinda'): void {
+  markAsRead(
+    id: string,
+    actor = 'Sililo Lubinda',
+    session?: ConfigurationSession
+  ): void {
+    if (refuseLiveSuperAdminMockNotificationsConfigWrite(session)) {
+      return;
+    }
     const timeStr = formatCurrentTimeString();
     this.notifications = this.notifications.map((n) => {
       if (n.id === id) {
@@ -233,7 +277,14 @@ class TellerBudNotificationService {
     this.notify();
   }
 
-  markAsUnread(id: string, actor = 'Sililo Lubinda'): void {
+  markAsUnread(
+    id: string,
+    actor = 'Sililo Lubinda',
+    session?: ConfigurationSession
+  ): void {
+    if (refuseLiveSuperAdminMockNotificationsConfigWrite(session)) {
+      return;
+    }
     const timeStr = formatCurrentTimeString();
     this.notifications = this.notifications.map((n) => {
       if (n.id === id) {
@@ -262,7 +313,13 @@ class TellerBudNotificationService {
     this.notify();
   }
 
-  markAllAsRead(actor = 'Sililo Lubinda'): void {
+  markAllAsRead(
+    actor = 'Sililo Lubinda',
+    session?: ConfigurationSession
+  ): void {
+    if (refuseLiveSuperAdminMockNotificationsConfigWrite(session)) {
+      return;
+    }
     const timeStr = formatCurrentTimeString();
     this.notifications = this.notifications.map((n) => {
       if (n.status === 'Unread') {
@@ -290,7 +347,14 @@ class TellerBudNotificationService {
     this.notify();
   }
 
-  markAsResolved(id: string, actor = 'Sililo Lubinda'): void {
+  markAsResolved(
+    id: string,
+    actor = 'Sililo Lubinda',
+    session?: ConfigurationSession
+  ): void {
+    if (refuseLiveSuperAdminMockNotificationsConfigWrite(session)) {
+      return;
+    }
     const timeStr = formatCurrentTimeString();
     this.notifications = this.notifications.map((n) => {
       if (n.id === id) {
@@ -325,8 +389,12 @@ class TellerBudNotificationService {
   handleWithdrawalStatusChanged(
     reference: string,
     newStatus: 'Approved' | 'Rejected' | 'Cancelled' | 'Completed' | 'Paid' | 'Processing' | string,
-    actor = 'Sililo Lubinda'
+    actor = 'Sililo Lubinda',
+    session?: ConfigurationSession
   ): void {
+    if (refuseLiveSuperAdminMockNotificationsConfigWrite(session)) {
+      return;
+    }
     const timeStr = formatCurrentTimeString();
     const cleanRef = reference.trim().toLowerCase();
 
@@ -387,7 +455,11 @@ class TellerBudNotificationService {
     amount: number;
     vendor: string;
     mobileMoneyNumber: string;
-  }): TellerBudNotification {
+    session?: ConfigurationSession;
+  }): TellerBudNotification | null {
+    if (refuseLiveSuperAdminMockNotificationsConfigWrite(params.session)) {
+      return null;
+    }
     const timeStr = formatCurrentTimeString();
     const newId = `TB-NTF-${String(this.notifications.length + 1).padStart(3, '0')}`;
     const amountFormatted = `ZMW ${params.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
@@ -443,7 +515,11 @@ class TellerBudNotificationService {
     amount: number;
     vendor: string;
     mobileMoneyNumber: string;
-  }): TellerBudNotification {
+    session?: ConfigurationSession;
+  }): TellerBudNotification | null {
+    if (refuseLiveSuperAdminMockNotificationsConfigWrite(params.session)) {
+      return null;
+    }
     const timeStr = formatCurrentTimeString();
     const newId = `TB-NTF-${String(this.notifications.length + 1).padStart(3, '0')}`;
     const amountFormatted = `ZMW ${params.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}`;

@@ -16,8 +16,18 @@ import {
 import { revenueSplitService, RevenueSplitConfig } from '../services/revenueSplitService';
 import { useAuth } from '../context/AuthContext';
 import { getZambiaTodayString } from '../utils/dateUtils';
+import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
+import { LiveAdminCashPickupFeeConfiguration } from '../components/configuration/LiveAdminCashPickupFeeConfiguration';
 
 export const RevenueSplitSettingsPage: React.FC = () => {
+  const { currentUser } = useAuth();
+  if (isLiveFirebaseSuperAdminSession(currentUser)) {
+    return <LiveAdminCashPickupFeeConfiguration />;
+  }
+  return <DemoRevenueSplitSettingsPage />;
+};
+
+const DemoRevenueSplitSettingsPage: React.FC = () => {
   const { currentUser } = useAuth();
   const [history, setHistory] = useState<RevenueSplitConfig[]>(() => revenueSplitService.getHistory());
   const activeSplit = useMemo(() => revenueSplitService.getActiveSplit(), [history]);

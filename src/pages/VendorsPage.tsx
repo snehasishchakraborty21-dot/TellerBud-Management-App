@@ -13,6 +13,9 @@ import { VendorSummaryCards } from '../components/vendors/VendorSummaryCards';
 import { VendorFilterBar } from '../components/vendors/VendorFilterBar';
 import { VendorTable } from '../components/vendors/VendorTable';
 import { AddVendorModal } from '../components/vendors/AddVendorModal';
+import { useAuth } from '../context/AuthContext';
+import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
+import { LiveAdminVendorsDirectory } from '../components/vendors/LiveAdminVendorsDirectory';
 
 const DEFAULT_FILTERS: VendorFilters = {
   search: '',
@@ -22,6 +25,14 @@ const DEFAULT_FILTERS: VendorFilters = {
 };
 
 export const VendorsPage: React.FC = () => {
+  const { currentUser } = useAuth();
+  if (isLiveFirebaseSuperAdminSession(currentUser)) {
+    return <LiveAdminVendorsDirectory />;
+  }
+  return <DemoVendorsPage />;
+};
+
+const DemoVendorsPage: React.FC = () => {
   const navigate = useNavigate();
   const {
     vendors,

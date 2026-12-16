@@ -1,4 +1,12 @@
+import {
+  refuseLiveSuperAdminMockSystemSettingsRead,
+  refuseLiveSuperAdminMockSystemSettingsWrite,
+} from '../auth/liveSuperAdminSession';
 import { SystemSettingsState, SettingsChangeRecord } from '../types/settings';
+import {
+  assertConfigurationReadable,
+  type ConfigurationSession,
+} from './configurationUnavailable';
 
 export const INITIAL_SYSTEM_SETTINGS: SystemSettingsState = {
   // General Platform Settings
@@ -227,18 +235,29 @@ class SystemSettingsService {
     return [...INITIAL_SETTINGS_HISTORY];
   }
 
-  public getSettings(): SystemSettingsState {
+  public getSettings(session?: ConfigurationSession): SystemSettingsState {
+    assertConfigurationReadable(
+      refuseLiveSuperAdminMockSystemSettingsRead(session)
+    );
     return { ...this.settings };
   }
 
-  public getHistory(): SettingsChangeRecord[] {
+  public getHistory(session?: ConfigurationSession): SettingsChangeRecord[] {
+    assertConfigurationReadable(
+      refuseLiveSuperAdminMockSystemSettingsRead(session)
+    );
     return [...this.history];
   }
 
   public saveSettings(
     newSettings: SystemSettingsState,
-    newHistoryRecords: SettingsChangeRecord[]
+    newHistoryRecords: SettingsChangeRecord[],
+    session?: ConfigurationSession
   ): void {
+    const blocked = refuseLiveSuperAdminMockSystemSettingsWrite(session);
+    if (blocked) {
+      assertConfigurationReadable(blocked);
+    }
     this.settings = { ...newSettings };
     this.history = [...newHistoryRecords, ...this.history];
 

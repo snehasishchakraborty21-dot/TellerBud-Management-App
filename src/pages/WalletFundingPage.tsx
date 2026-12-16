@@ -1,9 +1,9 @@
 import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  MOCK_WALLET_FUNDING_RECORDS,
   calculateWalletFundingSummary,
   filterAndSortWalletFunding,
+  listMockWalletFundingRecords,
 } from '../data/mockWalletFundingData';
 import {
   WalletFundingFilters,
@@ -15,9 +15,16 @@ import { WalletFundingKpiCards } from '../components/walletFunding/WalletFunding
 import { WalletFundingFilterBar } from '../components/walletFunding/WalletFundingFilterBar';
 import { WalletFundingTable } from '../components/walletFunding/WalletFundingTable';
 import { WalletFundingPagination } from '../components/walletFunding/WalletFundingPagination';
+import { useAuth } from '../context/AuthContext';
+import {
+  isLiveFirebaseSession,
+  LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE,
+} from '../auth/liveFinancialSession';
 
 export const WalletFundingPage: React.FC = () => {
   const navigate = useNavigate();
+  const { currentUser } = useAuth();
+  const liveFirebaseSession = isLiveFirebaseSession(currentUser);
 
   // Filter state
   const [filters, setFilters] = useState<WalletFundingFilters>({
@@ -39,14 +46,19 @@ export const WalletFundingPage: React.FC = () => {
   const [itemsPerPage, setItemsPerPage] = useState<number>(10);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
 
+  const allRecords = useMemo(
+    () => listMockWalletFundingRecords(currentUser),
+    [currentUser]
+  );
+
   // Derive records matching current search/owner/provider/date filters (ignoring kpiFilter so user can see category breakdowns responding to applied filters)
   const baseFilteredForKpi = useMemo(() => {
     return filterAndSortWalletFunding(
-      MOCK_WALLET_FUNDING_RECORDS,
+      allRecords,
       { ...filters, kpiFilter: 'ALL' },
       { field: 'initiated', direction: 'desc' }
     );
-  }, [filters]);
+  }, [filters, allRecords]);
 
   // Compute KPI summary from filtered dataset (including both Customer and Business records)
   const summary = useMemo(
@@ -57,11 +69,11 @@ export const WalletFundingPage: React.FC = () => {
   // Filter and sort records
   const filteredRecords = useMemo(
     () =>
-      filterAndSortWalletFunding(MOCK_WALLET_FUNDING_RECORDS, filters, {
+      filterAndSortWalletFunding(allRecords, filters, {
         field: sortField,
         direction: sortDirection,
       }),
-    [filters, sortField, sortDirection]
+    [filters, sortField, sortDirection, allRecords]
   );
 
   // Paginated records
@@ -121,6 +133,25 @@ export const WalletFundingPage: React.FC = () => {
     filters.initiatedFrom !== '' ||
     filters.initiatedTo !== '' ||
     filters.kpiFilter !== 'ALL';
+
+  if (liveFirebaseSession) {
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
+          <h1 className="text-base font-bold text-[#102025]">
+            Wallet Funding unavailable
+          </h1>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            {LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE}
+          </p>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            Mock funding directories, KPI totals, and exports are blocked in live
+            sessions.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="h-full flex flex-col min-h-0 p-3.5 sm:p-4 md:p-5 lg:p-6 space-y-2.5 overflow-hidden w-full select-text">

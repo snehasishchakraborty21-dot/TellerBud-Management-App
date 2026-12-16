@@ -72,6 +72,73 @@ const getVendorDisplayName = (vendor: string): string => {
 };
 
 export const BusinessOwnerMobileMoneyDetailPage: React.FC = () => {
+  const { currentUser } = useAuth();
+  const liveOwnerPortal =
+    (currentUser?.role === 'business_owner' ||
+      currentUser?.role === 'business_admin') &&
+    currentUser.authSource === 'firebase';
+
+  if (liveOwnerPortal) {
+    return <LiveMobileMoneyDetailUnavailable />;
+  }
+
+  return <DemoBusinessOwnerMobileMoneyDetailPage />;
+};
+
+const LiveMobileMoneyDetailUnavailable: React.FC = () => {
+  const navigate = useNavigate();
+  const { currentUser } = useAuth();
+  const { reference } = useParams<{ reference: string }>();
+
+  useEffect(() => {
+    document.title = 'Mobile Money Unavailable | TellerBud';
+  }, []);
+
+  return (
+    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+      <div className="space-y-4 max-w-xl">
+        <button
+          type="button"
+          onClick={() =>
+            navigate(
+              currentUser?.role === 'business_owner'
+                ? '/business-owner/walk-in-transactions'
+                : '/business-owner/mobile-money-transactions'
+            )
+          }
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-600 hover:text-[#0D93AA] cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          {currentUser?.role === 'business_owner'
+            ? 'Back to Walk-In Activity'
+            : 'Back'}
+        </button>
+        <div className="bg-white rounded-xl border border-gray-100 p-5 shadow-2xs space-y-2">
+          <h1 className="text-base font-bold text-[#102025]">
+            Mobile Money detail unavailable
+          </h1>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            Live sessions cannot open mock Mobile Money transcripts, fees, or
+            provider confirmation
+            {reference ? ` for ${reference}` : ''}. Pickup and Liquidity Transfer
+            are not part of Agent-Reported Walk-In Activity.
+          </p>
+          {currentUser?.role === 'business_owner' && (
+            <Link
+              to="/business-owner/walk-in-transactions"
+              className="inline-flex mt-2 text-xs font-semibold text-[#0D93AA] underline"
+            >
+              Open Agent-Reported Walk-In Activity
+            </Link>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/** Local/demo Mobile Money detail. Live Firebase Owner portal never mounts this. */
+const DemoBusinessOwnerMobileMoneyDetailPage: React.FC = () => {
   const { reference } = useParams<{ reference: string }>();
   const navigate = useNavigate();
   const { currentUser } = useAuth();
@@ -90,7 +157,7 @@ export const BusinessOwnerMobileMoneyDetailPage: React.FC = () => {
     // Strict backend/service-level data isolation:
     // Only transactions belonging to the business owner's business are returned
     adminService
-      .getMobileMoneyTransactionByReference(reference, businessScope)
+      .getMobileMoneyTransactionByReference(reference, businessScope, currentUser)
       .then((tx) => {
         setTransaction(tx);
       })
@@ -101,7 +168,7 @@ export const BusinessOwnerMobileMoneyDetailPage: React.FC = () => {
       .finally(() => {
         setIsLoading(false);
       });
-  }, [reference, businessScope]);
+  }, [reference, businessScope, currentUser]);
 
   const handleCopyReference = (refText: string) => {
     navigator.clipboard.writeText(refText);

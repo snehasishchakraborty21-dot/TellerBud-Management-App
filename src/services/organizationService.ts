@@ -1,5 +1,19 @@
 import { AuthenticatedUser } from '../types/auth';
 import {
+  LIVE_BA_MOCK_ORG_DIRECTORY_BLOCKED_MESSAGE,
+  refuseLiveBaMockOrganizationDirectoryRead,
+  refuseLiveOwnerMockBalanceAdjustmentRead,
+  refuseLiveOwnerMockMutation,
+} from '../auth/liveOwnerSession';
+import {
+  refuseLiveSuperAdminMockOrgDevicesRead,
+  refuseLiveSuperAdminMockOrgDevicesWrite,
+} from '../auth/liveSuperAdminSession';
+import {
+  assertConfigurationReadable,
+  type ConfigurationSession,
+} from './configurationUnavailable';
+import {
   Store,
   Booth,
   OrgUser,
@@ -271,6 +285,9 @@ class OrganizationService {
   // ==========================================
 
   public getStores(actor: AuthenticatedUser | null): StoreWithStats[] {
+    if (refuseLiveBaMockOrganizationDirectoryRead(actor)) {
+      return [];
+    }
     const businessId = this.getTenantBusinessId(actor);
     const tenantStores = this.stores.filter((s) => s.businessId === businessId);
 
@@ -298,6 +315,13 @@ class OrganizationService {
     actor: AuthenticatedUser | null,
     businessId?: string
   ): { success: boolean; cities: City[]; error?: string } {
+    if (refuseLiveBaMockOrganizationDirectoryRead(actor)) {
+      return {
+        success: false,
+        cities: [],
+        error: LIVE_BA_MOCK_ORG_DIRECTORY_BLOCKED_MESSAGE,
+      };
+    }
     try {
       const targetBusinessId = businessId || (actor ? this.getTenantBusinessId(actor) : undefined);
       const activeCities = CENTRAL_CITY_MASTER_LIST.filter((city) => {
@@ -324,6 +348,9 @@ class OrganizationService {
   }
 
   public getStoreById(actor: AuthenticatedUser | null, storeId: string): Store | null {
+    if (refuseLiveBaMockOrganizationDirectoryRead(actor)) {
+      return null;
+    }
     const businessId = this.getTenantBusinessId(actor);
     const store = this.stores.find((s) => s.id === storeId && s.businessId === businessId);
     return store || null;
@@ -341,6 +368,8 @@ class OrganizationService {
       physicalAddress: string;
     }
   ): { success: boolean; error?: string; store?: Store } {
+    const liveBlock = refuseLiveOwnerMockMutation(actor);
+    if (liveBlock) return liveBlock;
     if (actor.role !== 'business_owner') {
       return { success: false, error: 'Forbidden: Only Business Owner can create stores.' };
     }
@@ -430,6 +459,8 @@ class OrganizationService {
       status?: StoreStatus;
     }
   ): { success: boolean; error?: string; store?: Store } {
+    const liveBlock = refuseLiveOwnerMockMutation(actor);
+    if (liveBlock) return liveBlock;
     if (actor.role !== 'business_owner') {
       return { success: false, error: 'Forbidden: Only Business Owner can update stores.' };
     }
@@ -531,6 +562,8 @@ class OrganizationService {
     storeId: string,
     reason?: string
   ): { success: boolean; error?: string } {
+    const liveBlock = refuseLiveOwnerMockMutation(actor);
+    if (liveBlock) return liveBlock;
     // 1. Check authorization: Must be Business Owner
     if (actor.role !== 'business_owner') {
       return { success: false, error: 'Forbidden: Only an authorized Business Owner can delete stores.' };
@@ -652,6 +685,9 @@ class OrganizationService {
   // ==========================================
 
   public getBooths(actor: AuthenticatedUser | null, storeId?: string): BoothWithDetails[] {
+    if (refuseLiveBaMockOrganizationDirectoryRead(actor)) {
+      return [];
+    }
     const businessId = this.getTenantBusinessId(actor);
     let tenantBooths = this.booths.filter((b) => b.businessId === businessId);
     if (storeId) {
@@ -689,6 +725,8 @@ class OrganizationService {
     actor: AuthenticatedUser,
     data: { storeId: string; boothName: string; boothNumber?: string }
   ): { success: boolean; error?: string; booth?: Booth } {
+    const liveBlock = refuseLiveOwnerMockMutation(actor);
+    if (liveBlock) return liveBlock;
     if (actor.role !== 'business_owner') {
       return { success: false, error: 'Forbidden: Only Business Owner can create booths.' };
     }
@@ -751,6 +789,8 @@ class OrganizationService {
     boothId: string,
     data: { boothName: string; boothNumber?: string; status?: BoothStatus }
   ): { success: boolean; error?: string; booth?: Booth } {
+    const liveBlock = refuseLiveOwnerMockMutation(actor);
+    if (liveBlock) return liveBlock;
     if (actor.role !== 'business_owner') {
       return { success: false, error: 'Forbidden: Only Business Owner can update booths.' };
     }
@@ -802,6 +842,8 @@ class OrganizationService {
     boothId: string,
     reason?: string
   ): { success: boolean; error?: string } {
+    const liveBlock = refuseLiveOwnerMockMutation(actor);
+    if (liveBlock) return liveBlock;
     // 1. Check authorization: Must be Business Owner
     if (actor.role !== 'business_owner') {
       return { success: false, error: 'Forbidden: Only an authorized Business Owner can delete booths.' };
@@ -925,6 +967,8 @@ class OrganizationService {
       reason: string;
     }
   ): { success: boolean; error?: string } {
+    const liveBlock = refuseLiveOwnerMockMutation(actor);
+    if (liveBlock) return liveBlock;
     if (actor.role !== 'business_owner') {
       return { success: false, error: 'Forbidden: Only Business Owner can assign or move staff.' };
     }
@@ -1023,6 +1067,9 @@ class OrganizationService {
   }
 
   public getStaffAssignmentHistory(actor: AuthenticatedUser | null, userId?: string) {
+    if (refuseLiveBaMockOrganizationDirectoryRead(actor)) {
+      return [];
+    }
     const businessId = this.getTenantBusinessId(actor);
     let list = this.staffAssignments.filter((sa) => sa.businessId === businessId);
     if (userId) {
@@ -1038,6 +1085,9 @@ class OrganizationService {
   // ==========================================
 
   public getUsers(actor: AuthenticatedUser | null): OrgUser[] {
+    if (refuseLiveBaMockOrganizationDirectoryRead(actor)) {
+      return [];
+    }
     const businessId = this.getTenantBusinessId(actor);
     return this.users.filter((u) => u.businessId === businessId);
   }
@@ -1057,6 +1107,8 @@ class OrganizationService {
       status?: OrgUserStatus;
     }
   ): { success: boolean; error?: string; user?: OrgUser } {
+    const liveBlock = refuseLiveOwnerMockMutation(actor);
+    if (liveBlock) return liveBlock;
     // Permission checks
     if (actor.role === 'business_admin') {
       if (data.role !== 'agent') {
@@ -1184,6 +1236,8 @@ class OrganizationService {
       status?: OrgUserStatus;
     }
   ): { success: boolean; error?: string; user?: OrgUser } {
+    const liveBlock = refuseLiveOwnerMockMutation(actor);
+    if (liveBlock) return liveBlock;
     if (actor.role === 'business_admin') {
       const target = this.users.find((u) => u.id === data.userId);
       if (target && target.role !== 'agent') {
@@ -1304,6 +1358,8 @@ class OrganizationService {
     newStatus: OrgUserStatus,
     reason?: string
   ): { success: boolean; error?: string; activeDevicesToUnmap?: Device[] } {
+    const liveBlock = refuseLiveOwnerMockMutation(actor);
+    if (liveBlock) return liveBlock;
     const businessId = this.getTenantBusinessId(actor);
     const targetUser = this.users.find((u) => u.id === userId && u.businessId === businessId);
     if (!targetUser) {
@@ -1362,6 +1418,8 @@ class OrganizationService {
       reason: string;
     }
   ): { success: boolean; error?: string } {
+    const liveBlock = refuseLiveOwnerMockMutation(actor);
+    if (liveBlock) return liveBlock;
     const businessId = this.getTenantBusinessId(actor);
     const targetUser = this.users.find((u) => u.id === params.userId && u.businessId === businessId);
     if (!targetUser) {
@@ -1413,6 +1471,8 @@ class OrganizationService {
     actor: AuthenticatedUser,
     userId: string
   ): { success: boolean; error?: string } {
+    const liveBlock = refuseLiveOwnerMockMutation(actor);
+    if (liveBlock) return liveBlock;
     // Only Business Owner or Super Admin can delete users
     if (actor.role !== 'business_owner' && actor.role !== 'super_admin') {
       return {
@@ -1488,10 +1548,33 @@ class OrganizationService {
   // ==========================================
 
   public getBalanceAdjustments(actor: AuthenticatedUser | null): BalanceAdjustment[] {
+    if (refuseLiveOwnerMockBalanceAdjustmentRead(actor)) {
+      return [];
+    }
     const businessId = this.getTenantBusinessId(actor);
     return this.balanceAdjustments
       .filter((a) => a.businessId === businessId)
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }
+
+  /**
+   * Live-gated single adjustment lookup. Returns undefined for Firebase Owner
+   * portal sessions — never substitutes a seeded row from a reference/id.
+   */
+  public getBalanceAdjustmentById(
+    actor: AuthenticatedUser | null,
+    adjustmentIdOrRef: string
+  ): BalanceAdjustment | undefined {
+    if (refuseLiveOwnerMockBalanceAdjustmentRead(actor)) {
+      return undefined;
+    }
+    const clean = adjustmentIdOrRef.trim();
+    const businessId = this.getTenantBusinessId(actor);
+    return this.balanceAdjustments.find(
+      (a) =>
+        a.businessId === businessId &&
+        (a.id === clean || a.adjustmentReference === clean)
+    );
   }
 
   public getAgentCurrentBalance(
@@ -1500,6 +1583,9 @@ class OrganizationService {
     balanceType: BalanceType,
     providerId?: string | null
   ): number {
+    if (refuseLiveOwnerMockBalanceAdjustmentRead(actor)) {
+      return 0;
+    }
     const user = this.users.find((u) => u.id === staffUserId);
     if (!user) return 0;
 
@@ -1532,6 +1618,8 @@ class OrganizationService {
       supportingReference?: string;
     }
   ): { success: boolean; error?: string; adjustment?: BalanceAdjustment } {
+    const liveBlock = refuseLiveOwnerMockMutation(actor);
+    if (liveBlock) return liveBlock;
     // Only Business Owner can make adjustments
     if (actor.role !== 'business_owner') {
       return {
@@ -1653,6 +1741,9 @@ class OrganizationService {
   // ==========================================
 
   public getDevices(actor: AuthenticatedUser | null): DeviceWithDetails[] {
+    if (refuseLiveBaMockOrganizationDirectoryRead(actor)) {
+      return [];
+    }
     const isSuperAdmin = actor?.role === 'super_admin';
     let targetDevices = [...this.devices];
 
@@ -1703,6 +1794,8 @@ class OrganizationService {
       reason: string;
     }
   ): { success: boolean; error?: string } {
+    const liveBlock = refuseLiveOwnerMockMutation(actor);
+    if (liveBlock) return liveBlock;
     if (actor.role !== 'business_owner' && actor.role !== 'business_admin') {
       return { success: false, error: 'Forbidden: Insufficient privileges to assign devices.' };
     }
@@ -1794,6 +1887,8 @@ class OrganizationService {
       reason: string;
     }
   ): { success: boolean; error?: string } {
+    const liveBlock = refuseLiveOwnerMockMutation(actor);
+    if (liveBlock) return liveBlock;
     if (actor.role !== 'business_owner' && actor.role !== 'business_admin') {
       return { success: false, error: 'Forbidden: Insufficient privileges to move devices.' };
     }
@@ -1875,6 +1970,8 @@ class OrganizationService {
     deviceId: string,
     reason: string
   ): { success: boolean; error?: string } {
+    const liveBlock = refuseLiveOwnerMockMutation(actor);
+    if (liveBlock) return liveBlock;
     if (actor.role !== 'business_owner' && actor.role !== 'business_admin') {
       return { success: false, error: 'Forbidden: Insufficient privileges to unmap devices.' };
     }
@@ -1940,6 +2037,10 @@ class OrganizationService {
       expectedReturnDate?: string | null;
     }
   ): { success: boolean; error?: string; maintenanceRecord?: DeviceMaintenanceRecord } {
+    const liveBlock = refuseLiveSuperAdminMockOrgDevicesWrite(actor);
+    if (liveBlock) {
+      return { success: false, error: liveBlock.error };
+    }
     if (actor.role !== 'super_admin' && actor.role !== 'business_admin') {
       return { success: false, error: 'Forbidden: Only authorized administrators can place devices under maintenance.' };
     }
@@ -2078,6 +2179,10 @@ class OrganizationService {
       returnOption: 'AVAILABLE_DEPOT' | 'RESTORE_PREVIOUS';
     }
   ): { success: boolean; error?: string } {
+    const liveBlock = refuseLiveSuperAdminMockOrgDevicesWrite(actor);
+    if (liveBlock) {
+      return { success: false, error: liveBlock.error };
+    }
     if (actor.role !== 'super_admin' && actor.role !== 'business_admin') {
       return { success: false, error: 'Forbidden: Only authorized administrators can return devices to service.' };
     }
@@ -2251,7 +2356,11 @@ class OrganizationService {
     return { success: true };
   }
 
-  public getDeviceMaintenanceHistory(deviceId: string): DeviceMaintenanceRecord[] {
+  public getDeviceMaintenanceHistory(
+    deviceId: string,
+    session?: ConfigurationSession
+  ): DeviceMaintenanceRecord[] {
+    assertConfigurationReadable(refuseLiveSuperAdminMockOrgDevicesRead(session));
     const dev = this.devices.find((d) => d.id === deviceId || d.deviceId === deviceId);
     const targetId = dev ? dev.deviceId || dev.id : deviceId;
     return this.deviceMaintenanceRecords
@@ -2259,7 +2368,10 @@ class OrganizationService {
       .sort((a, b) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime());
   }
 
-  public getAllMaintenanceRecords(): DeviceMaintenanceRecord[] {
+  public getAllMaintenanceRecords(
+    session?: ConfigurationSession
+  ): DeviceMaintenanceRecord[] {
+    assertConfigurationReadable(refuseLiveSuperAdminMockOrgDevicesRead(session));
     return [...this.deviceMaintenanceRecords].sort(
       (a, b) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime()
     );
@@ -2270,6 +2382,10 @@ class OrganizationService {
     deviceId: string,
     reason: string
   ): { success: boolean; error?: string } {
+    const liveBlock = refuseLiveSuperAdminMockOrgDevicesWrite(actor);
+    if (liveBlock) {
+      return { success: false, error: liveBlock.error };
+    }
     if (actor.role !== 'super_admin') {
       return { success: false, error: 'Forbidden: Only TellerBud Platform Administrators can decommission devices.' };
     }
@@ -2368,6 +2484,10 @@ class OrganizationService {
       allocatedBusinessId?: string | null;
     }
   ): { success: boolean; error?: string; device?: Device } {
+    const liveBlock = refuseLiveSuperAdminMockOrgDevicesWrite(actor);
+    if (liveBlock) {
+      return { success: false, error: liveBlock.error };
+    }
     if (actor.role !== 'super_admin') {
       return { success: false, error: 'Forbidden: Only TellerBud Admin can register devices.' };
     }
@@ -2421,6 +2541,10 @@ class OrganizationService {
     businessId: string | null,
     reason?: string
   ): { success: boolean; error?: string } {
+    const liveBlock = refuseLiveSuperAdminMockOrgDevicesWrite(actor);
+    if (liveBlock) {
+      return { success: false, error: liveBlock.error };
+    }
     if (actor.role !== 'super_admin') {
       return { success: false, error: 'Forbidden: Only TellerBud Admin can allocate devices to businesses.' };
     }
@@ -2470,6 +2594,9 @@ class OrganizationService {
   // ==========================================
 
   public getAuditTrail(actor: AuthenticatedUser | null): OrganizationAuditLog[] {
+    if (refuseLiveBaMockOrganizationDirectoryRead(actor)) {
+      return [];
+    }
     const isSuperAdmin = actor?.role === 'super_admin';
     if (isSuperAdmin) {
       return [...this.auditLogs].sort(
@@ -2490,11 +2617,18 @@ class OrganizationService {
     return [...this.users];
   }
 
-  public getAllGlobalDevices(): Device[] {
+  public getAllGlobalDevices(session?: ConfigurationSession): Device[] {
+    assertConfigurationReadable(refuseLiveSuperAdminMockOrgDevicesRead(session));
     return [...this.devices];
   }
 
-  public registerGlobalDevice(device: Device): void {
+  public registerGlobalDevice(
+    device: Device,
+    session?: ConfigurationSession
+  ): void {
+    assertConfigurationReadable(
+      refuseLiveSuperAdminMockOrgDevicesWrite(session)
+    );
     this.devices.push(device);
     this.saveToStorage();
   }

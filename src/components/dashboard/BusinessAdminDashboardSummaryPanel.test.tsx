@@ -1,0 +1,200 @@
+/** @vitest-environment jsdom */
+import React from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+
+const mockGet = vi.fn();
+
+vi.mock('../../services/businessAdminDashboardSummaryService', () => ({
+  getBusinessAdminDashboardSummary: (...args: unknown[]) => mockGet(...args),
+}));
+
+import { BusinessAdminDashboardSummaryPanel } from './BusinessAdminDashboardSummaryPanel';
+
+const COMPLETE = {
+  businessId: 'TB-BIZ-000001',
+  businessName: 'Cairo Road Agency',
+  accountStatus: 'Active',
+  registeredAgentCount: { state: 'complete' as const, count: 8, reason: null },
+  openAttendanceShifts: { state: 'complete' as const, count: 0, reason: null },
+  assignedCashPickup: { state: 'complete' as const, count: 3, reason: null },
+  cashFloatPendingReview: {
+    state: 'complete' as const,
+    count: 2,
+    reason: null,
+  },
+  cashFloatAwaitingAgentReceipt: {
+    state: 'complete' as const,
+    count: 1,
+    reason: null,
+  },
+  peerLiquiditySearching: {
+    state: 'complete' as const,
+    count: 4,
+    reason: null,
+  },
+  peerLiquidityMatched: { state: 'complete' as const, count: 0, reason: null },
+  peerLiquidityInProgress: {
+    state: 'complete' as const,
+    count: 5,
+    reason: null,
+  },
+};
+
+function renderPanel(
+  sessionKey = 'firebase:ba:biz1:uid1',
+  sessionBusinessName = 'Cairo Road Agency'
+) {
+  return render(
+    <MemoryRouter>
+      <BusinessAdminDashboardSummaryPanel
+        sessionKey={sessionKey}
+        sessionBusinessName={sessionBusinessName}
+        sessionBusinessId="TB-BIZ-000001"
+        sessionAccountStatus="Active"
+      />
+    </MemoryRouter>
+  );
+}
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+beforeEach(() => {
+  mockGet.mockResolvedValue({ summary: COMPLETE });
+});
+
+describe('BusinessAdminDashboardSummaryPanel', () => {
+  it('renders complete counts including zero with BA labels and links', async () => {
+    renderPanel();
+    await waitFor(() => {
+      expect(screen.getByText('Cairo Road Agency')).toBeTruthy();
+    });
+    expect(mockGet).toHaveBeenCalled();
+    expect(screen.getByText('Registered Agents')).toBeTruthy();
+    expect(screen.queryByText('Online Agents')).toBeTruthy();
+    expect(screen.getByText('Open attendance shifts')).toBeTruthy();
+    expect(screen.getByText('Agent-assigned requests')).toBeTruthy();
+    expect(screen.getByText('Pending review')).toBeTruthy();
+    expect(screen.getByText('Awaiting Agent receipt')).toBeTruthy();
+    expect(screen.getByText('Searching')).toBeTruthy();
+    expect(screen.getByText('Matched')).toBeTruthy();
+    expect(screen.getByText('In progress')).toBeTruthy();
+
+    // zero complete counts still display as numbers
+    expect(screen.getAllByText('0').length).toBeGreaterThan(0);
+    expect(screen.getByText('8')).toBeTruthy();
+
+    fireEvent.click(screen.getByText('Registered Agents'));
+    // MemoryRouter does not expose location easily; clicking must not throw.
+    expect(screen.queryByText(/ZMW/i)).toBeNull();
+    expect(screen.queryByText(/Agents Logged In/i)).toBeNull();
+  });
+
+  it('renders individual unavailable cards with reasons without forcing 0', async () => {
+    mockGet.mockResolvedValueOnce({
+      summary: {
+        ...COMPLETE,
+        assignedCashPickup: {
+          state: 'unavailable',
+          count: null,
+          reason: 'Cash Pickup list timed out',
+        },
+        peerLiquiditySearching: {
+          state: 'unavailable',
+          count: 0,
+          reason: 'Peer searching query failed',
+        },
+      },
+    });
+    renderPanel();
+    await waitFor(() => {
+      expect(screen.getByText(/Cash Pickup list timed out/i)).toBeTruthy();
+    });
+    expect(screen.getByText(/Peer searching query failed/i)).toBeTruthy();
+    expect(screen.getByText('Pending review')).toBeTruthy();
+    expect(screen.getByText('2')).toBeTruthy();
+  });
+
+  it('shows loading then Retry; soft Refresh keeps summary on error', async () => {
+    let resolveFirst: (value: unknown) => void = () => undefined;
+    mockGet.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFirst = resolve;
+        })
+    );
+    renderPanel();
+    expect(screen.getByText(/Loading Business Admin dashboard/i)).toBeTruthy();
+    resolveFirst({ summary: COMPLETE });
+    await waitFor(() => {
+      expect(screen.getByText('Cairo Road Agency')).toBeTruthy();
+    });
+
+    mockGet.mockRejectedValueOnce({
+      kind: 'service_unavailable',
+      message: 'Dashboard summary is temporarily unavailable.',
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Refresh/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Latest refresh failed/i)).toBeTruthy();
+    });
+    expect(screen.getByText('Cairo Road Agency')).toBeTruthy();
+  });
+
+  it('clears prior summary on sessionKey change and ignores stale responses', async () => {
+    let resolveFirst: (value: unknown) => void = () => undefined;
+    mockGet.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFirst = resolve;
+        })
+    );
+    const { rerender } = render(
+      <MemoryRouter>
+        <BusinessAdminDashboardSummaryPanel
+          sessionKey="session-a"
+          sessionBusinessName="Session A Agency"
+          sessionBusinessId="TB-BIZ-000001"
+        />
+      </MemoryRouter>
+    );
+    mockGet.mockResolvedValueOnce({
+      summary: {
+        ...COMPLETE,
+        businessName: 'Ignored Summary Name',
+        businessId: 'TB-BIZ-000099',
+      },
+    });
+    rerender(
+      <MemoryRouter>
+        <BusinessAdminDashboardSummaryPanel
+          sessionKey="session-b"
+          sessionBusinessName="Session B Agency"
+          sessionBusinessId="TB-BIZ-000099"
+        />
+      </MemoryRouter>
+    );
+    await waitFor(() => {
+      expect(screen.getByText('Session B Agency')).toBeTruthy();
+    });
+    resolveFirst({
+      summary: { ...COMPLETE, businessName: 'Stale Session A' },
+    });
+    await waitFor(() => {
+      expect(screen.getByText('Session B Agency')).toBeTruthy();
+    });
+    expect(screen.queryByText('Stale Session A')).toBeNull();
+    expect(screen.queryByText('Session A Agency')).toBeNull();
+    expect(screen.queryByText('Ignored Summary Name')).toBeNull();
+  });
+});

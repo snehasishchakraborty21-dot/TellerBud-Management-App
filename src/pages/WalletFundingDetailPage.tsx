@@ -26,15 +26,20 @@ import {
   formatZMW,
   getFundingExtendedDetails,
 } from '../data/mockWalletFundingData';
-import { getCustomerRegisteredPhone } from '../data/mockCustomerData';
 import { useAuth } from '../context/AuthContext';
 import { FundingStatus } from '../types/walletFunding';
+import {
+  isLiveFirebaseSession,
+  LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE,
+} from '../auth/liveFinancialSession';
+import { customerDirectoryService } from '../services/customerDirectoryService';
 
 export const WalletFundingDetailPage: React.FC = () => {
   const { fundingId } = useParams<{ fundingId: string }>();
   const navigate = useNavigate();
   const { currentUser } = useAuth();
   const isAuthorizedAdmin = !!currentUser;
+  const liveFirebaseSession = isLiveFirebaseSession(currentUser);
 
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -42,7 +47,10 @@ export const WalletFundingDetailPage: React.FC = () => {
   const [refreshNotification, setRefreshNotification] = useState<string | null>(null);
   const [manualRefreshTime, setManualRefreshTime] = useState<string | null>(null);
 
-  const record = fundingId ? getWalletFundingByReference(fundingId) : undefined;
+  const record =
+    !liveFirebaseSession && fundingId
+      ? getWalletFundingByReference(fundingId, currentUser)
+      : undefined;
   const ext = record ? getFundingExtendedDetails(record) : null;
 
   const isBusiness =
@@ -61,10 +69,27 @@ export const WalletFundingDetailPage: React.FC = () => {
     (isBusiness ? record?.businessId : record?.customerId) ||
     (isBusiness ? 'TB-BIZ-000001' : 'TB-CUS-001052');
 
+  const directoryPhone =
+    record?.customerId && !liveFirebaseSession
+      ? (() => {
+          try {
+            return customerDirectoryService.getCustomerRegisteredPhone(
+              record.customerId,
+              record.customerName,
+              currentUser
+                ? { role: currentUser.role, authSource: currentUser.authSource }
+                : null
+            );
+          } catch {
+            return '';
+          }
+        })()
+      : '';
+
   const fullCustomerPhone = record && isAuthorizedAdmin
     ? (record.ownerPhone ||
        (isBusiness ? record.businessPhone : record.customerMobileNumber) ||
-       (record.customerId ? getCustomerRegisteredPhone(record.customerId, record.customerName) : '') ||
+       directoryPhone ||
        record.maskedMobileNumber ||
        '—')
     : 'Access Restricted';
@@ -166,6 +191,33 @@ export const WalletFundingDetailPage: React.FC = () => {
     }
     return status;
   };
+
+  if (liveFirebaseSession) {
+    return (
+      <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
+          <h1 className="text-base font-bold text-[#102025]">
+            Wallet Funding detail unavailable
+          </h1>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            {LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE}
+          </p>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            A deep link cannot show a seeded funding record here. No mock
+            amount, provider status, or wallet credit reference is substituted.
+          </p>
+          <button
+            type="button"
+            onClick={() => navigate('/super-admin/wallets/add-funds')}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA] cursor-pointer"
+          >
+            <ArrowLeft size={14} />
+            Back to Wallet Funding
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (!record || !ext) {
     return (

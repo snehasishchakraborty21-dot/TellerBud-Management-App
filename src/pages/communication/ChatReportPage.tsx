@@ -33,8 +33,55 @@ import {
   formatToCAT,
   maskPhoneNumber,
 } from '../../services/chatReportService';
+import { OwnerCashPickupConversationsMonitor } from '../../components/communication/OwnerCashPickupConversationsMonitor';
 
 export const ChatReportPage: React.FC = () => {
+  const { currentUser } = useAuth();
+  const liveOwnerChat =
+    currentUser?.role === 'business_owner' &&
+    currentUser.authSource === 'firebase';
+  const liveAdminUnavailable =
+    currentUser?.role === 'business_admin' &&
+    currentUser.authSource === 'firebase';
+
+  useEffect(() => {
+    document.title = liveOwnerChat
+      ? 'Cash Pickup Conversations | TellerBud'
+      : liveAdminUnavailable
+        ? 'Chat Report Unavailable | TellerBud'
+        : 'Chat Report | TellerBud';
+  }, [liveOwnerChat, liveAdminUnavailable]);
+
+  if (liveOwnerChat) {
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
+        <OwnerCashPickupConversationsMonitor />
+      </div>
+    );
+  }
+
+  if (liveAdminUnavailable) {
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-2 max-w-xl">
+          <h1 className="text-base font-bold text-[#102025]">
+            Chat Report unavailable
+          </h1>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            Cash Pickup Conversations are scoped to Business Owners via Firebase
+            Owner reads. Live Business Admin sessions cannot open prototype Chat
+            Report data or the Owner conversation directory from this route.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return <DemoChatReportPage />;
+};
+
+/** Local/demo Chat Report. Live Firebase Owners never mount this tree. */
+const DemoChatReportPage: React.FC = () => {
   const navigate = useNavigate();
   const { currentUser } = useAuth();
   const tableContainerRef = useRef<HTMLDivElement>(null);

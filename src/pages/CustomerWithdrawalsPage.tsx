@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { adminService } from '../services/mockAdminService';
 import {
   CustomerWithdrawal,
-  WithdrawalStatus,
-  WithdrawalNetwork,
 } from '../types/admin';
 import {
   CustomerWithdrawalKpiCards,
@@ -19,10 +18,18 @@ import {
   CustomerWithdrawalSortDirection,
 } from '../components/withdrawals/WithdrawalTable';
 import { WithdrawalPagination } from '../components/withdrawals/WithdrawalPagination';
+import { useAuth } from '../context/AuthContext';
+import {
+  isLiveFirebaseSession,
+  LIVE_PORTAL_MOCK_WITHDRAWAL_READ_BLOCKED_MESSAGE,
+} from '../auth/liveFinancialSession';
 
 const PAGE_SIZE = 10;
 
 export const CustomerWithdrawalsPage: React.FC = () => {
+  const { currentUser } = useAuth();
+  const liveFirebaseSession = isLiveFirebaseSession(currentUser);
+
   // All system withdrawals for accurate calculation
   const [allWithdrawals, setAllWithdrawals] = useState<CustomerWithdrawal[]>([]);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
@@ -46,19 +53,33 @@ export const CustomerWithdrawalsPage: React.FC = () => {
 
   // Load withdrawal records
   const loadData = useCallback(async () => {
+    if (liveFirebaseSession) {
+      setAllWithdrawals([]);
+      return;
+    }
     try {
-      const response = await adminService.getCustomerWithdrawals();
+      const response = await adminService.getCustomerWithdrawals(
+        undefined,
+        undefined,
+        currentUser
+      );
       setAllWithdrawals(response.items);
     } catch (err) {
       console.error('Failed to load withdrawals', err);
     }
-  }, []);
+  }, [liveFirebaseSession, currentUser]);
 
   useEffect(() => {
-    loadData();
+    if (liveFirebaseSession) {
+      document.title = 'Customer Withdrawals Unavailable | TellerBud';
+      setAllWithdrawals([]);
+      return;
+    }
+    document.title = 'Customer Withdrawals | TellerBud Admin';
+    void loadData();
     const unsubscribe = adminService.subscribe(loadData);
     return () => unsubscribe();
-  }, [loadData]);
+  }, [liveFirebaseSession, loadData]);
 
   // Filter withdrawals by date range for KPI calculations
   const dateFilteredWithdrawals = useMemo(() => {
@@ -245,6 +266,33 @@ export const CustomerWithdrawalsPage: React.FC = () => {
     const startIndex = (currentPage - 1) * PAGE_SIZE;
     return filteredAndSortedWithdrawals.slice(startIndex, startIndex + PAGE_SIZE);
   }, [filteredAndSortedWithdrawals, currentPage]);
+
+  if (liveFirebaseSession) {
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
+          <h1 className="text-base font-bold text-[#102025]">
+            Customer Withdrawals unavailable
+          </h1>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            {LIVE_PORTAL_MOCK_WITHDRAWAL_READ_BLOCKED_MESSAGE}
+          </p>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            Mock rows, pending counts, reserved amounts, charts, and CSV exports
+            are blocked in live sessions. For live customer wallet credit (not
+            payout), open{' '}
+            <Link
+              to="/super-admin/wallets/credit-customer-wallet"
+              className="font-semibold text-[#0D93AA] underline"
+            >
+              Credit Customer Wallet
+            </Link>
+            .
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4 sm:space-y-5 max-w-7xl mx-auto pb-16">

@@ -1,6 +1,13 @@
 import { BONotification } from '../types/notifications';
 
-export const MOCK_BO_NOTIFICATIONS: BONotification[] = [
+/**
+ * `import.meta.env.PROD` is constant-folded by Vite, so production bundles
+ * keep an empty array and drop these demo rows. Development and Vitest keep
+ * all 38 rows for the local demo Owner bell and inbox.
+ */
+export const MOCK_BO_NOTIFICATIONS: BONotification[] = import.meta.env.PROD
+  ? []
+  : [
   // ==========================================
   // 1. CASH / FLOAT REQUESTS
   // ==========================================

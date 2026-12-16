@@ -1,5 +1,13 @@
+import {
+  refuseLiveSuperAdminMockServiceModesRead,
+  refuseLiveSuperAdminMockServiceModesWrite,
+} from '../auth/liveSuperAdminSession';
 import { ServiceModeRecord, ServiceModeChangeLog } from '../types/serviceMode';
 import { RESERVATION_FEE_CONFIG } from '../utils/reservationFeeUtils';
+import {
+  assertConfigurationReadable,
+  type ConfigurationSession,
+} from '../services/configurationUnavailable';
 
 const DYNAMIC_RESERVATION_CONFIG = {
   percentageRate: RESERVATION_FEE_CONFIG.PERCENTAGE_RATE,
@@ -121,7 +129,12 @@ export const INITIAL_CHANGE_HISTORY: ServiceModeChangeLog[] = [
 const STORAGE_KEY_SERVICE_MODES = 'tellerbud_service_modes_v3';
 const STORAGE_KEY_CHANGE_HISTORY = 'tellerbud_service_modes_history_v3';
 
-export function getStoredServiceModes(): ServiceModeRecord[] {
+export function getStoredServiceModes(
+  session?: ConfigurationSession
+): ServiceModeRecord[] {
+  assertConfigurationReadable(
+    refuseLiveSuperAdminMockServiceModesRead(session)
+  );
   if (typeof window === 'undefined') return INITIAL_SERVICE_MODES;
   try {
     const data = localStorage.getItem(STORAGE_KEY_SERVICE_MODES);
@@ -155,12 +168,21 @@ export function getStoredServiceModes(): ServiceModeRecord[] {
   }
 }
 
-export function getStoredServiceModeById(id: string): ServiceModeRecord | undefined {
-  const modes = getStoredServiceModes();
+export function getStoredServiceModeById(
+  id: string,
+  session?: ConfigurationSession
+): ServiceModeRecord | undefined {
+  const modes = getStoredServiceModes(session);
   return modes.find((s) => s.id.toLowerCase() === id.toLowerCase());
 }
 
-export function getServiceModeHistory(serviceId?: string): ServiceModeChangeLog[] {
+export function getServiceModeHistory(
+  serviceId?: string,
+  session?: ConfigurationSession
+): ServiceModeChangeLog[] {
+  assertConfigurationReadable(
+    refuseLiveSuperAdminMockServiceModesRead(session)
+  );
   if (typeof window === 'undefined') return INITIAL_CHANGE_HISTORY;
   try {
     const data = localStorage.getItem(STORAGE_KEY_CHANGE_HISTORY);
@@ -184,9 +206,13 @@ export function getServiceModeHistory(serviceId?: string): ServiceModeChangeLog[
 
 export function saveServiceModeRecord(
   updatedRecord: ServiceModeRecord,
-  changeLogs?: Array<Omit<ServiceModeChangeLog, 'id' | 'timestamp'>>
+  changeLogs?: Array<Omit<ServiceModeChangeLog, 'id' | 'timestamp'>>,
+  session?: ConfigurationSession
 ): { record: ServiceModeRecord; history: ServiceModeChangeLog[] } {
-  const modes = getStoredServiceModes();
+  assertConfigurationReadable(
+    refuseLiveSuperAdminMockServiceModesWrite(session)
+  );
+  const modes = getStoredServiceModes(session);
   const index = modes.findIndex((m) => m.id.toLowerCase() === updatedRecord.id.toLowerCase());
   
   const nowStr = 'Today, ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });

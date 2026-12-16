@@ -18,6 +18,7 @@ import {
   exportOnboardingToExcel,
   exportOnboardingToCSV,
 } from '../../utils/businessOnboardingExport';
+import { LIVE_SUPER_ADMIN_LOCAL_ONBOARDING_SUBMIT_BLOCKED_MESSAGE } from '../../auth/liveSuperAdminSession';
 
 interface BusinessOnboardingFilterBarProps {
   filters: BusinessOnboardingFilters;
@@ -31,6 +32,8 @@ interface BusinessOnboardingFilterBarProps {
   isRefreshing?: boolean;
   applicationsToExport: BusinessOnboardingApplication[];
   onOpenWebsiteSignUp: () => void;
+  /** Live Firebase Super Admin cannot open the local registration modal. */
+  localSignUpBlocked?: boolean;
 }
 
 const STATUS_OPTIONS: Array<{ value: 'ALL' | OnboardingApplicationStatus; label: string }> = [
@@ -44,6 +47,7 @@ const STATUS_OPTIONS: Array<{ value: 'ALL' | OnboardingApplicationStatus; label:
   { value: 'Returned for Correction', label: 'Returned for Correction' },
   { value: 'Active', label: 'Active (Activated)' },
   { value: 'Rejected', label: 'Rejected' },
+  { value: 'Withdrawn', label: 'Withdrawn' },
 ];
 
 export const BusinessOnboardingFilterBar: React.FC<BusinessOnboardingFilterBarProps> = ({
@@ -55,6 +59,7 @@ export const BusinessOnboardingFilterBar: React.FC<BusinessOnboardingFilterBarPr
   isRefreshing = false,
   applicationsToExport,
   onOpenWebsiteSignUp,
+  localSignUpBlocked = false,
 }) => {
   const [showExportMenu, setShowExportMenu] = useState(false);
   const exportRef = useRef<HTMLDivElement>(null);
@@ -150,17 +155,25 @@ export const BusinessOnboardingFilterBar: React.FC<BusinessOnboardingFilterBarPr
 
         {/* Right Side: Actions in the same single line */}
         <div className="flex items-center gap-2 ml-auto shrink-0">
-          {/* Website Sign Up form opener */}
-          <button
-            type="button"
-            onClick={onOpenWebsiteSignUp}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0D93AA]/10 border border-[#0D93AA]/30 text-[#0D93AA] text-xs font-semibold hover:bg-[#0D93AA]/20 transition-all cursor-pointer"
-            title="Open website registration form"
-          >
-            <Globe size={13} />
-            <span className="hidden sm:inline">Website Sign Up Form</span>
-            <span className="sm:hidden">Website Form</span>
-          </button>
+          {localSignUpBlocked ? (
+            <p
+              role="note"
+              className="max-w-xs text-[11px] leading-snug text-slate-600"
+            >
+              {LIVE_SUPER_ADMIN_LOCAL_ONBOARDING_SUBMIT_BLOCKED_MESSAGE}
+            </p>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenWebsiteSignUp}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0D93AA]/10 border border-[#0D93AA]/30 text-[#0D93AA] text-xs font-semibold hover:bg-[#0D93AA]/20 transition-all cursor-pointer"
+              title="Open website registration form"
+            >
+              <Globe size={13} />
+              <span className="hidden sm:inline">Website Sign Up Form</span>
+              <span className="sm:hidden">Website Form</span>
+            </button>
+          )}
 
           {/* 5. Refresh Button */}
           <button

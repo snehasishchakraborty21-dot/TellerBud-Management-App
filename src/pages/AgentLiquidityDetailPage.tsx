@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import {
   AgentToAgentRequest,
   AgentOffer,
@@ -10,6 +10,7 @@ import { AgentLiquidityTypeBadge } from '../components/agent-liquidity/AgentLiqu
 import { formatZMW, formatWithdrawalDate } from '../utils/formatters';
 import { formatZambianPhone } from '../utils/customerUtils';
 import { useAuth } from '../context/AuthContext';
+import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
 import {
   ArrowLeft,
   Repeat,
@@ -35,8 +36,193 @@ import {
   Calculator,
 } from 'lucide-react';
 import { calculateReservationFee } from '../utils/reservationFeeUtils';
+import { OwnerPeerCashFloatTransactionDetailPanel } from '../components/peer-cash-float/OwnerPeerCashFloatTransactionDetailPanel';
+import { BusinessAdminPeerCashFloatRequestDetailPanel } from '../components/peer-cash-float/BusinessAdminPeerCashFloatRequestDetailPanel';
+import { getBusinessOwnerCompletedPeerCashFloat } from '../services/businessOwnerPeerCashFloatTransactionsService';
+import {
+  mapBusinessOwnerPeerCashFloatTxnError,
+  resolveOwnerPeerCashFloatRequestId,
+} from '../auth/businessOwnerPeerCashFloatTransactions';
+import type { BusinessOwnerCompletedPeerCashFloatView } from '../types/businessOwnerPeerCashFloatTransactions';
 
 export const AgentLiquidityDetailPage: React.FC = () => {
+  const { currentUser } = useAuth();
+  const liveOwnerPeer =
+    currentUser?.role === 'business_owner' &&
+    currentUser.authSource === 'firebase';
+  const liveSaOpsUnavailable = isLiveFirebaseSuperAdminSession(currentUser);
+  const liveBaPeerMonitor =
+    currentUser?.role === 'business_admin' &&
+    currentUser.authSource === 'firebase';
+
+  if (liveOwnerPeer) {
+    return <LiveOwnerPeerCashFloatDetailFromLiquidityRoute />;
+  }
+
+  if (liveBaPeerMonitor) {
+    return <LiveBaPeerCashFloatRequestDetailFromLiquidityRoute />;
+  }
+
+  if (liveSaOpsUnavailable) {
+    return <LiveSaAgentLiquidityOpsUnavailableDetail />;
+  }
+
+  return <DemoAgentLiquidityDetailPage />;
+};
+
+/** Live Business Admin: BA peer request get only — never list-row substitute. */
+const LiveBaPeerCashFloatRequestDetailFromLiquidityRoute: React.FC = () => {
+  const { reference, requestId } = useParams<{
+    reference?: string;
+    requestId?: string;
+  }>();
+  const lookupKey = (reference || requestId || '').trim();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    document.title = 'Agent-to-Agent Liquidity Detail | TellerBud';
+  }, []);
+
+  return (
+    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+      {lookupKey ? (
+        <BusinessAdminPeerCashFloatRequestDetailPanel
+          requestId={lookupKey}
+          onBack={() =>
+            navigate('/business-owner/operations/agent-to-agent-liquidity')
+          }
+        />
+      ) : (
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
+          <h1 className="text-base font-bold text-[#102025]">
+            Agent Liquidity request unavailable
+          </h1>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            No request reference was provided.
+          </p>
+          <button
+            type="button"
+            onClick={() =>
+              navigate('/business-owner/operations/agent-to-agent-liquidity')
+            }
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0D93AA] hover:bg-[#0B7A8D] rounded-lg transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back to Agent-to-Agent Liquidity</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const LiveSaAgentLiquidityOpsUnavailableDetail: React.FC = () => {
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    document.title = 'Agent Liquidity Ops Unavailable | TellerBud';
+  }, []);
+
+  return (
+    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+      <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-4 max-w-xl">
+        <button
+          type="button"
+          onClick={() =>
+            navigate('/super-admin/operations/agent-to-agent-liquidity')
+          }
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA] cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Back to Agent Liquidity operations
+        </button>
+        <h1 className="text-base font-bold text-[#102025]">
+          Agent Liquidity operations unavailable
+        </h1>
+        <p className="text-xs text-gray-600 leading-relaxed">
+          Mock Agent-to-Agent Liquidity operations detail is not available in a
+          live Super Admin session. There is no Firebase Super Admin read for
+          in-progress peer requests, offers, fees, or timelines.
+        </p>
+        <p className="text-xs text-gray-600 leading-relaxed">
+          For completed peer Cash/Float history, open{' '}
+          <Link
+            to="/super-admin/transactions/all?source=peer_liquidity"
+            className="font-semibold text-[#0D93AA] underline"
+          >
+            Completed Transactions → Completed Agent Liquidity
+          </Link>
+          .
+        </p>
+      </div>
+    </div>
+  );
+};
+
+const LiveOwnerPeerCashFloatDetailFromLiquidityRoute: React.FC = () => {
+  const { reference, requestId } = useParams<{
+    reference?: string;
+    requestId?: string;
+  }>();
+  const lookupKey = reference || requestId || '';
+  const navigate = useNavigate();
+  const [transaction, setTransaction] =
+    useState<BusinessOwnerCompletedPeerCashFloatView | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const loadTransaction = useCallback(async () => {
+    const id = resolveOwnerPeerCashFloatRequestId(lookupKey);
+    if (!id) {
+      setTransaction(null);
+      setError('Peer Cash/Float transaction was not found.');
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await getBusinessOwnerCompletedPeerCashFloat(id);
+      setTransaction(res.transaction);
+    } catch (err) {
+      setTransaction(null);
+      setError(mapBusinessOwnerPeerCashFloatTxnError(err).message);
+    } finally {
+      setLoading(false);
+      setIsRefreshing(false);
+    }
+  }, [lookupKey]);
+
+  useEffect(() => {
+    document.title = 'Completed Agent Liquidity Detail | TellerBud';
+    void loadTransaction();
+  }, [loadTransaction]);
+
+  return (
+    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+      <OwnerPeerCashFloatTransactionDetailPanel
+        transaction={transaction}
+        loading={loading}
+        error={error}
+        isRefreshing={isRefreshing}
+        onBack={() =>
+          navigate('/business-owner/operations/agent-to-agent-liquidity')
+        }
+        onRefresh={() => {
+          setIsRefreshing(true);
+          void loadTransaction();
+        }}
+      />
+    </div>
+  );
+};
+
+/**
+ * Local/demo Agent Liquidity operations detail.
+ * Live Firebase Owners and Super Admins never mount this.
+ */
+const DemoAgentLiquidityDetailPage: React.FC = () => {
   const { reference, requestId } = useParams<{ reference?: string; requestId?: string }>();
   const lookupKey = reference || requestId || '';
   const navigate = useNavigate();
@@ -61,10 +247,14 @@ export const AgentLiquidityDetailPage: React.FC = () => {
       try {
         const businessScope =
           currentUser?.role === 'business_owner' ? currentUser.businessName : undefined;
+        const session = currentUser
+          ? { role: currentUser.role, authSource: currentUser.authSource }
+          : null;
 
         const data = await adminService.getAgentLiquidityRequestByReference(
           lookupKey,
-          businessScope
+          businessScope,
+          session
         );
 
         if (!isMounted) return;

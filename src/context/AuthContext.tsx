@@ -26,9 +26,14 @@ import {
   emailVerificationInboxMessage,
   requestEmailVerificationForUser,
 } from '../auth/emailVerification';
+import { mapBusinessAdminAuthError } from '../auth/businessAdminAuth';
 import { mapBusinessOwnerAuthError } from '../auth/businessOwnerAuth';
 import { businessService } from '../services/businessService';
 import { organizationService } from '../services/organizationService';
+import {
+  resolveBusinessAdminSessionForUser,
+  signInBusinessAdminWithPasscode,
+} from '../services/businessAdminAuthService';
 import {
   resolveBusinessOwnerSessionForUser,
   signInBusinessOwnerWithPasscode,
@@ -196,6 +201,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
             // Confirm Owner portal access via backend session.
             // Dashboard stays locked until getBusinessOwnerSession succeeds.
+            // If Owner session fails, try Business Admin before signing out.
             try {
               const ownerUser =
                 await resolveBusinessOwnerSessionForUser(firebaseUser);
@@ -204,14 +210,24 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
               localStorage.removeItem(AUTH_STORAGE_KEY);
               setCurrentUser(ownerUser);
             } catch {
-              await signOut(auth);
-              if (
-                currentUserRef.current?.authSource === 'firebase' ||
-                currentUserRef.current?.role === 'super_admin' ||
-                currentUserRef.current?.role === 'executive' ||
-                currentUserRef.current?.role === 'business_owner'
-              ) {
-                setCurrentUser(null);
+              try {
+                const baUser =
+                  await resolveBusinessAdminSessionForUser(firebaseUser);
+                if (cancelled) return;
+                sessionStorage.removeItem(AUTH_STORAGE_KEY);
+                localStorage.removeItem(AUTH_STORAGE_KEY);
+                setCurrentUser(baUser);
+              } catch {
+                await signOut(auth);
+                if (
+                  currentUserRef.current?.authSource === 'firebase' ||
+                  currentUserRef.current?.role === 'super_admin' ||
+                  currentUserRef.current?.role === 'executive' ||
+                  currentUserRef.current?.role === 'business_owner' ||
+                  currentUserRef.current?.role === 'business_admin'
+                ) {
+                  setCurrentUser(null);
+                }
               }
             }
           } catch (err) {
@@ -268,8 +284,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const loginBusinessPortal = async (
     email: string,
-    password: string
-  ): Promise<{ success: boolean; error?: string }> => {
+    password: string,
+    options?: { expectedRole?: UserRole }
+  ): Promise<{ success: boolean; error?: string; roleMismatch?: boolean }> => {
     if (!isDemoUiEnabled()) {
       return {
         success: false,
@@ -371,6 +388,20 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       };
     }
 
+    if (
+      options?.expectedRole &&
+      authenticatedAccount.role !== options.expectedRole
+    ) {
+      return {
+        success: false,
+        roleMismatch: true,
+        error:
+          options.expectedRole === 'business_admin'
+            ? 'These credentials are not a Business Admin demo account. Choose the matching portal.'
+            : 'These credentials do not match the selected portal.',
+      };
+    }
+
     // Ensure a lingering Firebase Super Admin session cannot unlock admin routes
     // while a Business Owner is signed in through the local portal.
     if (isFirebaseClientConfigured()) {
@@ -421,7 +452,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const loginBusinessOwnerFirebase = async (
-    businessOwnerId: string,
+    email: string,
     passcode: string
   ): Promise<AuthLoginResult> => {
     if (!isFirebaseClientConfigured()) {
@@ -441,10 +472,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         /* ignore */
       }
 
-      const ownerUser = await signInBusinessOwnerWithPasscode(
-        businessOwnerId,
-        passcode
-      );
+      const ownerUser = await signInBusinessOwnerWithPasscode(email, passcode);
 
       sessionStorage.removeItem(AUTH_STORAGE_KEY);
       localStorage.removeItem(AUTH_STORAGE_KEY);
@@ -458,6 +486,72 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       }
       setCurrentUser(null);
       const mapped = mapBusinessOwnerAuthError(err);
+      return { success: false, error: mapped.message };
+    } finally {
+      bypassFirebaseListenerRef.current = false;
+    }
+  };
+
+  const loginBusinessAdminFirebase = async (
+    publicBusinessAdminIdOrStaffId: string,
+    passcode: string
+  ): Promise<AuthLoginResult> => {
+    if (!isFirebaseClientConfigured()) {
+      return {
+        success: false,
+        error:
+          'Business Admin sign-in is unavailable until Firebase client configuration is set.',
+      };
+    }
+
+    try {
+      bypassFirebaseListenerRef.current = true;
+      // Drop any lingering Firebase Auth session before BA custom-token sign-in.
+      try {
+        await signOut(getFirebaseAuth());
+      } catch {
+        /* ignore */
+      }
+
+      const baUser = await signInBusinessAdminWithPasscode(
+        publicBusinessAdminIdOrStaffId,
+        passcode
+      );
+
+      // Role + businessId must come from confirmed getBusinessAdminSession only.
+      if (
+        baUser.role !== 'business_admin' ||
+        baUser.authSource !== 'firebase' ||
+        !baUser.businessId
+      ) {
+        try {
+          await signOut(getFirebaseAuth());
+        } catch {
+          /* ignore */
+        }
+        setCurrentUser(null);
+        return {
+          success: false,
+          error: mapBusinessAdminAuthError({
+            kind: 'missing_access',
+            message:
+              'This account does not have access to the Business Admin portal.',
+          }).message,
+        };
+      }
+
+      sessionStorage.removeItem(AUTH_STORAGE_KEY);
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+      setCurrentUser(baUser);
+      return { success: true };
+    } catch (err) {
+      try {
+        await signOut(getFirebaseAuth());
+      } catch {
+        /* ignore */
+      }
+      setCurrentUser(null);
+      const mapped = mapBusinessAdminAuthError(err);
       return { success: false, error: mapped.message };
     } finally {
       bypassFirebaseListenerRef.current = false;
@@ -580,7 +674,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
       if (portalRole === 'business_owner') {
         if (isFirebaseClientConfigured()) {
-          // `email` / `password` carry Business Owner ID and passcode from LoginPage.
+          // Live Owner: application email + six-digit passcode from LoginPage.
           const result = await loginBusinessOwnerFirebase(email, password);
           setIsLoading(false);
           return result;
@@ -595,6 +689,30 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           };
         }
         const result = await loginBusinessPortal(email, password);
+        setIsLoading(false);
+        return result;
+      }
+
+      if (portalRole === 'business_admin') {
+        if (isFirebaseClientConfigured()) {
+          // `email` / `password` carry Business Admin ID and passcode from LoginPage.
+          const result = await loginBusinessAdminFirebase(email, password);
+          setIsLoading(false);
+          return result;
+        }
+
+        if (!isDemoUiEnabled()) {
+          setIsLoading(false);
+          return {
+            success: false,
+            error:
+              'Business Admin portal sign-in is not available in this environment.',
+          };
+        }
+        // Demo BA credentials still use the shared business portal login.
+        const result = await loginBusinessPortal(email, password, {
+          expectedRole: 'business_admin',
+        });
         setIsLoading(false);
         return result;
       }
@@ -639,6 +757,19 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         return {
           success: false,
           error: mapBusinessOwnerAuthError(err).message,
+        };
+      }
+      if (portalRole === 'business_admin') {
+        try {
+          if (isFirebaseClientConfigured()) {
+            await signOut(getFirebaseAuth());
+          }
+        } catch {
+          /* ignore */
+        }
+        return {
+          success: false,
+          error: mapBusinessAdminAuthError(err).message,
         };
       }
       return { success: false, error: 'Invalid email, password, or selected portal.' };
@@ -768,7 +899,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       executivePhoneConfirmationRef.current = null;
 
       const evaluation = await resolveFirebaseExecutive(credential.user);
-      if (!evaluation.ok) {
+      if (evaluation.ok === false) {
         try {
           await signOut(getFirebaseAuth());
         } catch {

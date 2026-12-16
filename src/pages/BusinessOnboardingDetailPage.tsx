@@ -23,6 +23,7 @@ import {
   ExternalLink,
   Lock,
   PenTool,
+  Ban,
 } from 'lucide-react';
 import {
   BusinessOnboardingApplication,
@@ -33,6 +34,7 @@ import { approveBusinessOnboardingApplication } from '../services/businessOnboar
 import { assignBusinessOnboardingExecutive } from '../services/businessOnboardingAssignService';
 import { requestBusinessOnboardingMoreInfo } from '../services/businessOnboardingMoreInfoService';
 import { rejectBusinessOnboardingApplication } from '../services/businessOnboardingRejectService';
+import { withdrawBusinessOnboardingApplication } from '../services/businessOnboardingWithdrawService';
 import { returnBusinessOnboardingForCorrection } from '../services/businessOnboardingReturnCorrectionService';
 import { fetchOnboardingApplicationDetail } from '../services/businessOnboardingAdminReadService';
 import {
@@ -46,10 +48,12 @@ import {
   passcodeSetupDeliveryOutcomeMessage,
 } from '../auth/businessOnboardingActivation';
 import { mapBusinessOnboardingPasscodeSetupEmailRetryError } from '../auth/businessOnboardingPasscodeSetupEmailRetry';
+import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
 import { mapBusinessOnboardingApproveError } from '../auth/businessOnboardingApprove';
 import { mapBusinessOnboardingAssignError } from '../auth/businessOnboardingAssign';
 import { mapBusinessOnboardingMoreInfoError } from '../auth/businessOnboardingMoreInfo';
 import { mapBusinessOnboardingRejectError } from '../auth/businessOnboardingReject';
+import { mapBusinessOnboardingWithdrawError } from '../auth/businessOnboardingWithdraw';
 import { mapBusinessOnboardingReturnCorrectionError } from '../auth/businessOnboardingReturnCorrection';
 import {
   mapBusinessOnboardingAdminReadError,
@@ -72,6 +76,11 @@ import type {
   RejectBusinessOnboardingApplicationResponse,
 } from '../types/businessOnboardingReject';
 import type {
+  BusinessOnboardingWithdrawErrorKind,
+  WithdrawBusinessOnboardingApplicationResponse,
+} from '../types/businessOnboardingWithdraw';
+import { isWithdrawableOnboardingStatus } from '../types/businessOnboardingWithdraw';
+import type {
   BusinessOnboardingReturnCorrectionErrorKind,
   ReturnBusinessOnboardingForCorrectionResponse,
 } from '../types/businessOnboardingReturnCorrection';
@@ -86,9 +95,11 @@ import { ApproveApplicationModal } from '../components/business-onboarding/Appro
 import { AssignExecutiveModal } from '../components/business-onboarding/AssignExecutiveModal';
 import { RequestMoreInfoModal } from '../components/business-onboarding/RequestMoreInfoModal';
 import { RejectApplicationModal } from '../components/business-onboarding/RejectApplicationModal';
+import { WithdrawApplicationModal } from '../components/business-onboarding/WithdrawApplicationModal';
 import { ActivateBusinessModal } from '../components/business-onboarding/ActivateBusinessModal';
 import { ReturnForCorrectionModal } from '../components/business-onboarding/ReturnForCorrectionModal';
 import { ActivationEmailPreviewModal } from '../components/business-onboarding/ActivationEmailPreviewModal';
+import { IssueOwnerInitialPasscodePanel } from '../components/business-onboarding/IssueOwnerInitialPasscodePanel';
 import { CashPickupProviderApprovalsPanel } from '../components/business-onboarding/CashPickupProviderApprovalsPanel';
 import { formatLusakaDateTime } from '../data/termsAndConditionsData';
 import { useAuth } from '../context/AuthContext';
@@ -109,6 +120,10 @@ export const BusinessOnboardingDetailPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { currentUser } = useAuth();
+  const liveSuperAdmin = isLiveFirebaseSuperAdminSession(currentUser);
+  const sessionKey = `${currentUser?.uid || ''}|${liveSuperAdmin ? 'sa' : 'local'}`;
+  const sessionKeyRef = useRef(sessionKey);
+  sessionKeyRef.current = sessionKey;
 
   const [application, setApplication] = useState<BusinessOnboardingApplication | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -149,6 +164,7 @@ export const BusinessOnboardingDetailPage: React.FC = () => {
   const [showAssignModal, setShowAssignModal] = useState(false);
   const [showRequestInfoModal, setShowRequestInfoModal] = useState(false);
   const [showRejectModal, setShowRejectModal] = useState(false);
+  const [showWithdrawModal, setShowWithdrawModal] = useState(false);
   const [showActivateModal, setShowActivateModal] = useState(false);
   const [showReturnModal, setShowReturnModal] = useState(false);
   const [showEmailPreviewModal, setShowEmailPreviewModal] = useState(false);
@@ -194,6 +210,18 @@ export const BusinessOnboardingDetailPage: React.FC = () => {
     null
   );
   const [isRejectRefreshing, setIsRejectRefreshing] = useState(false);
+  const [isWithdrawing, setIsWithdrawing] = useState(false);
+  const [withdrawError, setWithdrawError] = useState<string | null>(null);
+  const [withdrawErrorKind, setWithdrawErrorKind] =
+    useState<BusinessOnboardingWithdrawErrorKind | null>(null);
+  const [withdrawalSucceeded, setWithdrawalSucceeded] = useState(false);
+  const [withdrawalReceipt, setWithdrawalReceipt] =
+    useState<WithdrawBusinessOnboardingApplicationResponse | null>(null);
+  const [withdrawRefreshFailed, setWithdrawRefreshFailed] = useState(false);
+  const [withdrawRefreshError, setWithdrawRefreshError] = useState<
+    string | null
+  >(null);
+  const [isWithdrawRefreshing, setIsWithdrawRefreshing] = useState(false);
   const [isReturning, setIsReturning] = useState(false);
   const [returnError, setReturnError] = useState<string | null>(null);
   const [returnErrorKind, setReturnErrorKind] =
@@ -271,6 +299,19 @@ export const BusinessOnboardingDetailPage: React.FC = () => {
     setRetrySetupEmailRefreshFailed(false);
     setRetrySetupEmailRefreshError(null);
     setIsRetrySetupEmailRefreshing(false);
+  }, []);
+
+  const clearWithdrawUi = useCallback(() => {
+    setShowWithdrawModal(false);
+    setIsWithdrawing(false);
+    setWithdrawError(null);
+    setWithdrawErrorKind(null);
+    setWithdrawalSucceeded(false);
+    setWithdrawalReceipt(null);
+    setWithdrawRefreshFailed(false);
+    setWithdrawRefreshError(null);
+    setIsWithdrawRefreshing(false);
+    setToastMessage(null);
   }, []);
 
   const clearAdminReviewState = useCallback(() => {
@@ -458,10 +499,12 @@ export const BusinessOnboardingDetailPage: React.FC = () => {
       setLoadError('Onboarding application not found.');
       clearAdminReviewState();
       clearRetrySetupEmailUi();
+      clearWithdrawUi();
       return;
     }
     clearAdminReviewState();
     clearRetrySetupEmailUi();
+    clearWithdrawUi();
     void loadDetail(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when route id changes
   }, [id]);
@@ -472,6 +515,11 @@ export const BusinessOnboardingDetailPage: React.FC = () => {
       clearAdminReviewState();
     }
   }, [currentUser, clearAdminReviewState]);
+
+  // Discard in-flight withdraw UI when the Auth session key changes.
+  useEffect(() => {
+    clearWithdrawUi();
+  }, [sessionKey, clearWithdrawUi]);
 
   useEffect(() => {
     return () => {
@@ -812,10 +860,138 @@ export const BusinessOnboardingDetailPage: React.FC = () => {
     }
   };
 
+  const openWithdrawModal = () => {
+    if (!liveSuperAdmin || !application) return;
+    if (!isWithdrawableOnboardingStatus(application.status)) return;
+    setWithdrawError(null);
+    setWithdrawErrorKind(null);
+    setWithdrawalSucceeded(false);
+    setWithdrawalReceipt(null);
+    setWithdrawRefreshFailed(false);
+    setWithdrawRefreshError(null);
+    setShowWithdrawModal(true);
+  };
+
+  const closeWithdrawModal = () => {
+    if (isWithdrawing || isWithdrawRefreshing) return;
+    setShowWithdrawModal(false);
+    setWithdrawError(null);
+    setWithdrawErrorKind(null);
+    setWithdrawalSucceeded(false);
+    setWithdrawalReceipt(null);
+    setWithdrawRefreshFailed(false);
+    setWithdrawRefreshError(null);
+  };
+
+  const handleRetryWithdrawRefresh = async () => {
+    if (!withdrawalSucceeded || isWithdrawRefreshing || !application) return;
+    const keyAtStart = sessionKeyRef.current;
+    setIsWithdrawRefreshing(true);
+    setWithdrawRefreshError(null);
+    const refreshed = await loadDetail(application.id, true);
+    if (keyAtStart !== sessionKeyRef.current) {
+      setIsWithdrawRefreshing(false);
+      return;
+    }
+    if (refreshed) {
+      setWithdrawRefreshFailed(false);
+      showToast('Withdrawn application refreshed.');
+    } else {
+      setWithdrawRefreshFailed(true);
+      setWithdrawRefreshError(
+        'Could not refresh the withdrawn application. Retry without withdrawing again.'
+      );
+    }
+    setIsWithdrawRefreshing(false);
+  };
+
+  const handleRefreshApplicationBeforeWithdrawRetry = async () => {
+    if (
+      isWithdrawing ||
+      isWithdrawRefreshing ||
+      withdrawalSucceeded ||
+      !application
+    ) {
+      return;
+    }
+    const keyAtStart = sessionKeyRef.current;
+    setIsWithdrawRefreshing(true);
+    const refreshed = await loadDetail(application.id, true);
+    if (keyAtStart !== sessionKeyRef.current) {
+      setIsWithdrawRefreshing(false);
+      return;
+    }
+    if (refreshed) {
+      setWithdrawError(null);
+      setWithdrawErrorKind(null);
+      showToast(
+        'Application refreshed. Review status before withdrawing again.'
+      );
+    } else {
+      setWithdrawError(
+        'Could not refresh the application. Try again before withdrawing.'
+      );
+    }
+    setIsWithdrawRefreshing(false);
+  };
+
+  const handleWithdraw = async (reason: string) => {
+    if (isWithdrawing || withdrawalSucceeded || !application) return;
+    if (!liveSuperAdmin) return;
+    const keyAtStart = sessionKeyRef.current;
+    setWithdrawError(null);
+    setWithdrawErrorKind(null);
+    setIsWithdrawing(true);
+    try {
+      const receipt = await withdrawBusinessOnboardingApplication({
+        applicationId: application.id,
+        reason,
+      });
+      if (keyAtStart !== sessionKeyRef.current) return;
+
+      setWithdrawalReceipt(receipt);
+      setWithdrawalSucceeded(true);
+      showToast(
+        receipt.created
+          ? 'Application withdrawn.'
+          : 'Withdrawal already recorded with the same reason.'
+      );
+
+      const refreshed = await loadDetail(application.id, true);
+      if (keyAtStart !== sessionKeyRef.current) return;
+      if (refreshed) {
+        setWithdrawRefreshFailed(false);
+        setWithdrawRefreshError(null);
+      } else {
+        setWithdrawRefreshFailed(true);
+        setWithdrawRefreshError(
+          'Withdrawal succeeded, but refreshing detail failed. Retry refresh without withdrawing again.'
+        );
+      }
+    } catch (err) {
+      if (keyAtStart !== sessionKeyRef.current) return;
+      const mapped = mapBusinessOnboardingWithdrawError(err);
+      setWithdrawError(mapped.message);
+      setWithdrawErrorKind(mapped.kind);
+    } finally {
+      if (keyAtStart === sessionKeyRef.current) {
+        setIsWithdrawing(false);
+      }
+    }
+  };
+
   const openActivateModal = () => {
     setActivateError(null);
     setActivationSucceeded(false);
     setDeliverySummary(null);
+    const applicationEmail = (application?.websiteData.email || '').trim();
+    if (liveSuperAdmin && !applicationEmail) {
+      setActivateError(
+        'Application email is missing. Activation requires the website application email — do not invent an address.'
+      );
+      setShowActivateModal(true);
+      return;
+    }
     setShowActivateModal(true);
   };
 
@@ -830,6 +1006,13 @@ export const BusinessOnboardingDetailPage: React.FC = () => {
   const handleActivate = async () => {
     if (isActivating || activationSucceeded) return;
     setActivateError(null);
+    const applicationEmail = (application.websiteData.email || '').trim();
+    if (liveSuperAdmin && !applicationEmail) {
+      setActivateError(
+        'Application email is missing. Activation requires the website application email — do not invent an address.'
+      );
+      return;
+    }
     setIsActivating(true);
     try {
       const receipt = await activateBusinessOnboardingApplication(application.id);
@@ -1075,131 +1258,159 @@ export const BusinessOnboardingDetailPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Top Action Buttons (State-based) */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* If Pending / Under Review / More Info */}
-          {(application.status === 'Pending Review' ||
-            application.status === 'Under Review' ||
-            application.status === 'More Information Required') && (
-            <>
-              <button
-                type="button"
-                onClick={openRequestInfoModal}
-                className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 font-semibold hover:bg-slate-50 transition-colors cursor-pointer"
-              >
-                Request More Info
-              </button>
-              <button
-                type="button"
-                onClick={openRejectModal}
-                className="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 font-semibold hover:bg-rose-100 transition-colors cursor-pointer"
-              >
-                Reject
-              </button>
-              <button
-                type="button"
-                onClick={openApproveModal}
-                className="px-4 py-2 rounded-xl bg-[#0D93AA] hover:bg-[#0b8296] text-white font-bold shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
-              >
-                <CheckCircle2 size={14} />
-                <span>Approve Application</span>
-              </button>
-            </>
-          )}
+        {/* Top Action Buttons (State-based) — hidden for Withdrawn */}
+        {application.status !== 'Withdrawn' && (
+          <div className="flex flex-wrap items-center gap-2">
+            {/* If Pending / Under Review / More Info */}
+            {(application.status === 'Pending Review' ||
+              application.status === 'Under Review' ||
+              application.status === 'More Information Required') && (
+              <>
+                <button
+                  type="button"
+                  onClick={openRequestInfoModal}
+                  className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 font-semibold hover:bg-slate-50 transition-colors cursor-pointer"
+                >
+                  Request More Info
+                </button>
+                <button
+                  type="button"
+                  onClick={openRejectModal}
+                  className="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 font-semibold hover:bg-rose-100 transition-colors cursor-pointer"
+                >
+                  Reject
+                </button>
+                <button
+                  type="button"
+                  onClick={openApproveModal}
+                  className="px-4 py-2 rounded-xl bg-[#0D93AA] hover:bg-[#0b8296] text-white font-bold shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
+                >
+                  <CheckCircle2 size={14} />
+                  <span>Approve Application</span>
+                </button>
+              </>
+            )}
 
-          {/* If Approved – Onboarding Pending */}
-          {application.status === 'Approved – Onboarding Pending' && (
-            <button
-              type="button"
-              onClick={openAssignModal}
-              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
-            >
-              <User size={14} />
-              <span>Assign TellerBud Executive</span>
-            </button>
-          )}
-
-          {/* Returned + Pending Reschedule — same assign callable, new appointment */}
-          {application.status === 'Returned for Correction' &&
-            application.executiveAssignment?.status === 'Pending Reschedule' && (
+            {/* If Approved – Onboarding Pending */}
+            {application.status === 'Approved – Onboarding Pending' && (
               <button
                 type="button"
                 onClick={openAssignModal}
                 className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
               >
-                <Calendar size={14} />
-                <span>Reschedule Appointment</span>
+                <User size={14} />
+                <span>Assign TellerBud Executive</span>
               </button>
             )}
 
-          {/* If Onboarding in Progress or Returned (after schedule is set) */}
-          {(application.status === 'Onboarding in Progress' ||
-            (application.status === 'Returned for Correction' &&
-              application.executiveAssignment?.status !==
-                'Pending Reschedule')) && (
-            <button
-              type="button"
-              onClick={() =>
-                navigate(`/super-admin/people/business-onboarding/${application.id}/tablet-onboarding`)
-              }
-              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
-            >
-              <Tablet size={14} />
-              <span>Launch Tablet Onboarding Form</span>
-            </button>
-          )}
-
-          {/* If Submitted for Activation — workflow gates Activate / Return; reviewReady informs evidence review only */}
-          {application.status === 'Submitted for Activation' && (
-            <>
-              {adminEvidence && (
-                <span
-                  className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold border ${
-                    adminEvidence.reviewReady
-                      ? 'bg-teal-50 text-teal-800 border-teal-200'
-                      : 'bg-amber-50 text-amber-800 border-amber-200'
-                  }`}
+            {/* Returned + Pending Reschedule — same assign callable, new appointment */}
+            {application.status === 'Returned for Correction' &&
+              application.executiveAssignment?.status ===
+                'Pending Reschedule' && (
+                <button
+                  type="button"
+                  onClick={openAssignModal}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
                 >
-                  {adminEvidence.reviewReady
-                    ? 'Evidence review ready'
-                    : 'Evidence not review-ready'}
-                </span>
+                  <Calendar size={14} />
+                  <span>Reschedule Appointment</span>
+                </button>
               )}
-              <button
-                type="button"
-                onClick={openReturnModal}
-                className="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 font-semibold hover:bg-rose-100 transition-colors cursor-pointer flex items-center gap-1"
-              >
-                <RotateCcw size={13} />
-                <span>Return for Correction</span>
-              </button>
-              <button
-                type="button"
-                onClick={openActivateModal}
-                className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold shadow-xs transition-colors cursor-pointer flex items-center gap-1.5 animate-pulse"
-              >
-                <ShieldCheck size={14} />
-                <span>Activate Business Account</span>
-              </button>
-            </>
-          )}
 
-          {/* If Active — email preview only when a setup link exists locally */}
-          {application.status === 'Active' && application.securePasscodeSetupLink && (
-            <button
-              type="button"
-              onClick={() => setShowEmailPreviewModal(true)}
-              className="px-3.5 py-2 rounded-xl border border-teal-200 bg-teal-50 text-teal-800 font-semibold hover:bg-teal-100 transition-colors cursor-pointer flex items-center gap-1.5"
-            >
-              <Mail size={13} />
-              <span>View Activation Email</span>
-            </button>
-          )}
-        </div>
+            {/* If Onboarding in Progress or Returned (after schedule is set) */}
+            {(application.status === 'Onboarding in Progress' ||
+              (application.status === 'Returned for Correction' &&
+                application.executiveAssignment?.status !==
+                  'Pending Reschedule')) && (
+              <button
+                type="button"
+                onClick={() =>
+                  navigate(
+                    `/super-admin/people/business-onboarding/${application.id}/tablet-onboarding`
+                  )
+                }
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
+              >
+                <Tablet size={14} />
+                <span>Launch Tablet Onboarding Form</span>
+              </button>
+            )}
+
+            {/* If Submitted for Activation — workflow gates Activate / Return; reviewReady informs evidence review only */}
+            {application.status === 'Submitted for Activation' && (
+              <>
+                {adminEvidence && (
+                  <span
+                    className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold border ${
+                      adminEvidence.reviewReady
+                        ? 'bg-teal-50 text-teal-800 border-teal-200'
+                        : 'bg-amber-50 text-amber-800 border-amber-200'
+                    }`}
+                  >
+                    {adminEvidence.reviewReady
+                      ? 'Evidence review ready'
+                      : 'Evidence not review-ready'}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={openReturnModal}
+                  className="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 font-semibold hover:bg-rose-100 transition-colors cursor-pointer flex items-center gap-1"
+                >
+                  <RotateCcw size={13} />
+                  <span>Return for Correction</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={openActivateModal}
+                  className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold shadow-xs transition-colors cursor-pointer flex items-center gap-1.5 animate-pulse"
+                >
+                  <ShieldCheck size={14} />
+                  <span>Activate Business Account</span>
+                </button>
+              </>
+            )}
+
+            {/* Live SA: withdraw pre-activation applications (backend allowlist). */}
+            {liveSuperAdmin &&
+              isWithdrawableOnboardingStatus(application.status) && (
+                <button
+                  type="button"
+                  onClick={openWithdrawModal}
+                  className="px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-slate-800 font-semibold hover:bg-slate-100 transition-colors cursor-pointer flex items-center gap-1.5"
+                >
+                  <Ban size={13} />
+                  <span>Withdraw Application</span>
+                </button>
+              )}
+
+            {/* Demo/local only — live SA uses Admin-issued initial passcode (no SMTP preview). */}
+            {!liveSuperAdmin &&
+              application.status === 'Active' &&
+              application.securePasscodeSetupLink && (
+                <button
+                  type="button"
+                  onClick={() => setShowEmailPreviewModal(true)}
+                  className="px-3.5 py-2 rounded-xl border border-teal-200 bg-teal-50 text-teal-800 font-semibold hover:bg-teal-100 transition-colors cursor-pointer flex items-center gap-1.5"
+                >
+                  <Mail size={13} />
+                  <span>View Activation Email</span>
+                </button>
+              )}
+          </div>
+        )}
       </div>
 
-      {/* Saved setup-email delivery from read API — independent of Business status */}
-      {(() => {
+      {liveSuperAdmin && application.status === 'Active' && (
+        <IssueOwnerInitialPasscodePanel
+          application={application}
+          onReloadStatus={async () => loadDetail(application.id, true)}
+          onToast={showToast}
+        />
+      )}
+
+      {/* Demo/local SMTP setup-email delivery — hidden for live Firebase Super Admin */}
+      {!liveSuperAdmin && (() => {
         const savedDelivery = application.passcodeSetupDelivery;
         const offerRetrySetupEmail =
           application.status === 'Active' &&
@@ -1546,6 +1757,45 @@ export const BusinessOnboardingDetailPage: React.FC = () => {
                 </p>
               </div>
             )}
+
+            {(application.status === 'Withdrawn' ||
+              application.withdrawalReason) && (
+              <div
+                data-testid="withdrawn-detail-banner"
+                className="bg-slate-100 border border-slate-400 rounded-2xl p-4 space-y-2"
+              >
+                <div className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
+                  <Ban size={14} className="text-slate-700" />
+                  <span>Withdrawn</span>
+                </div>
+                <div>
+                  <p className="text-slate-500 text-[11px] mb-0.5">
+                    Withdrawal reason
+                  </p>
+                  <p className="text-slate-700 leading-relaxed text-[11.5px] whitespace-pre-wrap">
+                    {application.withdrawalReason?.trim() ||
+                      'Reason not recorded on this application.'}
+                  </p>
+                </div>
+                <div className="text-[11px] text-slate-600 space-y-0.5 pt-1 border-t border-slate-300/80">
+                  <p>
+                    <span className="text-slate-500">Actor: </span>
+                    <span className="font-mono">
+                      {application.withdrawnByAdminId?.trim() ||
+                        'Not recorded'}
+                    </span>
+                  </p>
+                  <p>
+                    <span className="text-slate-500">Time: </span>
+                    <span>
+                      {application.withdrawnAt
+                        ? formatLusakaDateTime(application.withdrawnAt)
+                        : 'Not recorded'}
+                    </span>
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Right 1 Col: Status, Executive Assignment, Account Meta */}
@@ -1589,9 +1839,29 @@ export const BusinessOnboardingDetailPage: React.FC = () => {
                   Assigned Executive
                 </h4>
                 {application.executiveAssignment && (
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-semibold border border-indigo-200">
-                    {application.executiveAssignment.status}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {application.status === 'Withdrawn' && (
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold border border-slate-300">
+                        Historical
+                      </span>
+                    )}
+                    <span
+                      className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${
+                        application.status === 'Withdrawn'
+                          ? 'bg-slate-50 text-slate-600 border-slate-200'
+                          : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                      }`}
+                      title={
+                        application.status === 'Withdrawn'
+                          ? 'Stored appointment status at withdrawal — not pending work'
+                          : undefined
+                      }
+                    >
+                      {application.status === 'Withdrawn'
+                        ? `Was ${application.executiveAssignment.status}`
+                        : application.executiveAssignment.status}
+                    </span>
+                  </div>
                 )}
               </div>
 
@@ -1610,7 +1880,11 @@ export const BusinessOnboardingDetailPage: React.FC = () => {
                     </div>
                   </div>
                   <div>
-                    <span className="text-slate-500">Scheduled Date:</span>
+                    <span className="text-slate-500">
+                      {application.status === 'Withdrawn'
+                        ? 'Appointment date (historical):'
+                        : 'Scheduled Date:'}
+                    </span>
                     <div className="font-semibold text-slate-800">
                       {new Date(application.executiveAssignment.scheduledOnboardingDate).toLocaleString('en-GB', {
                         day: '2-digit',
@@ -1621,6 +1895,12 @@ export const BusinessOnboardingDetailPage: React.FC = () => {
                       })}
                     </div>
                   </div>
+                  {application.status === 'Withdrawn' && (
+                    <p className="text-[10.5px] text-slate-500 leading-relaxed">
+                      Retained for audit. Stored status does not imply pending
+                      onboarding work.
+                    </p>
+                  )}
                   {application.executiveAssignment.appointmentNotes && (
                     <div className="pt-2 border-t border-slate-100">
                       <span className="text-slate-500 text-[11px]">Appointment Notes:</span>
@@ -1657,25 +1937,27 @@ export const BusinessOnboardingDetailPage: React.FC = () => {
               )}
             </div>
 
-            {/* Quick Tablet Launch Card */}
-            <div className="bg-gradient-to-br from-slate-900 to-[#0D93AA] rounded-2xl p-5 text-white space-y-2.5 shadow-sm">
-              <div className="flex items-center gap-2">
-                <Tablet size={18} className="text-teal-300" />
-                <h4 className="font-bold text-sm">Tablet Onboarding Mode</h4>
+            {/* Quick Tablet Launch Card — hidden when Withdrawn (sealed) */}
+            {application.status !== 'Withdrawn' && (
+              <div className="bg-gradient-to-br from-slate-900 to-[#0D93AA] rounded-2xl p-5 text-white space-y-2.5 shadow-sm">
+                <div className="flex items-center gap-2">
+                  <Tablet size={18} className="text-teal-300" />
+                  <h4 className="font-bold text-sm">Tablet Onboarding Mode</h4>
+                </div>
+                <p className="text-white/80 text-[11.5px] leading-relaxed">
+                  Open the dedicated touch-screen digital physical onboarding form designed for TellerBud Executives.
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate(`/super-admin/people/business-onboarding/${application.id}/tablet-onboarding`)
+                  }
+                  className="w-full py-2.5 rounded-xl bg-white text-slate-900 font-bold text-xs hover:bg-slate-100 transition-colors cursor-pointer shadow-xs"
+                >
+                  Open Tablet Onboarding
+                </button>
               </div>
-              <p className="text-white/80 text-[11.5px] leading-relaxed">
-                Open the dedicated touch-screen digital physical onboarding form designed for TellerBud Executives.
-              </p>
-              <button
-                type="button"
-                onClick={() =>
-                  navigate(`/super-admin/people/business-onboarding/${application.id}/tablet-onboarding`)
-                }
-                className="w-full py-2.5 rounded-xl bg-white text-slate-900 font-bold text-xs hover:bg-slate-100 transition-colors cursor-pointer shadow-xs"
-              >
-                Open Tablet Onboarding
-              </button>
-            </div>
+            )}
           </div>
         </div>
 
@@ -2356,6 +2638,24 @@ export const BusinessOnboardingDetailPage: React.FC = () => {
         onRetryRefresh={() => void handleRetryRejectRefresh()}
         onRefreshApplication={() =>
           void handleRefreshApplicationBeforeRejectRetry()
+        }
+      />
+      <WithdrawApplicationModal
+        application={application}
+        isOpen={showWithdrawModal}
+        onClose={closeWithdrawModal}
+        onWithdraw={(reason) => void handleWithdraw(reason)}
+        isSubmitting={isWithdrawing}
+        errorMessage={withdrawError}
+        errorKind={withdrawErrorKind}
+        withdrawalSucceeded={withdrawalSucceeded}
+        withdrawalReceipt={withdrawalReceipt}
+        refreshFailed={withdrawRefreshFailed}
+        refreshErrorMessage={withdrawRefreshError}
+        isRefreshing={isWithdrawRefreshing}
+        onRetryRefresh={() => void handleRetryWithdrawRefresh()}
+        onRefreshApplication={() =>
+          void handleRefreshApplicationBeforeWithdrawRetry()
         }
       />
       <ActivateBusinessModal

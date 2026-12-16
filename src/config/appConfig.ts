@@ -55,29 +55,32 @@ export const SUPER_ADMIN_PROFILE = {
 /**
  * Non-secret demo account metadata for development UI labels.
  * Passwords live only in `src/auth/demoBusinessAuth.ts` behind a DEV gate.
+ * Production builds fold this to an empty object so demo identities are DCE'd.
  */
-export const DEMO_ACCOUNTS = {
-  businessOwner: {
-    uid: 'USR-BO-001',
-    fullName: 'Chileshe Mwamba',
-    email: 'chileshe.mwamba@lusakaagency.zm',
-    role: 'business_owner' as const,
-    roleLabel: 'Business Owner',
-    businessId: 'BIZ-LUS-001',
-    businessName: 'Lusaka Central Express Agency',
-    initials: 'CM',
-    accountStatus: 'Active' as const,
-  },
-  businessAdmin: {
-    uid: 'USR-BA-001',
-    fullName: 'Mwape Banda',
-    email: 'mwape.banda@lusakaagency.zm',
-    role: 'business_admin' as const,
-    roleLabel: 'Business Admin',
-    businessId: 'BIZ-LUS-001',
-    businessName: 'Lusaka Central Express Agency',
-    initials: 'MB',
-    accountStatus: 'Active' as const,
-  },
-} as const;
+export const DEMO_ACCOUNTS = import.meta.env.PROD
+  ? ({} as const)
+  : ({
+      businessOwner: {
+        uid: 'USR-BO-001',
+        fullName: 'Chileshe Mwamba',
+        email: 'chileshe.mwamba@lusakaagency.zm',
+        role: 'business_owner' as const,
+        roleLabel: 'Business Owner',
+        businessId: 'BIZ-LUS-001',
+        businessName: 'Lusaka Central Express Agency',
+        initials: 'CM',
+        accountStatus: 'Active' as const,
+      },
+      businessAdmin: {
+        uid: 'USR-BA-001',
+        fullName: 'Mwape Banda',
+        email: 'mwape.banda@lusakaagency.zm',
+        role: 'business_admin' as const,
+        roleLabel: 'Business Admin',
+        businessId: 'BIZ-LUS-001',
+        businessName: 'Lusaka Central Express Agency',
+        initials: 'MB',
+        accountStatus: 'Active' as const,
+      },
+    } as const);
 

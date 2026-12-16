@@ -9,7 +9,8 @@ export type OnboardingApplicationStatus =
   | 'Onboarding in Progress'
   | 'Submitted for Activation'
   | 'Returned for Correction'
-  | 'Active';
+  | 'Active'
+  | 'Withdrawn';
 
 export type BusinessLegalType =
   | 'Sole Proprietorship'
@@ -180,6 +181,11 @@ export interface BusinessOnboardingApplication {
   approvedAt?: string;
   approvedByAdminId?: string;
 
+  // Super Admin withdrawal (pre-activation close; no reopen)
+  withdrawalReason?: string;
+  withdrawnAt?: string;
+  withdrawnByAdminId?: string;
+
   // Assignment to TellerBud Executive
   executiveAssignment?: ExecutiveAssignment;
 
@@ -233,5 +239,7 @@ export interface BusinessOnboardingSummary {
   moreInfoRequired: number;
   rejected: number;
   returnedForCorrection: number;
+  /** Page-local Withdrawn count — not a platform-wide total. */
+  withdrawn: number;
   attentionCount: number; // Pending Review + Ready for Activation + Returned
 }

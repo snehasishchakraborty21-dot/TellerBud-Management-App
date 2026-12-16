@@ -6,8 +6,31 @@ import { TellerBudNotification } from '../types/notificationsPage';
 import { NotificationDetailsHeaderCard } from '../components/notifications/NotificationDetailsHeaderCard';
 import { NotificationDetailsWithdrawalCard } from '../components/notifications/NotificationDetailsWithdrawalCard';
 import { NotificationDetailsActivityCard } from '../components/notifications/NotificationDetailsActivityCard';
+import { useAuth } from '../context/AuthContext';
+import {
+  isLiveFirebaseSuperAdminSession,
+  LIVE_SUPER_ADMIN_MOCK_NOTIFICATIONS_CONFIG_BLOCKED_MESSAGE,
+} from '../auth/liveSuperAdminSession';
+import { LiveSuperAdminConfigUnavailable } from '../components/configuration/LiveSuperAdminConfigUnavailable';
 
 export const NotificationDetailsPage: React.FC = () => {
+  const { currentUser } = useAuth();
+  if (isLiveFirebaseSuperAdminSession(currentUser)) {
+    return (
+      <LiveSuperAdminConfigUnavailable
+        feature="Notifications"
+        message={LIVE_SUPER_ADMIN_MOCK_NOTIFICATIONS_CONFIG_BLOCKED_MESSAGE}
+        liveHint={{
+          label: 'Provinces & Cities',
+          to: '/super-admin/configuration/provinces-cities',
+        }}
+      />
+    );
+  }
+  return <DemoNotificationDetailsPage />;
+};
+
+const DemoNotificationDetailsPage: React.FC = () => {
   const { notificationId } = useParams<{ notificationId: string }>();
   const navigate = useNavigate();
   const location = useLocation();

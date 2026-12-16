@@ -35,6 +35,11 @@ export type ActivatePasscodeSetupDeliverySummary =
   | {
       outcome: 'pending_unconfigured';
       message: string;
+    }
+  | {
+      /** Step 23V+: activation skips SMTP; Admin issues initial passcode next. */
+      outcome: 'skipped_admin_initial_passcode';
+      message: string;
     };
 
 /** Successful activation receipt from us-central1. */

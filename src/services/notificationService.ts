@@ -1,6 +1,13 @@
 import { BONotification, NotificationTabCounts } from '../types/notifications';
 import { MOCK_BO_NOTIFICATIONS } from '../data/mockNotificationsData';
 import { AdminNotification } from '../types/admin';
+import type { AuthenticatedUser } from '../types/auth';
+import { refuseLiveBaMockNotificationsRead } from '../auth/liveOwnerSession';
+
+type NotificationSession =
+  | Pick<AuthenticatedUser, 'role' | 'authSource'>
+  | null
+  | undefined;
 
 const STORAGE_KEY = 'tellerbud_bo_notifications_read_v2';
 const DYNAMIC_NOTIFS_KEY = 'tellerbud_dynamic_notifications_v1';
@@ -69,13 +76,18 @@ class NotificationService {
     };
   }
 
-  addNotification(notification: BONotification): void {
+  addNotification(
+    notification: BONotification,
+    session?: NotificationSession
+  ): void {
+    if (refuseLiveBaMockNotificationsRead(session)) return;
     this.dynamicNotifs.unshift(notification);
     saveDynamicNotifications(this.dynamicNotifs);
     this.notify();
   }
 
-  getBONotifications(): BONotification[] {
+  getBONotifications(session?: NotificationSession): BONotification[] {
+    if (refuseLiveBaMockNotificationsRead(session)) return [];
     const combined = [...this.dynamicNotifs, ...MOCK_BO_NOTIFICATIONS];
     return combined.map((item) => {
       const isRead = this.readState[item.id] !== undefined ? this.readState[item.id] : item.read;
@@ -86,13 +98,16 @@ class NotificationService {
     });
   }
 
-  getNotificationById(id: string): BONotification | undefined {
-    const all = this.getBONotifications();
+  getNotificationById(
+    id: string,
+    session?: NotificationSession
+  ): BONotification | undefined {
+    const all = this.getBONotifications(session);
     return all.find((n) => n.id === id);
   }
 
-  getCounts(): NotificationTabCounts {
-    const all = this.getBONotifications();
+  getCounts(session?: NotificationSession): NotificationTabCounts {
+    const all = this.getBONotifications(session);
     const unread = all.filter((n) => !n.read).length;
     const read = all.filter((n) => n.read).length;
     const actionRequired = all.filter((n) => n.actionRequired).length;
@@ -105,27 +120,31 @@ class NotificationService {
     };
   }
 
-  markAsRead(id: string): void {
+  markAsRead(id: string, session?: NotificationSession): void {
+    if (refuseLiveBaMockNotificationsRead(session)) return;
     this.readState[id] = true;
     saveReadState(this.readState);
     this.notify();
   }
 
-  markAsUnread(id: string): void {
+  markAsUnread(id: string, session?: NotificationSession): void {
+    if (refuseLiveBaMockNotificationsRead(session)) return;
     this.readState[id] = false;
     saveReadState(this.readState);
     this.notify();
   }
 
-  toggleRead(id: string): void {
-    const current = this.getNotificationById(id);
+  toggleRead(id: string, session?: NotificationSession): void {
+    if (refuseLiveBaMockNotificationsRead(session)) return;
+    const current = this.getNotificationById(id, session);
     if (!current) return;
     this.readState[id] = !current.read;
     saveReadState(this.readState);
     this.notify();
   }
 
-  markAllAsRead(ids?: string[]): void {
+  markAllAsRead(ids?: string[], session?: NotificationSession): void {
+    if (refuseLiveBaMockNotificationsRead(session)) return;
     if (ids && ids.length > 0) {
       ids.forEach((id) => {
         this.readState[id] = true;
@@ -139,8 +158,8 @@ class NotificationService {
     this.notify();
   }
 
-  getAdminNotifications(): AdminNotification[] {
-    const list = this.getBONotifications();
+  getAdminNotifications(session?: NotificationSession): AdminNotification[] {
+    const list = this.getBONotifications(session);
     return list.map((item) => ({
       id: item.id,
       title: item.title,

@@ -351,27 +351,29 @@ export const CustomerWalletTable: React.FC<CustomerWalletTableProps> = ({
                         <Eye size={15} />
                       </button>
 
-                      {/* Conditional Suspend / Reactivate Icons */}
-                      {!isSuspended ? (
-                        <button
-                          type="button"
-                          onClick={() => handleOpenSuspend(wallet)}
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-amber-50 active:bg-amber-100 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-amber-500 cursor-pointer"
-                          title="Suspend Wallet"
-                          aria-label={`Suspend Wallet for ${wallet.customerName}`}
-                        >
-                          <PauseCircle size={15} />
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => handleOpenReactivate(wallet)}
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 active:bg-emerald-100 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-emerald-500 cursor-pointer"
-                          title="Reactivate Wallet"
-                          aria-label={`Reactivate Wallet for ${wallet.customerName}`}
-                        >
-                          <PlayCircle size={15} />
-                        </button>
+                      {/* Conditional Suspend / Reactivate Icons (demo sessions only) */}
+                      {onSuspendWallet && onReactivateWallet && (
+                        !isSuspended ? (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenSuspend(wallet)}
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-amber-50 active:bg-amber-100 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-amber-500 cursor-pointer"
+                            title="Suspend Wallet"
+                            aria-label={`Suspend Wallet for ${wallet.customerName}`}
+                          >
+                            <PauseCircle size={15} />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenReactivate(wallet)}
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 active:bg-emerald-100 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-emerald-500 cursor-pointer"
+                            title="Reactivate Wallet"
+                            aria-label={`Reactivate Wallet for ${wallet.customerName}`}
+                          >
+                            <PlayCircle size={15} />
+                          </button>
+                        )
                       )}
                     </div>
                   </td>

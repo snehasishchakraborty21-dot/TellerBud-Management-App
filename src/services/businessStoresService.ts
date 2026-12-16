@@ -1,9 +1,14 @@
 import { httpsCallable } from 'firebase/functions';
 import {
+  assertValidStoreArchiveReason,
+  assertValidStoreUpdateFieldLengths,
   mapBusinessStoresError,
+  ownerStoreUpdateChangesAreEmpty,
+  parseArchiveBusinessStoreResponse,
   parseCreateBusinessStoreResponse,
   parseListBusinessStoresResponse,
   parseListPublicOperatingCitiesResponse,
+  parseUpdateBusinessStoreResponse,
 } from '../auth/businessStores';
 import {
   getFirebaseAuth,
@@ -11,14 +16,19 @@ import {
   isFirebaseClientConfigured,
 } from '../lib/firebase';
 import type {
+  ArchiveBusinessStoreInput,
+  ArchiveBusinessStoreResponse,
   BusinessStoreListItem,
   BusinessStoresError,
   CreateBusinessStoreInput,
   CreateBusinessStoreResponse,
   ListBusinessStoresResponse,
   ListPublicOperatingCitiesResponse,
+  UpdateBusinessStoreInput,
+  UpdateBusinessStoreResponse,
 } from '../types/businessStores';
 import {
+  BUSINESS_STORE_ID_PATTERN,
   DEFAULT_BUSINESS_STORES_PAGE_SIZE,
   MAX_BUSINESS_STORES_PAGE_SIZE,
 } from '../types/businessStores';
@@ -143,6 +153,134 @@ export async function listPublicOperatingCities(): Promise<ListPublicOperatingCi
     );
     const result = await callable({});
     return parseListPublicOperatingCitiesResponse(result.data);
+  } catch (err) {
+    throw mapBusinessStoresError(err);
+  }
+}
+
+/**
+ * Reload one Store from Owner listBusinessStores pages.
+ * No dedicated getBusinessStore callable — never invent a row.
+ */
+export async function reloadBusinessStore(
+  storeId: string
+): Promise<BusinessStoreListItem> {
+  const id = storeId.trim();
+  if (!BUSINESS_STORE_ID_PATTERN.test(id)) {
+    throw {
+      kind: 'invalid_argument',
+      message: 'storeId must be a canonical Store ID (TB-STR-######).',
+    } satisfies BusinessStoresError;
+  }
+  const stores = await listAllBusinessStores();
+  const found = stores.find((row) => row.storeId === id);
+  if (!found) {
+    throw {
+      kind: 'not_found',
+      message: 'Store or business was not found.',
+    } satisfies BusinessStoresError;
+  }
+  return found;
+}
+
+/**
+ * Business Owner: `updateBusinessStore` — { storeId, expectedVersion, changes }.
+ * Send only allowlisted changed fields; never cityName/province.
+ */
+export async function updateBusinessStore(
+  input: UpdateBusinessStoreInput
+): Promise<UpdateBusinessStoreResponse> {
+  const storeId = input.storeId.trim();
+  if (!BUSINESS_STORE_ID_PATTERN.test(storeId)) {
+    throw {
+      kind: 'invalid_argument',
+      message: 'storeId must be a canonical Store ID (TB-STR-######).',
+    } satisfies BusinessStoresError;
+  }
+  if (
+    typeof input.expectedVersion !== 'number' ||
+    !Number.isSafeInteger(input.expectedVersion) ||
+    input.expectedVersion < 0
+  ) {
+    throw {
+      kind: 'invalid_argument',
+      message: 'expectedVersion must be a non-negative integer.',
+    } satisfies BusinessStoresError;
+  }
+  const changes: Record<string, string> = {};
+  if (input.changes.storeName !== undefined) {
+    changes.storeName = input.changes.storeName;
+  }
+  if (input.changes.cityId !== undefined) {
+    changes.cityId = input.changes.cityId;
+  }
+  if (input.changes.physicalAddress !== undefined) {
+    changes.physicalAddress = input.changes.physicalAddress;
+  }
+  if (ownerStoreUpdateChangesAreEmpty(changes)) {
+    throw {
+      kind: 'invalid_argument',
+      message:
+        'changes must include at least one editable Store field (storeName, cityId, physicalAddress).',
+    } satisfies BusinessStoresError;
+  }
+  assertValidStoreUpdateFieldLengths(changes);
+
+  try {
+    await assertSignedInOwnerSession();
+    const callable = httpsCallable(
+      getFirebaseFunctions(),
+      'updateBusinessStore'
+    );
+    const result = await callable({
+      storeId,
+      expectedVersion: input.expectedVersion,
+      changes,
+    });
+    return parseUpdateBusinessStoreResponse(result.data);
+  } catch (err) {
+    throw mapBusinessStoresError(err);
+  }
+}
+
+/**
+ * Business Owner: `archiveBusinessStore` — soft archive (not physical delete).
+ * Payload: { storeId, expectedVersion, reason }.
+ */
+export async function archiveBusinessStore(
+  input: ArchiveBusinessStoreInput
+): Promise<ArchiveBusinessStoreResponse> {
+  const storeId = input.storeId.trim();
+  if (!BUSINESS_STORE_ID_PATTERN.test(storeId)) {
+    throw {
+      kind: 'invalid_argument',
+      message: 'storeId must be a canonical Store ID (TB-STR-######).',
+    } satisfies BusinessStoresError;
+  }
+  if (
+    typeof input.expectedVersion !== 'number' ||
+    !Number.isSafeInteger(input.expectedVersion) ||
+    input.expectedVersion < 0
+  ) {
+    throw {
+      kind: 'invalid_argument',
+      message: 'expectedVersion must be a non-negative integer.',
+    } satisfies BusinessStoresError;
+  }
+  const reason = assertValidStoreArchiveReason(input.reason);
+
+  try {
+    await assertSignedInOwnerSession();
+    const callable = httpsCallable(
+      getFirebaseFunctions(),
+      'archiveBusinessStore'
+    );
+    const result = await callable({
+      storeId,
+      expectedVersion: input.expectedVersion,
+      reason,
+    });
+    return parseArchiveBusinessStoreResponse(result.data);
   } catch (err) {
     throw mapBusinessStoresError(err);
   }

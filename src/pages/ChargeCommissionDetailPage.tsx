@@ -1,5 +1,5 @@
 import React, { useMemo, useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
   ArrowLeft,
@@ -31,6 +31,8 @@ import {
   CommissionSettlementStatus,
 } from '../types/chargesCommissions';
 import { formatCustomerId } from '../utils/formatters';
+import { isLiveFirebaseOwnerPortalSession } from '../auth/liveOwnerSession';
+import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
 
 function formatZMW(amount: number): string {
   return `ZMW ${amount.toLocaleString('en-US', {
@@ -42,10 +44,15 @@ function formatZMW(amount: number): string {
 export const ChargeCommissionDetailPage: React.FC = () => {
   const { recordId } = useParams<{ recordId: string }>();
   const navigate = useNavigate();
+  const { currentUser } = useAuth();
+  const liveSaCharges = isLiveFirebaseSuperAdminSession(currentUser);
+  const liveOwnerCharges = isLiveFirebaseOwnerPortalSession(currentUser);
+  const liveChargesBlocked = liveSaCharges || liveOwnerCharges;
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Find record in charge records or commission records
   const chargeRecord = useMemo(() => {
+    if (liveChargesBlocked) return undefined;
     if (!recordId) return MOCK_CHARGE_RECORDS[0];
     const found = MOCK_CHARGE_RECORDS.find(
       (r) =>
@@ -59,29 +66,73 @@ export const ChargeCommissionDetailPage: React.FC = () => {
       return MOCK_CHARGE_RECORDS[0];
     }
     return undefined;
-  }, [recordId]);
+  }, [recordId, liveChargesBlocked]);
 
   const commissionRecord = useMemo(() => {
-    if (!recordId) return undefined;
+    if (liveChargesBlocked || !recordId) return undefined;
     return MOCK_COMMISSION_RECORDS.find(
       (r) =>
         r.id.toLowerCase() === recordId.toLowerCase() ||
         r.reference.toLowerCase() === recordId.toLowerCase()
     );
-  }, [recordId]);
+  }, [recordId, liveChargesBlocked]);
 
   const isCommission = Boolean(commissionRecord && !chargeRecord);
 
   // Dynamic document title update
   useEffect(() => {
+    if (liveChargesBlocked) {
+      document.title = 'Charges & Revenue Unavailable | TellerBud';
+      return;
+    }
     if (isCommission && commissionRecord) {
       document.title = `Commission Details - ${commissionRecord.reference} | TellerBud Admin`;
     } else if (chargeRecord) {
       document.title = `Charge Details - ${chargeRecord.reference} | TellerBud Admin`;
     }
-  }, [isCommission, commissionRecord, chargeRecord]);
+  }, [liveChargesBlocked, isCommission, commissionRecord, chargeRecord]);
 
-  const { currentUser } = useAuth();
+  if (liveChargesBlocked) {
+    const completedPath = liveOwnerCharges
+      ? '/business-owner/transactions/all'
+      : '/super-admin/transactions/all';
+    const backPath = liveOwnerCharges
+      ? '/business-owner/transactions/commissions'
+      : '/super-admin/transactions/commissions';
+    return (
+      <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
+          <h1 className="text-base font-bold text-[#102025]">
+            Charge / commission detail unavailable
+          </h1>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            {liveOwnerCharges
+              ? 'Live Business Owner sessions cannot open prototype charge, commission, or settlement detail. A URL copied from demo cannot show demo amounts, fees, commissions, or revenue here.'
+              : 'Live Super Admin sessions cannot open prototype charge, commission, or settlement detail. No mock record is substituted for this deep link.'}
+          </p>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            Completed Cash Pickup remains available under{' '}
+            <Link
+              to={completedPath}
+              className="font-semibold text-[#0D93AA] underline"
+            >
+              Completed Cash Pickup
+            </Link>
+            ; saved reservationFee and agentVisibleShare are request facts, not
+            a commission ledger.
+          </p>
+          <button
+            type="button"
+            onClick={() => navigate(backPath)}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA] cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Back
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const handleBack = () => {
     if (currentUser?.role === 'business_owner') {

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { isLiveFirebaseBusinessAdminSession } from '../auth/liveOwnerSession';
 import { adminService } from '../services/mockAdminService';
 import {
   WalkInTransaction,
@@ -15,6 +16,9 @@ import { WalkInFilterBar } from '../components/walk-in/WalkInFilterBar';
 import { WalkInTable } from '../components/walk-in/WalkInTable';
 import { WalkInPagination } from '../components/walk-in/WalkInPagination';
 import { WalkInSummaryModal } from '../components/walk-in/WalkInSummaryModal';
+import { OwnerWalkInMonitor } from '../components/walk-in/OwnerWalkInMonitor';
+import { AdminWalkInMonitor } from '../components/walk-in/AdminWalkInMonitor';
+import { BusinessAdminWalkInMonitor } from '../components/walk-in/BusinessAdminWalkInMonitor';
 
 const DEFAULT_FILTERS: WalkInFilters = {
   search: '',
@@ -26,6 +30,52 @@ const DEFAULT_FILTERS: WalkInFilters = {
 };
 
 export const WalkInTransactionsPage: React.FC = () => {
+  const { currentUser } = useAuth();
+  const liveOwnerWalkIn =
+    currentUser?.role === 'business_owner' &&
+    currentUser.authSource === 'firebase';
+  const liveSaWalkIn =
+    currentUser?.role === 'super_admin' &&
+    currentUser.authSource === 'firebase';
+  const liveBaWalkIn = isLiveFirebaseBusinessAdminSession(currentUser);
+
+  useEffect(() => {
+    document.title =
+      liveOwnerWalkIn || liveSaWalkIn || liveBaWalkIn
+        ? 'Agent-Reported Walk-In Activity | TellerBud'
+        : 'Walk-In Transactions | TellerBud';
+  }, [liveOwnerWalkIn, liveSaWalkIn, liveBaWalkIn]);
+
+  if (liveOwnerWalkIn) {
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
+        <OwnerWalkInMonitor />
+      </div>
+    );
+  }
+
+  if (liveSaWalkIn) {
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
+        <AdminWalkInMonitor />
+      </div>
+    );
+  }
+
+  // Live Firebase BA: BA Walk-In callables only — never mount demo Walk-In.
+  if (liveBaWalkIn) {
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
+        <BusinessAdminWalkInMonitor />
+      </div>
+    );
+  }
+
+  return <DemoWalkInTransactionsPage />;
+};
+
+/** Local/demo Walk-In list. Live Firebase Owners never mount this tree. */
+const DemoWalkInTransactionsPage: React.FC = () => {
   const { currentUser } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -71,7 +121,8 @@ export const WalkInTransactionsPage: React.FC = () => {
       const res = await adminService.getWalkInTransactions(
         filters,
         { field: sortField, direction: sortDirection },
-        businessScope
+        businessScope,
+        currentUser
       );
 
       setTransactions(res.items);
@@ -82,7 +133,7 @@ export const WalkInTransactionsPage: React.FC = () => {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, [filters, sortField, sortDirection, businessScope]);
+  }, [filters, sortField, sortDirection, businessScope, currentUser]);
 
   useEffect(() => {
     loadData();
@@ -96,7 +147,7 @@ export const WalkInTransactionsPage: React.FC = () => {
   useEffect(() => {
     if (highlightedRef) {
       adminService
-        .getWalkInTransactionByReference(highlightedRef)
+        .getWalkInTransactionByReference(highlightedRef, undefined, currentUser)
         .then((tx) => {
           if (tx) {
             setSelectedTransaction(tx);

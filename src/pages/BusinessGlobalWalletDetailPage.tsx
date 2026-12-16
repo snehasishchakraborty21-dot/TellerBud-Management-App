@@ -12,7 +12,11 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { MOCK_BUSINESS_WALLETS, formatZMW } from '../data/mockBusinessWalletData';
+import {
+  MOCK_BUSINESS_WALLETS,
+  formatZMW,
+  getMockBusinessGlobalWalletById,
+} from '../data/mockBusinessWalletData';
 import { formatBusinessWalletId } from '../utils/formatters';
 import {
   MOCK_ACTIVE_RESERVATIONS,
@@ -36,29 +40,84 @@ import { BusinessWalletFundingRequestsTab } from '../components/business-wallets
 import { BusinessWalletAgentsTab } from '../components/business-wallets/BusinessWalletAgentsTab';
 import { FundBusinessWalletModal } from '../components/business-wallets/FundBusinessWalletModal';
 import { AgentFundingRequestModal } from '../components/business-wallets/AgentFundingRequestModal';
+import { useAuth } from '../context/AuthContext';
+import {
+  isLiveFirebaseSession,
+  LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE,
+  LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE,
+} from '../auth/liveFinancialSession';
+
+function resolveDemoBusinessWallet(
+  walletId: string | undefined
+): BusinessGlobalWallet | null {
+  const normalizedId = walletId ? formatBusinessWalletId(walletId) : 'TB-BWL-000002';
+  return (
+    getMockBusinessGlobalWalletById(walletId || '', { authSource: 'local' }) ||
+    MOCK_BUSINESS_WALLETS.find(
+      (w) =>
+        w.walletId === walletId ||
+        w.walletId === normalizedId ||
+        w.id === walletId
+    ) ||
+    MOCK_BUSINESS_WALLETS.find((w) => w.walletId === 'TB-BWL-000002') ||
+    MOCK_BUSINESS_WALLETS[0] ||
+    null
+  );
+}
 
 export const BusinessGlobalWalletDetailPage: React.FC = () => {
   const { walletId } = useParams<{ walletId: string }>();
   const navigate = useNavigate();
+  const { currentUser } = useAuth();
+  const liveFirebaseSession = isLiveFirebaseSession(currentUser);
 
-  // Find initial wallet record from registry (default to Lusaka Central Express Agency if matching or fallback)
-  const normalizedId = walletId ? formatBusinessWalletId(walletId) : 'TB-BWL-000002';
-  const initialWallet =
-    MOCK_BUSINESS_WALLETS.find(
-      (w) => w.walletId === walletId || w.walletId === normalizedId || w.id === walletId
-    ) || MOCK_BUSINESS_WALLETS.find((w) => w.walletId === 'TB-BWL-000002') || MOCK_BUSINESS_WALLETS[0];
-
-  // Local state for interactive wallet balance updates without reload
-  const [wallet, setWallet] = useState<BusinessGlobalWallet>(initialWallet);
+  // Local state for interactive wallet balance updates without reload (demo only)
+  const [wallet, setWallet] = useState<BusinessGlobalWallet | null>(() =>
+    liveFirebaseSession ? null : resolveDemoBusinessWallet(walletId)
+  );
   const [activeTab, setActiveTab] = useState<BusinessWalletDetailTab>('overview');
-  const [ledgerEntries, setLedgerEntries] = useState<BusinessWalletLedgerEntry[]>(INITIAL_LEDGER_ENTRIES);
-  const [fundingRequests, setFundingRequests] = useState<BusinessAgentFundingRequest[]>(MOCK_AGENT_FUNDING_REQUESTS);
-  const [reservations] = useState<BusinessWalletReservation[]>(MOCK_ACTIVE_RESERVATIONS);
+  const [ledgerEntries, setLedgerEntries] = useState<BusinessWalletLedgerEntry[]>(
+    () => (liveFirebaseSession ? [] : INITIAL_LEDGER_ENTRIES)
+  );
+  const [fundingRequests, setFundingRequests] = useState<BusinessAgentFundingRequest[]>(
+    () => (liveFirebaseSession ? [] : MOCK_AGENT_FUNDING_REQUESTS)
+  );
+  const [reservations] = useState<BusinessWalletReservation[]>(
+    () => (liveFirebaseSession ? [] : MOCK_ACTIVE_RESERVATIONS)
+  );
 
   // Modals state
   const [isFundModalOpen, setIsFundModalOpen] = useState(false);
   const [selectedFundingRequest, setSelectedFundingRequest] = useState<BusinessAgentFundingRequest | null>(null);
   const [successToast, setSuccessToast] = useState<string | null>(null);
+
+  if (liveFirebaseSession) {
+    return (
+      <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
+          <h1 className="text-base font-bold text-[#102025]">
+            Business Global Wallet detail unavailable
+          </h1>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            {LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE}
+          </p>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            A deep link or nested tab cannot show mock balances, ledger rows,
+            reservations, funding requests, or agents here. No seeded wallet is
+            substituted from the URL. Overview, ledger, reservations, funding,
+            and agents tabs are blocked.
+          </p>
+          <Link
+            to="/super-admin/wallets/business-agent"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA]"
+          >
+            <ArrowLeft size={14} />
+            Back to Business Global Wallets
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   if (!wallet) {
     return (
@@ -83,8 +142,14 @@ export const BusinessGlobalWalletDetailPage: React.FC = () => {
     );
   }
 
-  // Handle funding completion from modal
+  // Handle funding completion from modal (prototype/demo only)
   const handleFundSuccess = (newEntry: BusinessWalletLedgerEntry, fundedAmount: number) => {
+    if (liveFirebaseSession) {
+      setIsFundModalOpen(false);
+      setSuccessToast(LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE);
+      setTimeout(() => setSuccessToast(null), 5000);
+      return;
+    }
     // 1. Maintain: Posted Ledger Balance = Available Balance + Reserved Funds
     setWallet((prev) => ({
       ...prev,
@@ -104,8 +169,13 @@ export const BusinessGlobalWalletDetailPage: React.FC = () => {
     }, 5000);
   };
 
-  // Handle approving an agent funding request
+  // Handle approving an agent funding request (prototype/demo only)
   const handleApproveRequest = (requestId: string) => {
+    if (liveFirebaseSession) {
+      setSuccessToast(LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE);
+      setTimeout(() => setSuccessToast(null), 4000);
+      return;
+    }
     setFundingRequests((prev) =>
       prev.map((req) => (req.id === requestId ? { ...req, status: 'Approved' } : req))
     );
@@ -113,8 +183,13 @@ export const BusinessGlobalWalletDetailPage: React.FC = () => {
     setTimeout(() => setSuccessToast(null), 4000);
   };
 
-  // Handle dispatching float for an agent funding request
+  // Handle dispatching float for an agent funding request (prototype/demo only)
   const handleDispatchFloat = (requestId: string) => {
+    if (liveFirebaseSession) {
+      setSuccessToast(LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE);
+      setTimeout(() => setSuccessToast(null), 4000);
+      return;
+    }
     setFundingRequests((prev) =>
       prev.map((req) => (req.id === requestId ? { ...req, status: 'Dispatched' } : req))
     );
@@ -214,14 +289,16 @@ export const BusinessGlobalWalletDetailPage: React.FC = () => {
             <span>View Business Profile</span>
           </Link>
 
-          <button
-            type="button"
-            onClick={() => setIsFundModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0D93AA] hover:bg-[#0b8296] rounded-lg transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
-          >
-            <PlusCircle size={14} />
-            <span>Fund Business Wallet</span>
-          </button>
+          {!liveFirebaseSession && (
+            <button
+              type="button"
+              onClick={() => setIsFundModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0D93AA] hover:bg-[#0b8296] rounded-lg transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
+            >
+              <PlusCircle size={14} />
+              <span>Fund Business Wallet</span>
+            </button>
+          )}
         </div>
       </div>
 

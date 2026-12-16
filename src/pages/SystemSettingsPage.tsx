@@ -25,6 +25,12 @@ import { ModuleSpecificSettingsSection } from '../components/settings/ModuleSpec
 import { SettingsChangeHistoryTable } from '../components/settings/SettingsChangeHistoryTable';
 import { SettingsConfirmModal } from '../components/settings/SettingsConfirmModal';
 import { DiscardUnsavedChangesModal } from '../components/settings/DiscardUnsavedChangesModal';
+import { useAuth } from '../context/AuthContext';
+import {
+  isLiveFirebaseSuperAdminSession,
+  LIVE_SUPER_ADMIN_MOCK_SYSTEM_SETTINGS_BLOCKED_MESSAGE,
+} from '../auth/liveSuperAdminSession';
+import { LiveSuperAdminConfigUnavailable } from '../components/configuration/LiveSuperAdminConfigUnavailable';
 
 // Critical setting keys that require explicit warning/confirmation
 const CRITICAL_KEYS: Array<keyof SystemSettingsState> = [
@@ -41,6 +47,23 @@ const CRITICAL_KEYS: Array<keyof SystemSettingsState> = [
 ];
 
 export const SystemSettingsPage: React.FC = () => {
+  const { currentUser } = useAuth();
+  if (isLiveFirebaseSuperAdminSession(currentUser)) {
+    return (
+      <LiveSuperAdminConfigUnavailable
+        feature="System Settings"
+        message={LIVE_SUPER_ADMIN_MOCK_SYSTEM_SETTINGS_BLOCKED_MESSAGE}
+        liveHint={{
+          label: 'Provinces & Cities',
+          to: '/super-admin/configuration/provinces-cities',
+        }}
+      />
+    );
+  }
+  return <DemoSystemSettingsPage />;
+};
+
+const DemoSystemSettingsPage: React.FC = () => {
   const navigate = useNavigate();
   const [settings, setSettings] = useState<SystemSettingsState>(() =>
     systemSettingsService.getSettings()

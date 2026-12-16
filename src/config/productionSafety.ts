@@ -1,14 +1,77 @@
 /**
  * Production safety gate for the Management Web App.
- * In production builds, only Firebase Super Admin + live Credit Customer Wallet are available.
+ * In production builds: live Firebase Super Admin surfaces (Credit Customer
+ * Wallet, Business Onboarding + Owner passcode issuance, sa_reads UI paths,
+ * and Business Directory), Executive tablet portal, and live Business Owner /
+ * Business Admin portals. Demo / mock UI and unfinished financial routes stay
+ * blocked.
+ *
+ * Step 26B inventory (tellerbud-65534): withdrawBusinessOnboardingApplication
+ * is live on business_onboarding (deployed Step 25C). Step 26C-FE enables
+ * Business Directory (`/super-admin/people/businesses`) for the eight
+ * sa_reads Business Directory contracts. Step 26J enables Cash Pickup
+ * Requests (`/super-admin/operations/requests`) for the two sa_reads
+ * list/getAdminCashPickupRequest contracts (deployed Step 26I). Step 26N
+ * enables Walk-In and completed transactions for the eight live sa_reads
+ * list/get contracts. Step 26Y enables TellerBud Employees
+ * (`/super-admin/people/agents`) and its detail route. Step 27B enables
+ * Provinces & Cities in the local production allow-list. Step 27H.1 enables
+ * Device Allocation (`/super-admin/configuration/devices`) in the local
+ * production allow-list.
  */
 
 export const PRODUCTION_SUPER_ADMIN_HOME =
   '/super-admin/wallets/credit-customer-wallet' as const;
 
+/**
+ * Exact Super Admin path prefixes allowed in production builds.
+ * Detail/sub-routes under each prefix are included (e.g. onboarding/:id,
+ * customers/:id, vendors/:vendorId, service-modes/:serviceId,
+ * business-onboarding/:id/tablet-onboarding for activation,
+ * people/businesses/:id for Business Directory detail).
+ */
+export const PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES = [
+  PRODUCTION_SUPER_ADMIN_HOME,
+  '/super-admin/dashboard',
+  '/super-admin/operations/requests',
+  '/super-admin/walk-in-transactions',
+  '/super-admin/transactions/all',
+  '/super-admin/people/customers',
+  '/super-admin/people/agents',
+  '/super-admin/people/businesses',
+  '/super-admin/people/business-onboarding',
+  '/super-admin/configuration/vendors',
+  '/super-admin/configuration/vendor-eligibility',
+  '/super-admin/configuration/service-modes',
+  '/super-admin/configuration/revenue-split',
+  '/super-admin/configuration/revenue-split-settings',
+  '/super-admin/configuration/provinces-cities',
+  '/super-admin/configuration/devices',
+] as const;
+
+/**
+ * Wired Firebase SA routes with no live mock fallback, still blocked in
+ * production because required callables are absent on tellerbud-65534
+ * (Step 26B inventory). Do not merge into the live allow-list until each
+ * route’s full list/detail contract is deployed (see backend
+ * STEP26B_SA_OPS_NAMED_FUNCTION_RELEASE_PLAN.md). Cash Pickup Requests
+ * moved to PRODUCTION_LIVE after Step 26I function+index release.
+ * Walk-In and completed transactions moved to PRODUCTION_LIVE in Step 26N
+ * after the eight sa_reads contracts were live (Step 26M).
+ * TellerBud Employees moved to PRODUCTION_LIVE in Step 26Y after the six
+ * business_onboarding employee contracts were live.
+ * Provinces & Cities moved to PRODUCTION_LIVE in Step 27B after the five
+ * operating-city contracts were wired to a truthful Super Admin UI.
+ * Device Allocation moved to PRODUCTION_LIVE in Step 27H.1 after the seven
+ * global-device callables were wired to the Super Admin Device Allocation UI.
+ */
+export const PRODUCTION_DEFERRED_SUPER_ADMIN_PATH_PREFIXES = [] as const;
+
 export const PRODUCTION_ALLOWED_PATH_PREFIXES = [
   '/login',
-  PRODUCTION_SUPER_ADMIN_HOME,
+  ...PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES,
+  '/executive',
+  '/business-owner',
 ] as const;
 
 /** True for Vite production builds (`vite build`). */
@@ -21,15 +84,24 @@ export function isDemoUiEnabled(isProd: boolean = isProductionBuild()): boolean 
   return !isProd;
 }
 
+/**
+ * Live Business Owner / Business Admin portal entry on /login.
+ * Demo credentials remain gated by {@link isDemoUiEnabled}.
+ */
 export function isBusinessOwnerPortalEnabled(
-  isProd: boolean = isProductionBuild()
+  _isProd: boolean = isProductionBuild()
 ): boolean {
-  return !isProd;
+  return true;
+}
+
+function pathMatchesAllowedPrefix(path: string, prefix: string): boolean {
+  return path === prefix || path.startsWith(`${prefix}/`);
 }
 
 /**
  * Paths allowed when the production safety gate is active.
- * Exact match for credit wallet; `/login` and root handled separately by redirects.
+ * Live Owner / BA under `/business-owner`, Executive, login, and the live SA
+ * allow-list are permitted. Mock-only Admin URLs and website signup stay blocked.
  */
 export function isPathAllowedInProduction(
   pathname: string,
@@ -49,15 +121,18 @@ export function isPathAllowedInProduction(
     return true;
   }
 
-  if (
-    path === PRODUCTION_SUPER_ADMIN_HOME ||
-    path.startsWith(`${PRODUCTION_SUPER_ADMIN_HOME}/`)
-  ) {
+  if (path === '/executive' || path.startsWith('/executive/')) {
     return true;
   }
 
-  if (path === '/executive' || path.startsWith('/executive/')) {
+  if (path === '/business-owner' || path.startsWith('/business-owner/')) {
     return true;
+  }
+
+  for (const prefix of PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES) {
+    if (pathMatchesAllowedPrefix(path, prefix)) {
+      return true;
+    }
   }
 
   return false;
@@ -104,10 +179,10 @@ export function getPostAuthLandingPath(
   if (role === 'executive') {
     return '/executive/assignments';
   }
-  if (isProd) {
-    return '/login';
+  if (role === 'business_owner' || role === 'business_admin') {
+    return '/business-owner/dashboard';
   }
-  return '/business-owner/dashboard';
+  return '/login';
 }
 
 /**
@@ -128,6 +203,7 @@ export function getProductionBlockedRedirect(
     return null;
   }
 
+  // Website / Management signup flows stay off production hosting.
   if (isBusinessOwnerPath(path)) {
     return '/login';
   }

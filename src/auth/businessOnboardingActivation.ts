@@ -70,6 +70,13 @@ export function parseActivatePasscodeSetupDeliverySummary(
           message ||
           'Passcode setup email delivery is not configured yet.',
       };
+    case 'skipped_admin_initial_passcode':
+      return {
+        outcome,
+        message:
+          message ||
+          'Owner sign-in uses Admin-issued initial passcode. Passcode-setup email delivery was not attempted.',
+      };
     default:
       throw incompleteDeliveryError();
   }
@@ -155,6 +162,11 @@ export function passcodeSetupDeliveryOutcomeMessage(
       return (
         delivery.message ||
         'Business is active, but passcode setup email delivery is still pending (not configured).'
+      );
+    case 'skipped_admin_initial_passcode':
+      return (
+        delivery.message ||
+        'Owner sign-in uses Admin-issued initial passcode. Issue the Owner initial passcode next — email setup was not attempted.'
       );
     default:
       return 'Passcode setup email status is unknown.';

@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  ArrowLeft,
   Building2,
   Coins,
   Landmark,
@@ -22,6 +23,8 @@ import { ChargeRecord, ChargeStatus } from '../types/chargesCommissions';
 import { formatZmwListingAmount, formatZMW } from '../utils/formatters';
 import { sanitizeDateParam, getZambiaTodayString } from '../utils/dateUtils';
 import { useAuth } from '../context/AuthContext';
+import { isLiveFirebaseOwnerPortalSession } from '../auth/liveOwnerSession';
+import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
 
 const SERVICES_OPTIONS = [
   'All Services',
@@ -65,6 +68,9 @@ export const BusinessChargesRevenueDetailPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { currentUser } = useAuth();
+  const liveSaCharges = isLiveFirebaseSuperAdminSession(currentUser);
+  const liveOwnerCharges = isLiveFirebaseOwnerPortalSession(currentUser);
+  const liveChargesBlocked = liveSaCharges || liveOwnerCharges;
   const isBusinessOwner =
     currentUser?.role === 'business_owner' ||
     (typeof window !== 'undefined' && window.location.pathname.includes('/business-owner'));
@@ -74,11 +80,25 @@ export const BusinessChargesRevenueDetailPage: React.FC = () => {
   const selectedDate = useMemo(() => sanitizeDateParam(dateParam), [dateParam]);
 
   useEffect(() => {
-    document.title = 'Business Charges & Revenue Details | TellerBud Admin';
-  }, []);
+    document.title = liveChargesBlocked
+      ? 'Charges & Revenue Unavailable | TellerBud'
+      : 'Business Charges & Revenue Details | TellerBud Admin';
+  }, [liveChargesBlocked]);
 
   // Find business details for internal scoped data retrieval
   const business = useMemo(() => {
+    if (liveChargesBlocked) {
+      return {
+        id: businessId || '',
+        name: '',
+        ownerName: '',
+        ownerPhone: '',
+        city: '',
+        province: '',
+        associatedAgents: 0,
+        agentsOnline: 0,
+      };
+    }
     if (!businessId) return MOCK_BUSINESSES[0];
     const found = MOCK_BUSINESSES.find(
       (b) =>
@@ -107,10 +127,11 @@ export const BusinessChargesRevenueDetailPage: React.FC = () => {
       };
     }
     return MOCK_BUSINESSES[0];
-  }, [businessId]);
+  }, [businessId, liveChargesBlocked]);
 
   // Filter charge records belonging strictly to this business and selected date
   const businessChargeRecords = useMemo(() => {
+    if (liveChargesBlocked) return [];
     return MOCK_CHARGE_RECORDS.filter((rec) => {
       // 1. Authoritative Date Filter
       if (rec.rawDate !== selectedDate) {
@@ -126,7 +147,7 @@ export const BusinessChargesRevenueDetailPage: React.FC = () => {
       }
       return false;
     });
-  }, [business, selectedDate]);
+  }, [business, selectedDate, liveChargesBlocked]);
 
   // Filter States inside Detail Page (Service, Provider, Status only; Date from top header)
   const [selectedService, setSelectedService] = useState('All Services');
@@ -267,6 +288,48 @@ export const BusinessChargesRevenueDetailPage: React.FC = () => {
         );
     }
   };
+
+  if (liveChargesBlocked) {
+    const completedPath = liveOwnerCharges
+      ? '/business-owner/transactions/all'
+      : '/super-admin/transactions/all';
+    const backPath = liveOwnerCharges
+      ? '/business-owner/transactions/commissions'
+      : '/super-admin/transactions/commissions';
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
+          <h1 className="text-base font-bold text-[#102025]">
+            Business charges &amp; revenue unavailable
+          </h1>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            {liveOwnerCharges
+              ? 'Live Business Owner sessions cannot open prototype business charges, revenue KPIs, or CSV exports. A URL copied from demo cannot show demo amounts or totals here.'
+              : 'Live Super Admin sessions cannot open prototype business charges, revenue KPIs, or CSV exports. No mock business totals are shown for this deep link.'}
+          </p>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            Use{' '}
+            <Link
+              to={completedPath}
+              className="font-semibold text-[#0D93AA] underline"
+            >
+              Completed Cash Pickup
+            </Link>{' '}
+            for completed request facts only; saved reservationFee and
+            agentVisibleShare are not a commission ledger.
+          </p>
+          <button
+            type="button"
+            onClick={() => navigate(backPath)}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA] cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Back
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="h-full flex flex-col min-h-0 md:overflow-hidden overflow-y-auto p-3 sm:p-4 lg:p-5 gap-3 sm:gap-4 max-w-[1720px] w-full mx-auto">

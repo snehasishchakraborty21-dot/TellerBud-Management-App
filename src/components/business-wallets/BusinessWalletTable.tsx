@@ -27,8 +27,8 @@ interface BusinessWalletTableProps {
   onSort: (field: BusinessWalletSortField) => void;
   hasActiveFilters: boolean;
   onClearFilters: () => void;
-  onSuspendWallet: (wallet: BusinessGlobalWallet) => void;
-  onReactivateWallet: (wallet: BusinessGlobalWallet) => void;
+  onSuspendWallet?: (wallet: BusinessGlobalWallet) => void;
+  onReactivateWallet?: (wallet: BusinessGlobalWallet) => void;
 }
 
 export const BusinessWalletTable: React.FC<BusinessWalletTableProps> = ({
@@ -310,8 +310,8 @@ export const BusinessWalletTable: React.FC<BusinessWalletTableProps> = ({
                       <Eye size={15} />
                     </Link>
 
-                    {/* Suspend Icon (for Active wallet) */}
-                    {wallet.state === 'Active' && (
+                    {/* Suspend Icon (for Active wallet) — demo sessions only */}
+                    {wallet.state === 'Active' && onSuspendWallet && (
                       <button
                         type="button"
                         onClick={() => onSuspendWallet(wallet)}
@@ -323,8 +323,8 @@ export const BusinessWalletTable: React.FC<BusinessWalletTableProps> = ({
                       </button>
                     )}
 
-                    {/* Reactivate Icon (for Suspended wallet) */}
-                    {wallet.state === 'Suspended' && (
+                    {/* Reactivate Icon (for Suspended wallet) — demo sessions only */}
+                    {wallet.state === 'Suspended' && onReactivateWallet && (
                       <button
                         type="button"
                         onClick={() => onReactivateWallet(wallet)}

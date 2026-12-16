@@ -196,7 +196,15 @@ export const INITIAL_BOOTHS: Booth[] = [
   },
 ];
 
-export const INITIAL_USERS: OrgUser[] = [
+/**
+ * Local demo staff directory.
+ * `import.meta.env.PROD` is constant-folded by Vite, so production bundles
+ * keep an empty array and drop these rows, emails, hashes, and the shared
+ * passcode literal. Development and Vitest keep the 12 rows.
+ */
+export const INITIAL_USERS: OrgUser[] = import.meta.env.PROD
+  ? []
+  : [
   // Business Owner
   {
     id: 'USR-BO-001',

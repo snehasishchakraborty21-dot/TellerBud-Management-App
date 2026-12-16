@@ -7,7 +7,15 @@ import {
 } from '../types/customer';
 import { formatCustomerId } from '../utils/formatters';
 
-export const MOCK_REGISTERED_CUSTOMERS: CustomerRecord[] = [
+/**
+ * `import.meta.env.PROD` is constant-folded by Vite, so production bundles
+ * keep an empty customer list and drop these demo rows. Development and
+ * Vitest keep all 37 rows. Summary, lookup, phone, and filter helpers stay
+ * in both builds.
+ */
+export const MOCK_REGISTERED_CUSTOMERS: CustomerRecord[] = import.meta.env.PROD
+  ? []
+  : [
   {
     id: 'TB-CUS-001052',
     name: 'Mwamba Mulenga',

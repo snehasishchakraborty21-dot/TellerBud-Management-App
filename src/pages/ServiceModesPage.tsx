@@ -6,6 +6,9 @@ import { getStoredServiceModes } from '../data/mockServiceModes';
 import { ServiceModesSummaryCards } from '../components/serviceModes/ServiceModesSummaryCards';
 import { ServiceModesFilterBar } from '../components/serviceModes/ServiceModesFilterBar';
 import { ServiceModesTable } from '../components/serviceModes/ServiceModesTable';
+import { useAuth } from '../context/AuthContext';
+import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
+import { LiveAdminServiceModesDirectory } from '../components/serviceModes/LiveAdminServiceModesDirectory';
 
 const DEFAULT_FILTERS: ServiceModeFilters = {
   search: '',
@@ -23,6 +26,14 @@ const EXACT_SERVICE_ORDER = [
 ];
 
 export const ServiceModesPage: React.FC = () => {
+  const { currentUser } = useAuth();
+  if (isLiveFirebaseSuperAdminSession(currentUser)) {
+    return <LiveAdminServiceModesDirectory />;
+  }
+  return <DemoServiceModesPage />;
+};
+
+const DemoServiceModesPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
 

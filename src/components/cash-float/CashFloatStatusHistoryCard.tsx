@@ -48,7 +48,7 @@ export const CashFloatStatusHistoryCard: React.FC<CashFloatStatusHistoryCardProp
                 )}
               </div>
 
-              {/* Content: Event Name and Date/Time */}
+              {/* Content: Event Name, actor, and Date/Time (Africa/Lusaka) */}
               <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
                 <div>
                   <span
@@ -58,7 +58,17 @@ export const CashFloatStatusHistoryCard: React.FC<CashFloatStatusHistoryCardProp
                   >
                     {item.status}
                   </span>
-                  {item.reason && (
+                  {item.actor && (
+                    <p className="text-[11px] text-gray-500 mt-0.5 font-mono">
+                      By {item.actor}
+                    </p>
+                  )}
+                  {item.manualReference && (
+                    <p className="text-[11px] text-gray-500 mt-0.5">
+                      Manual reference: {item.manualReference}
+                    </p>
+                  )}
+                  {item.reason && !item.manualReference && (
                     <p className="text-[11px] text-gray-500 italic mt-0.5">
                       Reason: {item.reason}
                     </p>

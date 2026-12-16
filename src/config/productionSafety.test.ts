@@ -5,8 +5,12 @@ import {
   getPostAuthLandingPath,
   getProductionBlockedRedirect,
   isBusinessOwnerPath,
+  isBusinessOwnerPortalEnabled,
   isDemoUiEnabled,
+  isMockBackedAdminPath,
   isPathAllowedInProduction,
+  PRODUCTION_DEFERRED_SUPER_ADMIN_PATH_PREFIXES,
+  PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES,
   PRODUCTION_SUPER_ADMIN_HOME,
 } from './productionSafety';
 import { attemptDemoBusinessLogin } from '../auth/demoBusinessAuth';
@@ -20,32 +24,127 @@ describe('production path allow-list', () => {
     expect(isPathAllowedInProduction('/', true)).toBe(true);
   });
 
-  it('blocks mock-backed Admin URLs when entered directly in production', () => {
-    expect(isPathAllowedInProduction('/super-admin/dashboard', true)).toBe(
-      false
-    );
+  it('allows Business Onboarding review/activation/passcode routes in production', () => {
     expect(
-      isPathAllowedInProduction('/super-admin/wallets/customers', true)
-    ).toBe(false);
+      isPathAllowedInProduction('/super-admin/people/business-onboarding', true)
+    ).toBe(true);
     expect(
-      isPathAllowedInProduction('/super-admin/wallets/ledger', true)
-    ).toBe(false);
+      isPathAllowedInProduction(
+        '/super-admin/people/business-onboarding/app-1',
+        true
+      )
+    ).toBe(true);
     expect(
-      getProductionBlockedRedirect('/super-admin/dashboard', true, true)
-    ).toBe(PRODUCTION_SUPER_ADMIN_HOME);
+      isPathAllowedInProduction(
+        '/super-admin/people/business-onboarding/app-1/tablet-onboarding',
+        true
+      )
+    ).toBe(true);
     expect(
-      getProductionBlockedRedirect('/super-admin/dashboard', false, true)
-    ).toBe('/login');
+      getProductionBlockedRedirect(
+        '/super-admin/people/business-onboarding',
+        true,
+        true
+      )
+    ).toBeNull();
   });
 
-  it('blocks Business Owner routes in production', () => {
-    expect(isBusinessOwnerPath('/business-owner/dashboard')).toBe(true);
-    expect(isPathAllowedInProduction('/business-owner/dashboard', true)).toBe(
+  it('allows the nine sa_reads UI surfaces in production', () => {
+    const surfaces = [
+      '/super-admin/dashboard',
+      '/super-admin/people/customers',
+      '/super-admin/people/customers/cust-1',
+      '/super-admin/configuration/vendors',
+      '/super-admin/configuration/vendors/AIRTEL-ZM',
+      '/super-admin/configuration/vendor-eligibility',
+      '/super-admin/configuration/service-modes',
+      '/super-admin/configuration/service-modes/cashPickup',
+      '/super-admin/configuration/revenue-split',
+      '/super-admin/configuration/revenue-split-settings',
+    ];
+    for (const path of surfaces) {
+      expect(isPathAllowedInProduction(path, true)).toBe(true);
+      expect(getProductionBlockedRedirect(path, true, true)).toBeNull();
+    }
+  });
+
+  it('allows Business Directory list and detail routes in production', () => {
+    expect(
+      isPathAllowedInProduction('/super-admin/people/businesses', true)
+    ).toBe(true);
+    expect(
+      isPathAllowedInProduction(
+        '/super-admin/people/businesses/TB-BIZ-000001',
+        true
+      )
+    ).toBe(true);
+    expect(
+      getProductionBlockedRedirect('/super-admin/people/businesses', true, true)
+    ).toBeNull();
+  });
+
+  it('allows Cash Pickup Requests list route in production (Step 26J)', () => {
+    expect(
+      isPathAllowedInProduction('/super-admin/operations/requests', true)
+    ).toBe(true);
+    expect(
+      isPathAllowedInProduction(
+        '/super-admin/operations/requests/TB-CPR-000100',
+        true
+      )
+    ).toBe(true);
+    expect(
+      getProductionBlockedRedirect(
+        '/super-admin/operations/requests',
+        true,
+        true
+      )
+    ).toBeNull();
+    expect(isMockBackedAdminPath('/super-admin/operations/requests', true)).toBe(
       false
     );
+  });
+
+  it('blocks mock-only and unfinished financial Admin URLs in production', () => {
+    const blocked = [
+      '/super-admin/wallets/customers',
+      '/super-admin/wallets/ledger',
+      '/super-admin/wallets/customer-withdrawals',
+      '/super-admin/wallets/add-funds',
+      '/super-admin/wallets/reconciliation',
+      '/super-admin/transactions/commissions',
+      '/super-admin/operations/agent-to-agent-liquidity',
+      '/super-admin/configuration/notifications',
+      '/super-admin/configuration/settings',
+      '/super-admin/mobile-money-transactions',
+    ];
+    for (const path of blocked) {
+      expect(isPathAllowedInProduction(path, true)).toBe(false);
+      expect(isMockBackedAdminPath(path, true)).toBe(true);
+    }
+    expect(
+      getProductionBlockedRedirect('/super-admin/wallets/customers', true, true)
+    ).toBe(PRODUCTION_SUPER_ADMIN_HOME);
+    expect(
+      getProductionBlockedRedirect('/super-admin/wallets/customers', false, true)
+    ).toBe('/login');
+    // Allowed live surfaces are not redirected by the path gate (auth still applies).
+    expect(
+      getProductionBlockedRedirect('/super-admin/dashboard', false, true)
+    ).toBeNull();
+  });
+
+  it('allows live Business Owner routes in production and blocks signup', () => {
+    expect(isBusinessOwnerPath('/business-owner/dashboard')).toBe(true);
+    expect(isPathAllowedInProduction('/business-owner/dashboard', true)).toBe(
+      true
+    );
+    expect(
+      isPathAllowedInProduction('/business-owner/organization/users', true)
+    ).toBe(true);
     expect(
       getProductionBlockedRedirect('/business-owner/dashboard', false, true)
-    ).toBe('/login');
+    ).toBeNull();
     expect(
       getProductionBlockedRedirect('/business-signup', false, true)
     ).toBe('/login');
@@ -62,20 +161,230 @@ describe('production path allow-list', () => {
     expect(isDemoUiEnabled(false)).toBe(true);
     expect(assertDemoOperationalActionsAllowed(false)).toBe(true);
   });
+
+  it('documents the live Super Admin prefix allow-list', () => {
+    expect(PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES).toContain(
+      PRODUCTION_SUPER_ADMIN_HOME
+    );
+    expect(PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES).toContain(
+      '/super-admin/people/business-onboarding'
+    );
+    expect(PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES).toContain(
+      '/super-admin/people/businesses'
+    );
+    expect(PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES).toContain(
+      '/super-admin/dashboard'
+    );
+    expect(PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES).toContain(
+      '/super-admin/operations/requests'
+    );
+    expect(PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES).toContain(
+      '/super-admin/walk-in-transactions'
+    );
+    expect(PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES).toContain(
+      '/super-admin/transactions/all'
+    );
+    expect(PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES).toContain(
+      '/super-admin/people/agents'
+    );
+    expect(PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES).toContain(
+      '/super-admin/configuration/provinces-cities'
+    );
+    expect(PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES).toContain(
+      '/super-admin/configuration/devices'
+    );
+  });
+
+  it('allows TellerBud Employees list and detail routes in production', () => {
+    expect(
+      isPathAllowedInProduction('/super-admin/people/agents', true)
+    ).toBe(true);
+    expect(
+      isPathAllowedInProduction(
+        '/super-admin/people/agents/TB-EMP-000001',
+        true
+      )
+    ).toBe(true);
+    expect(
+      getProductionBlockedRedirect('/super-admin/people/agents', true, true)
+    ).toBeNull();
+    expect(
+      getProductionBlockedRedirect(
+        '/super-admin/people/agents/TB-EMP-000001',
+        true,
+        true
+      )
+    ).toBeNull();
+    expect(isMockBackedAdminPath('/super-admin/people/agents', true)).toBe(
+      false
+    );
+    expect(
+      isMockBackedAdminPath('/super-admin/people/agents/TB-EMP-000001', true)
+    ).toBe(false);
+    expect(PRODUCTION_DEFERRED_SUPER_ADMIN_PATH_PREFIXES).not.toContain(
+      '/super-admin/people/agents'
+    );
+  });
+
+  it('allows provinces-cities and devices in the local production allow-list', () => {
+    expect(PRODUCTION_DEFERRED_SUPER_ADMIN_PATH_PREFIXES).toEqual([]);
+    expect(
+      isPathAllowedInProduction('/super-admin/configuration/devices', true)
+    ).toBe(true);
+    expect(
+      getProductionBlockedRedirect(
+        '/super-admin/configuration/devices',
+        true,
+        true
+      )
+    ).toBeNull();
+    expect(
+      isMockBackedAdminPath('/super-admin/configuration/devices', true)
+    ).toBe(false);
+    expect(PRODUCTION_DEFERRED_SUPER_ADMIN_PATH_PREFIXES).not.toContain(
+      '/super-admin/configuration/devices'
+    );
+    expect(
+      isPathAllowedInProduction(
+        '/super-admin/configuration/devices-archive',
+        true
+      )
+    ).toBe(false);
+    expect(
+      isPathAllowedInProduction(
+        '/super-admin/configuration/provinces-cities',
+        true
+      )
+    ).toBe(true);
+    expect(
+      getProductionBlockedRedirect(
+        '/super-admin/configuration/provinces-cities',
+        true,
+        true
+      )
+    ).toBeNull();
+    expect(
+      isMockBackedAdminPath('/super-admin/configuration/provinces-cities', true)
+    ).toBe(false);
+    expect(PRODUCTION_DEFERRED_SUPER_ADMIN_PATH_PREFIXES).not.toContain(
+      '/super-admin/configuration/provinces-cities'
+    );
+    expect(isPathAllowedInProduction('/super-admin/walk-in-transactions', true)).toBe(
+      true
+    );
+    expect(
+      isPathAllowedInProduction(
+        '/super-admin/walk-in-transactions/TB-WLK-000001',
+        true
+      )
+    ).toBe(true);
+    expect(isPathAllowedInProduction('/super-admin/transactions/all', true)).toBe(
+      true
+    );
+    expect(
+      isPathAllowedInProduction(
+        '/super-admin/transactions/all/req-done-1',
+        true
+      )
+    ).toBe(true);
+    expect(PRODUCTION_DEFERRED_SUPER_ADMIN_PATH_PREFIXES).not.toContain(
+      '/super-admin/people/businesses'
+    );
+    expect(PRODUCTION_DEFERRED_SUPER_ADMIN_PATH_PREFIXES).not.toContain(
+      '/super-admin/operations/requests'
+    );
+    for (const prefix of PRODUCTION_DEFERRED_SUPER_ADMIN_PATH_PREFIXES) {
+      expect(PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES).not.toContain(prefix);
+      expect(isPathAllowedInProduction(prefix, true)).toBe(false);
+      expect(isPathAllowedInProduction(`${prefix}/detail-1`, true)).toBe(false);
+      expect(isMockBackedAdminPath(prefix, true)).toBe(true);
+    }
+  });
+});
+
+describe('production portal gates', () => {
+  it('enables Business Owner portal entry while keeping demo UI off in production', () => {
+    expect(isBusinessOwnerPortalEnabled(true)).toBe(true);
+    expect(isBusinessOwnerPortalEnabled(false)).toBe(true);
+    expect(isDemoUiEnabled(true)).toBe(false);
+    expect(assertDemoOperationalActionsAllowed(true)).toBe(false);
+  });
 });
 
 describe('production navigation', () => {
-  it('Super Admin production nav only exposes Credit Customer Wallet', () => {
-    const nav = getNavigationConfigForRole('super_admin', true);
+  it('Super Admin production nav exposes live SA surfaces and hides mock wallets', () => {
+    const nav = getNavigationConfigForRole('super_admin', true, 'firebase');
     const paths = nav.flatMap((g) =>
       g.items.flatMap((item) => [
         item.path,
         ...(item.children?.map((c) => c.path) ?? []),
       ])
     );
-    expect(paths).toEqual([PRODUCTION_SUPER_ADMIN_HOME]);
-    expect(paths).not.toContain('/super-admin/dashboard');
+    expect(paths).toContain(PRODUCTION_SUPER_ADMIN_HOME);
+    expect(paths).toContain('/super-admin/dashboard');
+    expect(paths).toContain('/super-admin/people/customers');
+    expect(paths).toContain('/super-admin/people/business-onboarding');
+    expect(paths).toContain('/super-admin/people/businesses');
+    expect(paths).toContain('/super-admin/operations/requests');
+    expect(paths).toContain('/super-admin/configuration/vendors');
+    expect(paths).toContain('/super-admin/configuration/vendor-eligibility');
+    expect(paths).toContain('/super-admin/configuration/service-modes');
+    expect(paths).toContain('/super-admin/configuration/revenue-split');
     expect(paths).not.toContain('/super-admin/wallets/customers');
+    expect(paths).not.toContain('/super-admin/wallets/ledger');
+    expect(paths).toContain('/super-admin/people/agents');
+    expect(paths).toContain('/super-admin/configuration/devices');
+    expect(paths).toContain('/super-admin/walk-in-transactions');
+    expect(paths).toContain('/super-admin/transactions/all');
+    expect(paths).toContain('/super-admin/configuration/provinces-cities');
+    const employees = nav
+      .flatMap((group) => group.items)
+      .find((item) => item.path === '/super-admin/people/agents');
+    expect(employees?.label).toBe('TellerBud Employees');
+  });
+
+  it('keeps Owner and Business Admin agent routes on the business portal', () => {
+    const ownerNav = getNavigationConfigForRole(
+      'business_owner',
+      true,
+      'firebase'
+    );
+    const ownerAgents = ownerNav
+      .flatMap((group) => group.items)
+      .find((item) => item.id === 'agents');
+    expect(ownerAgents?.label).toBe('Agents');
+    expect(ownerAgents?.path).toBe('/business-owner/agents');
+    expect(
+      ownerNav.flatMap((group) => group.items.map((item) => item.path))
+    ).not.toContain('/super-admin/people/agents');
+
+    const adminNav = getNavigationConfigForRole(
+      'business_admin',
+      true,
+      'firebase'
+    );
+    const adminAgents = adminNav
+      .flatMap((group) => group.items)
+      .find((item) => item.id === 'agents');
+    expect(adminAgents?.label).toBe('Agents');
+    expect(adminAgents?.path).toBe('/business-owner/agents');
+    expect(
+      adminNav.flatMap((group) => group.items.map((item) => item.path))
+    ).not.toContain('/super-admin/people/agents');
+
+    expect(isPathAllowedInProduction('/business-owner/agents', true)).toBe(true);
+    expect(
+      isPathAllowedInProduction('/business-owner/agents/TB-AGT-000001', true)
+    ).toBe(true);
+    expect(
+      isPathAllowedInProduction('/business-owner/people/agents', true)
+    ).toBe(true);
+    expect(
+      isPathAllowedInProduction(
+        '/business-owner/people/agents/TB-AGT-000001',
+        true
+      )
+    ).toBe(true);
   });
 
   it('development Super Admin nav keeps dashboard and mock sections', () => {
@@ -86,8 +395,12 @@ describe('production navigation', () => {
     expect(paths).toContain('/super-admin/wallets/customers');
   });
 
-  it('production Business Owner nav is empty', () => {
-    expect(getNavigationConfigForRole('business_owner', true)).toEqual([]);
+  it('production Business Owner nav exposes live Owner destinations', () => {
+    const nav = getNavigationConfigForRole('business_owner', true, 'firebase');
+    const paths = nav.flatMap((g) => g.items.map((item) => item.path));
+    expect(paths.length).toBeGreaterThan(0);
+    expect(paths).toContain('/business-owner/dashboard');
+    expect(paths).toContain('/business-owner/operations/live');
   });
 });
 
@@ -101,8 +414,13 @@ describe('post-auth landing', () => {
     );
   });
 
-  it('does not land Business Owner on a BO dashboard in production', () => {
-    expect(getPostAuthLandingPath('business_owner', true)).toBe('/login');
+  it('lands Business Owner and Business Admin on the Owner dashboard in production', () => {
+    expect(getPostAuthLandingPath('business_owner', true)).toBe(
+      '/business-owner/dashboard'
+    );
+    expect(getPostAuthLandingPath('business_admin', true)).toBe(
+      '/business-owner/dashboard'
+    );
     expect(getPostAuthLandingPath('business_owner', false)).toBe(
       '/business-owner/dashboard'
     );

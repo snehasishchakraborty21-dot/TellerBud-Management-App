@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import { Link, useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   ArrowLeft,
   Search,
@@ -29,12 +29,17 @@ import {
 } from '../data/mockChargesCommissionsData';
 import { AgentTransactionRevenueRecord } from '../types/chargesCommissions';
 import { formatZMW } from '../utils/formatters';
+import { isLiveFirebaseOwnerPortalSession } from '../auth/liveOwnerSession';
+import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
 
 export const AgentRevenueDetailPage: React.FC = () => {
   const { agentId } = useParams<{ agentId: string }>();
   const navigate = useNavigate();
   const location = useLocation();
   const { currentUser } = useAuth();
+  const liveSaCharges = isLiveFirebaseSuperAdminSession(currentUser);
+  const liveOwnerCharges = isLiveFirebaseOwnerPortalSession(currentUser);
+  const liveChargesBlocked = liveSaCharges || liveOwnerCharges;
 
   // Logged-in business owner's business ID
   const currentBusinessId = currentUser?.businessId || 'BIZ-LUS-001';
@@ -67,7 +72,7 @@ export const AgentRevenueDetailPage: React.FC = () => {
 
   // Find the agent by unique Agent ID
   const agent: BusinessAgentRevenueConfig | undefined = useMemo(() => {
-    if (!agentId) return undefined;
+    if (liveChargesBlocked || !agentId) return undefined;
     const cleanId = agentId.trim().toLowerCase();
     return MOCK_BUSINESS_AGENTS.find(
       (a) =>
@@ -75,7 +80,7 @@ export const AgentRevenueDetailPage: React.FC = () => {
         a.agentId.replace('-01', '').toLowerCase() === cleanId ||
         cleanId.startsWith(a.agentId.toLowerCase())
     );
-  }, [agentId]);
+  }, [agentId, liveChargesBlocked]);
 
   // Security check: Verify tenant isolation
   const isAgentInBusiness = useMemo(() => {
@@ -287,6 +292,48 @@ export const AgentRevenueDetailPage: React.FC = () => {
       });
     }
   };
+
+  if (liveChargesBlocked) {
+    const completedPath = liveOwnerCharges
+      ? '/business-owner/transactions/all'
+      : '/super-admin/transactions/all';
+    const backPath = liveOwnerCharges
+      ? '/business-owner/transactions/commissions'
+      : '/super-admin/transactions/commissions';
+    return (
+      <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
+          <h1 className="text-base font-bold text-[#102025]">
+            Agent revenue detail unavailable
+          </h1>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            {liveOwnerCharges
+              ? 'Live Business Owner sessions cannot open prototype agent revenue, commission, or export views. A URL copied from demo cannot show demo revenue or fee totals here.'
+              : 'Live Super Admin sessions cannot open prototype agent revenue, commission, or export views. No mock agent totals are shown for this deep link.'}
+          </p>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            Use{' '}
+            <Link
+              to={completedPath}
+              className="font-semibold text-[#0D93AA] underline"
+            >
+              Completed Cash Pickup
+            </Link>{' '}
+            for completed request facts only; saved reservationFee and
+            agentVisibleShare are not a commission ledger.
+          </p>
+          <button
+            type="button"
+            onClick={() => navigate(backPath)}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA] cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Back
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   // 1. Loading State
   if (isLoading) {

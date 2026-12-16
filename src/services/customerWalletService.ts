@@ -1,6 +1,11 @@
 import { CustomerWalletRecord, WalletAccountState } from '../types/customerWallet';
 import { MOCK_CUSTOMER_WALLETS } from '../data/mockCustomerWalletData';
 import { assertDemoOperationalActionsAllowed } from '../config/productionSafety';
+import {
+  refuseLiveFirebaseMockCustomerWalletRead,
+  refuseLiveFirebaseMockFinancialMutation,
+} from '../auth/liveFinancialSession';
+import type { AuthSource } from '../types/auth';
 
 const STORAGE_KEY = 'tellerbud_customer_wallets_v1';
 
@@ -85,11 +90,22 @@ class CustomerWalletService {
     this.listeners.forEach((l) => l());
   }
 
-  public getWallets(): CustomerWalletRecord[] {
+  public getWallets(
+    session?: { authSource?: AuthSource } | null
+  ): CustomerWalletRecord[] {
+    if (refuseLiveFirebaseMockCustomerWalletRead(session)) {
+      return [];
+    }
     return [...this.wallets];
   }
 
-  public getWalletById(walletId: string): CustomerWalletRecord | undefined {
+  public getWalletById(
+    walletId: string,
+    session?: { authSource?: AuthSource } | null
+  ): CustomerWalletRecord | undefined {
+    if (refuseLiveFirebaseMockCustomerWalletRead(session)) {
+      return undefined;
+    }
     const clean = (walletId || '').trim().toUpperCase();
     return this.wallets.find(
       (w) => w.walletId.toUpperCase() === clean || w.customerId.toUpperCase() === clean
@@ -99,8 +115,12 @@ class CustomerWalletService {
   public suspendWallet(
     walletId: string,
     reason: string,
-    actingAdmin: string = 'Sililo Lubinda (Admin)'
+    actingAdmin: string = 'Sililo Lubinda (Admin)',
+    session?: { authSource?: AuthSource } | null
   ): boolean {
+    if (refuseLiveFirebaseMockFinancialMutation(session)) {
+      return false;
+    }
     if (!assertDemoOperationalActionsAllowed()) {
       return false;
     }
@@ -137,8 +157,12 @@ class CustomerWalletService {
 
   public reactivateWallet(
     walletId: string,
-    actingAdmin: string = 'Sililo Lubinda (Admin)'
+    actingAdmin: string = 'Sililo Lubinda (Admin)',
+    session?: { authSource?: AuthSource } | null
   ): boolean {
+    if (refuseLiveFirebaseMockFinancialMutation(session)) {
+      return false;
+    }
     if (!assertDemoOperationalActionsAllowed()) {
       return false;
     }

@@ -1,6 +1,14 @@
 import { BusinessOnboardingApplication } from '../types/businessOnboarding';
 
-export const INITIAL_MOCK_ONBOARDING_APPLICATIONS: BusinessOnboardingApplication[] = [
+/**
+ * `import.meta.env.PROD` is constant-folded by Vite, so production bundles
+ * keep an empty list and drop these demo applications. Development and Vitest
+ * keep all 14 rows. Types and live onboarding callables stay unchanged.
+ */
+export const INITIAL_MOCK_ONBOARDING_APPLICATIONS: BusinessOnboardingApplication[] =
+  import.meta.env.PROD
+    ? []
+    : [
   // 1. Fresh New Test Application 1 (Today, 05 Oct 2026 at 09:45 CAT)
   {
     id: 'app_biz_onb_1011',

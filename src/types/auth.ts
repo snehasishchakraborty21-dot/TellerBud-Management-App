@@ -19,6 +19,8 @@ export interface AuthenticatedUser {
   businessName?: string;
   /** Stable Owner ID from backend session (e.g. TB-BOO-…); never a secret. */
   businessOwnerId?: string;
+  /** Stable Business Admin public ID from backend session (e.g. TB-BAD-…); never a secret. */
+  businessAdminId?: string;
   initials: string;
   accountStatus: 'Active' | 'Suspended' | 'Pending';
   authSource?: AuthSource;

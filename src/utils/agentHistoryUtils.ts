@@ -5,10 +5,17 @@ import {
   CashFloatRequest,
   AgentToAgentRequest,
 } from '../types/admin';
+import {
+  LIVE_PORTAL_MOCK_AGENT_HISTORY_BLOCKED_MESSAGE,
+  refuseLiveFirebaseMockAgentHistoryRead,
+} from '../auth/liveFinancialSession';
+import type { AuthSource } from '../types/auth';
 import { MOCK_WALK_IN_TRANSACTIONS } from '../data/mockWalkInData';
 import { MOCK_CASH_FLOAT_REQUESTS } from '../data/mockCashFloatData';
 import { MOCK_AGENT_LIQUIDITY_REQUESTS } from '../data/mockAgentLiquidityData';
 import { MOCK_LIVE_PICKUP_OPERATIONS } from '../data/mockAdminData';
+
+type SessionAuth = { authSource?: AuthSource } | null | undefined;
 
 export interface AgentOperationalRecord {
   id: string;
@@ -21,6 +28,16 @@ export interface AgentOperationalRecord {
   status: string;
   serviceCategory?: string;
 }
+
+/**
+ * Discriminated result so live sessions cannot be mistaken for “no activity”.
+ * `available: false` means history is unavailable (no scoped contract), not empty.
+ */
+export type AgentOperationalHistoryResult =
+  | { available: true; records: AgentOperationalRecord[] }
+  | { available: false; message: string };
+
+export { LIVE_PORTAL_MOCK_AGENT_HISTORY_BLOCKED_MESSAGE };
 
 /**
  * Format timestamp / ISO string / Date into "28 Sep 2026, 11:15 AM"
@@ -168,9 +185,21 @@ function generateHistoricalRecordsForAgent(agent: AgentRecord): AgentOperational
 
 /**
  * Aggregates all operational history records for a given agent across datasets,
- * sorted newest to oldest.
+ * sorted newest to oldest. Live Firebase sessions are refused with
+ * `available: false` (never an empty “no activity” list).
  */
-export function getAgentOperationalHistory(agent: AgentRecord): AgentOperationalRecord[] {
+export function getAgentOperationalHistory(
+  agent: AgentRecord,
+  session?: SessionAuth
+): AgentOperationalHistoryResult {
+  const liveBlock = refuseLiveFirebaseMockAgentHistoryRead(session);
+  if (liveBlock) {
+    return {
+      available: false,
+      message: liveBlock.error,
+    };
+  }
+
   const aggregated: AgentOperationalRecord[] = [];
   const seenRefs = new Set<string>();
 
@@ -311,5 +340,5 @@ export function getAgentOperationalHistory(agent: AgentRecord): AgentOperational
   // Sort newest to oldest
   aggregated.sort((a, b) => b.rawTimestamp - a.rawTimestamp);
 
-  return aggregated;
+  return { available: true, records: aggregated };
 }

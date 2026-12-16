@@ -121,6 +121,7 @@ class BusinessOnboardingService {
     const moreInfoRequired = apps.filter((a) => a.status === 'More Information Required').length;
     const rejected = apps.filter((a) => a.status === 'Rejected').length;
     const returnedForCorrection = apps.filter((a) => a.status === 'Returned for Correction').length;
+    const withdrawn = apps.filter((a) => a.status === 'Withdrawn').length;
 
     // Attention count for navigation badge: applications needing admin action
     const attentionCount = pendingReview + readyForActivation + returnedForCorrection;
@@ -135,6 +136,7 @@ class BusinessOnboardingService {
       moreInfoRequired,
       rejected,
       returnedForCorrection,
+      withdrawn,
       attentionCount,
     };
   }

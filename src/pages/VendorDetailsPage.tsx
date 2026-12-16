@@ -23,8 +23,19 @@ import { EditVendorModal } from '../components/vendors/EditVendorModal';
 import { DeactivateVendorDialog } from '../components/vendors/DeactivateVendorDialog';
 import { DeleteVendorModal } from '../components/vendors/DeleteVendorModal';
 import { VendorDetailData } from '../types/vendor';
+import { useAuth } from '../context/AuthContext';
+import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
+import { LiveAdminVendorDetail } from '../components/vendors/LiveAdminVendorDetail';
 
 export const VendorDetailsPage: React.FC = () => {
+  const { currentUser } = useAuth();
+  if (isLiveFirebaseSuperAdminSession(currentUser)) {
+    return <LiveAdminVendorDetail />;
+  }
+  return <DemoVendorDetailsPage />;
+};
+
+const DemoVendorDetailsPage: React.FC = () => {
   const { vendorId } = useParams<{ vendorId: string }>();
   const navigate = useNavigate();
   const {

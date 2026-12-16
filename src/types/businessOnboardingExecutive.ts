@@ -9,6 +9,23 @@ export interface BusinessOnboardingExecutiveAppointment {
   appointmentNotes?: string;
 }
 
+/**
+ * Allowlisted website submission snapshot from
+ * `getBusinessOnboardingExecutiveAssignment` (read-only Step 1 prefill).
+ */
+export interface BusinessOnboardingExecutiveWebsiteSummary {
+  ownerFullName: string | null;
+  businessName: string | null;
+  email: string | null;
+  phone: string | null;
+  operatingCities: string[];
+  cityLocations: Record<string, string>;
+  numberOfAgents: number | null;
+  selectedProviders: string[];
+  submittedAt: string | null;
+  additionalInformation: string | null;
+}
+
 /** Response from us-central1 `getBusinessOnboardingExecutiveAssignment`. */
 export interface GetBusinessOnboardingExecutiveAssignmentResponse {
   applicationId: string;
@@ -20,6 +37,12 @@ export interface GetBusinessOnboardingExecutiveAssignmentResponse {
    * otherwise null. Missing or blank API values normalize to null.
    */
   correctionNotes: string | null;
+  /** Allocated TB-BIZ id after approval; null when missing. */
+  businessId: string | null;
+  /** Allocated TB-BOO id after approval; null when missing. */
+  businessOwnerId: string | null;
+  /** Website submission snapshot for tablet prefill (never invents values). */
+  websiteData: BusinessOnboardingExecutiveWebsiteSummary;
 }
 
 /** Default / max page sizes for `listMyBusinessOnboardingAssignments`. */

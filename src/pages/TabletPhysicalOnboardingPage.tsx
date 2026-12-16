@@ -48,11 +48,12 @@ import {
   uploadBusinessOnboardingPacraDocument,
 } from '../services/businessOnboardingEvidenceService';
 import {
+  buildLiveExecutiveTabletDraft,
   emptyTabletDraft,
   isExecutiveEditableApplicationStatus,
   mapBusinessOnboardingExecutiveError,
-  mapServerDraftToTabletDraft,
 } from '../auth/businessOnboardingExecutive';
+import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
 import {
   BUSINESS_ONBOARDING_TERMS_VERSION,
   cameraTargetToEvidenceType,
@@ -142,6 +143,7 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
   const { currentUser } = useAuth();
   const isExecutivePortalRoute = location.pathname.startsWith('/executive/');
   const assignmentsHomePath = '/executive/assignments';
+  const blockLiveSaMockPreview = isLiveFirebaseSuperAdminSession(currentUser);
 
   const [liveExecutiveMode, setLiveExecutiveMode] = useState(false);
   const [bootstrapLoading, setBootstrapLoading] = useState(true);
@@ -187,7 +189,9 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
   const evidenceRef = useRef<GetBusinessOnboardingEvidenceResponse | null>(null);
 
   const [application, setApplication] = useState<BusinessOnboardingApplication | null>(() =>
-    id ? businessOnboardingService.getApplicationById(id) || null : null
+    blockLiveSaMockPreview || !id
+      ? null
+      : businessOnboardingService.getApplicationById(id) || null
   );
 
   const [currentStep, setCurrentStep] = useState<number>(1);
@@ -198,9 +202,11 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
 
   // Form states initialized from prefilled data or existing draft
   const [draft, setDraft] = useState<DigitalOnboardingDraft>(() =>
-    buildMockDraft(
-      id ? businessOnboardingService.getApplicationById(id) || null : null
-    )
+    blockLiveSaMockPreview || !id
+      ? emptyTabletDraft()
+      : buildMockDraft(
+          businessOnboardingService.getApplicationById(id) || null
+        )
   );
 
   const [error, setError] = useState<string | null>(null);
@@ -217,6 +223,8 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
 
   // E-Signature Canvas
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  /** Ref tracks stroke state synchronously — React state alone drops fast mousemove strokes. */
+  const isDrawingRef = useRef(false);
   const [isDrawing, setIsDrawing] = useState(false);
   const [hasSignature, setHasSignature] = useState(false);
   /** When true, show the pad even if a server signature receipt already exists. */
@@ -771,7 +779,18 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
           setBootstrapLoading(false);
           return;
         }
-        // Super Admin / local preview path (mock). Live tablet requires Executive claim.
+        // Live Firebase Super Admin: never fall through to mock draft / save / submit.
+        if (isLiveFirebaseSuperAdminSession(currentUser)) {
+          setLiveExecutiveMode(false);
+          setApplication(null);
+          setDraft(emptyTabletDraft());
+          setBootstrapError(
+            'Mock tablet onboarding preview is not available in a live Super Admin session. Field capture uses Executive Firebase assignment-scoped callables.'
+          );
+          setBootstrapLoading(false);
+          return;
+        }
+        // Local / demo Super Admin preview path (mock). Live tablet requires Executive claim.
         const mock = businessOnboardingService.getApplicationById(id) || null;
         setLiveExecutiveMode(false);
         setApplication(mock);
@@ -805,16 +824,23 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
           );
           if (cancelled) return;
           setDraftRevision(draftRes.revision);
-          const mapped = mapServerDraftToTabletDraft(draftRes.draft);
+          const mapped = buildLiveExecutiveTabletDraft({
+            serverDraft: draftRes.draft,
+            websiteData: nextAssignment.websiteData,
+            savedAt: draftRes.savedAt,
+          });
           if (mapped.ownerNrcNumber) {
             mapped.ownerNrcNumber = formatZambianNrc(mapped.ownerNrcNumber);
           }
-          if (draftRes.savedAt) mapped.lastSavedAt = draftRes.savedAt;
           setDraft(mapped);
           setCurrentStep(mapped.currentStep || 1);
         } else {
-          // Read-only statuses still show assignment + saved evidence; draft text may be unavailable.
-          setDraft(emptyTabletDraft());
+          // Read-only statuses still show assignment + website prefill; draft text may be unavailable.
+          const readonlyPrefill = buildLiveExecutiveTabletDraft({
+            serverDraft: {},
+            websiteData: nextAssignment.websiteData,
+          });
+          setDraft(readonlyPrefill);
           setCurrentStep(1);
         }
 
@@ -835,7 +861,7 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [id, isExecutivePortalRoute]);
+  }, [id, isExecutivePortalRoute, currentUser]);
 
   useEffect(() => {
     if (liveExecutiveMode) return;
@@ -925,9 +951,10 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
     }
   };
 
-  // Auto save draft whenever step or critical state changes
-  const handleSaveDraft = async () => {
-    if (isReadOnly || isSavingDraft || isSubmitting) return;
+  // Auto save draft whenever step or critical state changes.
+  // Returns false when live save fails so step navigation can stay put.
+  const handleSaveDraft = async (): Promise<boolean> => {
+    if (isReadOnly || isSavingDraft || isSubmitting) return false;
     const updated = {
       ...draft,
       currentStep,
@@ -946,19 +973,27 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
         setDraftRevision(saved.revision);
         setDraft((prev) => ({ ...prev, lastSavedAt: saved.savedAt }));
         showToast('Draft saved.');
+        return true;
       } catch (err) {
         const mapped = mapBusinessOnboardingExecutiveError(err);
         setError(mapped.message);
         if (mapped.kind === 'aborted') {
           showToast('Draft revision conflict — refresh to continue.');
         }
+        return false;
       } finally {
         setIsSavingDraft(false);
       }
-      return;
     }
 
-    if (!application) return;
+    if (isLiveFirebaseSuperAdminSession(currentUser)) {
+      setError(
+        'Mock tablet onboarding save is not available in a live Super Admin session.'
+      );
+      return false;
+    }
+
+    if (!application) return false;
     businessOnboardingService.saveOnboardingDraft(
       application.id,
       updated,
@@ -966,6 +1001,7 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
       executiveName
     );
     showToast('Draft auto-saved successfully.');
+    return true;
   };
 
   // Camera Handling
@@ -1126,7 +1162,7 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
         return;
       }
       const encoded = encodeVideoFrameAsJpeg(videoRef.current);
-      if (!encoded.ok) {
+      if (encoded.ok === false) {
         setCameraError(encoded.message);
         return;
       }
@@ -1168,6 +1204,7 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    isDrawingRef.current = true;
     setIsDrawing(true);
     const rect = canvas.getBoundingClientRect();
     const x = 'touches' in e ? e.touches[0].clientX - rect.left : e.clientX - rect.left;
@@ -1181,7 +1218,7 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
   };
 
   const draw = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
-    if (!isDrawing) return;
+    if (!isDrawingRef.current) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -1197,7 +1234,8 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
   };
 
   const stopDrawing = () => {
-    if (!isDrawing) return;
+    if (!isDrawingRef.current) return;
+    isDrawingRef.current = false;
     setIsDrawing(false);
     if (canvasRef.current) {
       const dataUrl = canvasRef.current.toDataURL('image/png');
@@ -1349,7 +1387,7 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
   };
 
   // Step Validation & Progression
-  const handleNextStep = () => {
+  const handleNextStep = async () => {
     setError(null);
 
     // Read-only: allow browsing steps for authorized previews without re-validation.
@@ -1444,7 +1482,8 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
         if (!draft.acceptedOnboardingTerms) {
           applyTermsFromEvidence(evidence.termsAcceptance);
         }
-        void handleSaveDraft();
+        const saved = await handleSaveDraft();
+        if (!saved) return;
         setCurrentStep((prev) => Math.min(8, prev + 1));
         return;
       }
@@ -1452,11 +1491,25 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
       // Record verified Terms Acceptance metadata
       const ts = new Date().toISOString();
       const termsRecord = createTermsAcceptanceRecord({
-        ownerFullName: draft.ownerFullLegalName || application?.websiteData.ownerFullName || '',
-        ownerId: application?.businessOwnerId || 'TB-BOO-Pending',
-        businessName: draft.legalBusinessName || application?.websiteData.businessName || '',
-        businessId: application?.businessId || 'TB-BIZ-Pending',
-        onboardingReference: application?.id || '',
+        ownerFullName:
+          draft.ownerFullLegalName ||
+          assignment?.websiteData.ownerFullName ||
+          application?.websiteData.ownerFullName ||
+          '',
+        ownerId:
+          assignment?.businessOwnerId ||
+          application?.businessOwnerId ||
+          'TB-BOO-Pending',
+        businessName:
+          draft.legalBusinessName ||
+          assignment?.websiteData.businessName ||
+          application?.websiteData.businessName ||
+          '',
+        businessId:
+          assignment?.businessId ||
+          application?.businessId ||
+          'TB-BIZ-Pending',
+        onboardingReference: assignment?.applicationId || application?.id || id || '',
         executiveId,
         executiveName,
         timestamp: ts,
@@ -1471,17 +1524,19 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
       }));
     }
 
-    if (!isReadOnly) void handleSaveDraft();
+    const saved = await handleSaveDraft();
+    if (!saved) return;
     setCurrentStep((prev) => Math.min(8, prev + 1));
   };
 
-  const handlePrevStep = () => {
+  const handlePrevStep = async () => {
     setError(null);
     if (isReadOnly) {
       setCurrentStep((prev) => Math.max(1, prev - 1));
       return;
     }
-    void handleSaveDraft();
+    const saved = await handleSaveDraft();
+    if (!saved) return;
     setCurrentStep((prev) => Math.max(1, prev - 1));
   };
 
@@ -1570,6 +1625,13 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
       return;
     }
 
+    if (isLiveFirebaseSuperAdminSession(currentUser)) {
+      setError(
+        'Mock tablet onboarding submit is not available in a live Super Admin session.'
+      );
+      return;
+    }
+
     if (!application) return;
     const res = businessOnboardingService.submitOnboardingForActivation(
       application.id,
@@ -1633,9 +1695,13 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
 
   const displayBusinessName =
     draft.legalBusinessName ||
+    assignment?.websiteData.businessName ||
     application?.websiteData.businessName ||
     'Business Onboarding';
-  const displayBusinessId = application?.businessId || 'TB-BIZ-Pending';
+  const displayBusinessId =
+    assignment?.businessId ||
+    application?.businessId ||
+    'TB-BIZ-Pending';
   const pendingReschedule =
     liveExecutiveMode &&
     assignment?.appointment.status === 'Pending Reschedule';
@@ -1673,15 +1739,19 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={() =>
-              navigate(
-                isExecutivePortalRoute
-                  ? assignmentsHomePath
-                  : application
-                    ? `/super-admin/people/business-onboarding/${application.id}`
-                    : -1
-              )
-            }
+            onClick={() => {
+              if (isExecutivePortalRoute) {
+                navigate(assignmentsHomePath);
+                return;
+              }
+              if (application) {
+                navigate(
+                  `/super-admin/people/business-onboarding/${application.id}`
+                );
+                return;
+              }
+              navigate(-1);
+            }}
             className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
             title={
               isExecutivePortalRoute
@@ -2759,14 +2829,16 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
                 <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
                   <span className="text-slate-500 font-medium">Assigned Business ID:</span>
                   <div className="text-base font-mono font-bold text-[#0D93AA]">
-                    {application?.businessId || 'TB-BIZ-000001'}
+                    {displayBusinessId}
                   </div>
                 </div>
 
                 <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
                   <span className="text-slate-500 font-medium">Assigned Business Owner ID:</span>
                   <div className="text-base font-mono font-bold text-[#0D93AA]">
-                    {application?.businessOwnerId || 'TB-BOO-000001'}
+                    {assignment?.businessOwnerId ||
+                      application?.businessOwnerId ||
+                      'TB-BOO-Pending'}
                   </div>
                 </div>
 
@@ -2902,15 +2974,24 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
                           ? createTermsAcceptanceRecord({
                               ownerFullName:
                                 draft.ownerFullLegalName ||
+                                assignment?.websiteData.ownerFullName ||
                                 application?.websiteData.ownerFullName ||
                                 '',
-                              ownerId: application?.businessOwnerId || 'TB-BOO-Pending',
+                              ownerId:
+                                assignment?.businessOwnerId ||
+                                application?.businessOwnerId ||
+                                'TB-BOO-Pending',
                               businessName:
                                 draft.legalBusinessName ||
+                                assignment?.websiteData.businessName ||
                                 application?.websiteData.businessName ||
                                 '',
-                              businessId: application?.businessId || 'TB-BIZ-Pending',
-                              onboardingReference: application?.id || id || '',
+                              businessId:
+                                assignment?.businessId ||
+                                application?.businessId ||
+                                'TB-BIZ-Pending',
+                              onboardingReference:
+                                assignment?.applicationId || application?.id || id || '',
                               executiveId,
                               executiveName,
                               timestamp: ts,
@@ -2990,7 +3071,7 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
                   </div>
                   <div>
                     <span className="text-slate-400 block text-[11px]">Business ID:</span>
-                    <strong className="font-mono text-[#0D93AA]">{application?.businessId || 'TB-BIZ-Pending'}</strong>
+                    <strong className="font-mono text-[#0D93AA]">{displayBusinessId}</strong>
                   </div>
                   <div>
                     <span className="text-slate-400 block text-[11px]">Business Owner:</span>
@@ -2998,7 +3079,11 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
                   </div>
                   <div>
                     <span className="text-slate-400 block text-[11px]">Business Owner ID:</span>
-                    <strong className="font-mono text-[#0D93AA]">{application?.businessOwnerId || 'TB-BOO-Pending'}</strong>
+                    <strong className="font-mono text-[#0D93AA]">
+                      {assignment?.businessOwnerId ||
+                        application?.businessOwnerId ||
+                        'TB-BOO-Pending'}
+                    </strong>
                   </div>
                   <div>
                     <span className="text-slate-400 block text-[11px]">NRC Number:</span>

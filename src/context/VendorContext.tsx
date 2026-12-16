@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useMemo } from 'react';
 import {
   VendorRecord,
   VendorDetailData,
@@ -11,6 +11,16 @@ import {
 } from '../types/vendor';
 import { MOCK_VENDOR_RECORDS } from '../data/mockVendorData';
 import { MOCK_VENDOR_DETAILS_MAP } from '../data/mockVendorDetailData';
+import { useAuth } from './AuthContext';
+import {
+  LIVE_SUPER_ADMIN_MOCK_VENDORS_BLOCKED_MESSAGE,
+  refuseLiveSuperAdminMockVendorsRead,
+  refuseLiveSuperAdminMockVendorsWrite,
+} from '../auth/liveSuperAdminSession';
+import {
+  ConfigurationUnavailableError,
+  assertConfigurationReadable,
+} from '../services/configurationUnavailable';
 
 const INITIAL_ELIGIBILITY_AUDIT_LOG: EligibilityChangeLogEntry[] = [
   {
@@ -121,6 +131,15 @@ const DEFAULT_FILTERS: VendorFilters = {
 const VendorContext = createContext<VendorContextType | undefined>(undefined);
 
 export const VendorProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { currentUser } = useAuth();
+  const session = useMemo(
+    () =>
+      currentUser
+        ? { role: currentUser.role, authSource: currentUser.authSource }
+        : null,
+    [currentUser]
+  );
+
   const [vendors, setVendors] = useState<VendorRecord[]>(MOCK_VENDOR_RECORDS);
   const [vendorDetails, setVendorDetails] = useState<Record<string, VendorDetailData>>(
     MOCK_VENDOR_DETAILS_MAP
@@ -140,6 +159,7 @@ export const VendorProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const getVendor = useCallback(
     (idOrName: string): VendorDetailData | undefined => {
+      assertConfigurationReadable(refuseLiveSuperAdminMockVendorsRead(session));
       if (!idOrName) return undefined;
       const cleanId = idOrName.trim().toLowerCase();
 
@@ -187,7 +207,7 @@ export const VendorProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
       return undefined;
     },
-    [vendorDetails, vendors]
+    [vendorDetails, vendors, session]
   );
 
   const updateVendor = useCallback(
@@ -198,6 +218,11 @@ export const VendorProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         | { event: string; previousValue: string; newValue: string }
         | Array<{ event: string; previousValue: string; newValue: string }>
     ) => {
+      if (refuseLiveSuperAdminMockVendorsWrite(session)) {
+        throw new ConfigurationUnavailableError(
+          LIVE_SUPER_ADMIN_MOCK_VENDORS_BLOCKED_MESSAGE
+        );
+      }
       const nowFormatted = 'Today, ' + new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
 
       // Update detail map
@@ -253,11 +278,16 @@ export const VendorProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         })
       );
     },
-    []
+    [session]
   );
 
   const toggleVendorStatus = useCallback(
     (id: string, targetStatus?: 'Active' | 'Inactive') => {
+      if (refuseLiveSuperAdminMockVendorsWrite(session)) {
+        throw new ConfigurationUnavailableError(
+          LIVE_SUPER_ADMIN_MOCK_VENDORS_BLOCKED_MESSAGE
+        );
+      }
       setVendorDetails((prev) => {
         const existing = prev[id];
         if (!existing) return prev;
@@ -305,10 +335,15 @@ export const VendorProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         })
       );
     },
-    []
+    [session]
   );
 
   const archiveVendor = useCallback((id: string) => {
+    if (refuseLiveSuperAdminMockVendorsWrite(session)) {
+      throw new ConfigurationUnavailableError(
+        LIVE_SUPER_ADMIN_MOCK_VENDORS_BLOCKED_MESSAGE
+      );
+    }
     const nowFormatted = 'Today, ' + new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
     setVendorDetails((prev) => {
       const existing = prev[id];
@@ -349,9 +384,14 @@ export const VendorProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return v;
       })
     );
-  }, []);
+  }, [session]);
 
   const deleteVendor = useCallback((id: string): boolean => {
+    if (refuseLiveSuperAdminMockVendorsWrite(session)) {
+      throw new ConfigurationUnavailableError(
+        LIVE_SUPER_ADMIN_MOCK_VENDORS_BLOCKED_MESSAGE
+      );
+    }
     setVendorDetails((prev) => {
       const copy = { ...prev };
       delete copy[id];
@@ -359,9 +399,14 @@ export const VendorProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
     setVendors((prev) => prev.filter((v) => v.id !== id));
     return true;
-  }, []);
+  }, [session]);
 
   const addNewVendor = useCallback((newVendor: VendorRecord) => {
+    if (refuseLiveSuperAdminMockVendorsWrite(session)) {
+      throw new ConfigurationUnavailableError(
+        LIVE_SUPER_ADMIN_MOCK_VENDORS_BLOCKED_MESSAGE
+      );
+    }
     setVendors((prev) => [newVendor, ...prev]);
     // Also add to vendorDetails map
     setVendorDetails((prev) => ({
@@ -410,7 +455,7 @@ export const VendorProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ],
       },
     }));
-  }, []);
+  }, [session]);
 
   const [eligibilityAuditLog, setEligibilityAuditLog] = useState<EligibilityChangeLogEntry[]>(
     INITIAL_ELIGIBILITY_AUDIT_LOG
@@ -425,6 +470,11 @@ export const VendorProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }>,
       auditEntries: EligibilityChangeLogEntry[]
     ) => {
+      if (refuseLiveSuperAdminMockVendorsWrite(session)) {
+        throw new ConfigurationUnavailableError(
+          LIVE_SUPER_ADMIN_MOCK_VENDORS_BLOCKED_MESSAGE
+        );
+      }
       const nowFormatted = 'Today, ' + new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
 
       // 1. Update vendor details map
@@ -484,7 +534,7 @@ export const VendorProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setEligibilityAuditLog((prev) => [...auditEntries, ...prev]);
       }
     },
-    []
+    [session]
   );
 
   return (

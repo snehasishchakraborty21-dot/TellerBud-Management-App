@@ -18,6 +18,11 @@ import {
 } from '../types/admin';
 import { formatZMW, formatZmwListingAmount } from '../utils/formatters';
 import { ActivityDetailsModal } from '../components/wallet/ActivityDetailsModal';
+import { useAuth } from '../context/AuthContext';
+import {
+  isLiveFirebaseSession,
+  LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE,
+} from '../auth/liveFinancialSession';
 
 // Allowed transaction types in the Global Wallet
 const ALLOWED_WALLET_TYPES: GlobalWalletTransactionType[] = [
@@ -31,10 +36,12 @@ const ALLOWED_WALLET_TYPES: GlobalWalletTransactionType[] = [
 
 export const GlobalWalletPage: React.FC = () => {
   const navigate = useNavigate();
+  const { currentUser } = useAuth();
+  const liveFirebaseSession = isLiveFirebaseSession(currentUser);
   const [wallet, setWallet] = useState<BusinessWallet | null>(null);
   const [activities, setActivities] = useState<GlobalWalletActivity[]>([]);
   const [ledgerEntries, setLedgerEntries] = useState<BusinessWalletLedgerEntry[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(!liveFirebaseSession);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
 
   // Filters for Recent Wallet Activity
@@ -75,11 +82,20 @@ export const GlobalWalletPage: React.FC = () => {
   }, [selectedActivity, isLedgerOpen]);
 
   const loadData = async () => {
+    if (isLiveFirebaseSession(currentUser)) {
+      setWallet(null);
+      setActivities([]);
+      setLedgerEntries([]);
+      setIsLoading(false);
+      setIsRefreshing(false);
+      return;
+    }
     try {
+      const businessId = currentUser?.businessId || 'BIZ-LUS-001';
       const [walletData, activitiesData, ledgerData] = await Promise.all([
-        adminService.getBusinessWallet('BIZ-LUS-001'),
-        adminService.getGlobalWalletActivities('BIZ-LUS-001'),
-        adminService.getBusinessWalletLedger('BIZ-LUS-001'),
+        adminService.getBusinessWallet(businessId, currentUser),
+        adminService.getGlobalWalletActivities(businessId, currentUser),
+        adminService.getBusinessWalletLedger(businessId, currentUser),
       ]);
       setWallet(walletData);
       setActivities(activitiesData);
@@ -93,12 +109,19 @@ export const GlobalWalletPage: React.FC = () => {
   };
 
   useEffect(() => {
+    if (liveFirebaseSession) {
+      setWallet(null);
+      setActivities([]);
+      setLedgerEntries([]);
+      setIsLoading(false);
+      return;
+    }
     loadData();
     const unsubscribe = adminService.subscribe(() => {
       loadData();
     });
     return () => unsubscribe();
-  }, []);
+  }, [liveFirebaseSession, currentUser?.businessId, currentUser?.authSource]);
 
   const handleRefresh = () => {
     setIsRefreshing(true);
@@ -239,6 +262,26 @@ export const GlobalWalletPage: React.FC = () => {
         return 'bg-slate-100 text-slate-700 border-slate-200';
     }
   };
+
+  if (liveFirebaseSession) {
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
+          <h1 className="text-base font-bold text-[#102025]">
+            Global Wallet unavailable
+          </h1>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            {LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE}
+          </p>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            Mock balances, activity rows, funding, withdrawals, and ledger
+            shortcuts are blocked in live Owner sessions. No business scope is
+            inferred from this URL.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   if (isLoading || !wallet) {
     return (

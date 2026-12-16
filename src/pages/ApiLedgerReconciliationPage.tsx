@@ -1,8 +1,8 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import {
-  MOCK_RECONCILIATION_RECORDS,
-  MOCK_CALLBACK_EVENTS,
-  MOCK_API_CONNECTIONS,
+  listMockReconciliationRecords,
+  listMockCallbackEvents,
+  listMockApiConnections,
 } from '../data/mockReconciliationData';
 import {
   ReconciliationFilterState,
@@ -14,8 +14,16 @@ import { ReconciliationTable } from '../components/reconciliation/Reconciliation
 import { CallbackEventsTable } from '../components/reconciliation/CallbackEventsTable';
 import { ApiConnectionsTab } from '../components/reconciliation/ApiConnectionsTab';
 import { CheckCheck, Radio, Webhook } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import {
+  isLiveFirebaseSession,
+  LIVE_PORTAL_MOCK_RECONCILIATION_READ_BLOCKED_MESSAGE,
+} from '../auth/liveFinancialSession';
 
 export const ApiLedgerReconciliationPage: React.FC = () => {
+  const { currentUser } = useAuth();
+  const liveFirebaseSession = isLiveFirebaseSession(currentUser);
+
   // 1. Active Tab: 'reconciliation' | 'callbacks' | 'connections'
   const [activeTab, setActiveTab] = useState<'reconciliation' | 'callbacks' | 'connections'>(
     'reconciliation'
@@ -35,6 +43,19 @@ export const ApiLedgerReconciliationPage: React.FC = () => {
   // 3. Refreshing state
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
 
+  const allRecords = useMemo(
+    () => listMockReconciliationRecords(currentUser),
+    [currentUser]
+  );
+  const callbackEvents = useMemo(
+    () => listMockCallbackEvents(currentUser),
+    [currentUser]
+  );
+  const apiConnections = useMemo(
+    () => listMockApiConnections(currentUser),
+    [currentUser]
+  );
+
   const handleFilterChange = useCallback((newFilters: Partial<ReconciliationFilterState>) => {
     setFilters((prev) => ({ ...prev, ...newFilters }));
   }, []);
@@ -52,15 +73,16 @@ export const ApiLedgerReconciliationPage: React.FC = () => {
   }, []);
 
   const handleRefresh = useCallback(() => {
+    if (liveFirebaseSession) return;
     setIsRefreshing(true);
     setTimeout(() => {
       setIsRefreshing(false);
     }, 450);
-  }, []);
+  }, [liveFirebaseSession]);
 
   // Filtered records
   const filteredRecords = useMemo(() => {
-    return MOCK_RECONCILIATION_RECORDS.filter((rec) => {
+    return allRecords.filter((rec) => {
       // 1. Search: reconciliation ref, transaction ref, wallet ID, or holder name
       if (filters.search.trim() !== '') {
         const q = filters.search.toLowerCase().trim();
@@ -122,10 +144,14 @@ export const ApiLedgerReconciliationPage: React.FC = () => {
 
       return true;
     });
-  }, [filters]);
+  }, [filters, allRecords]);
 
   // Export records (strictly the currently filtered dataset)
   const handleExport = useCallback(() => {
+    if (liveFirebaseSession || filteredRecords.length === 0) {
+      return;
+    }
+
     const headers = [
       'Reconciliation Reference',
       'Created At',
@@ -171,7 +197,28 @@ export const ApiLedgerReconciliationPage: React.FC = () => {
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-  }, [filteredRecords]);
+  }, [filteredRecords, liveFirebaseSession]);
+
+  if (liveFirebaseSession) {
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
+          <h1 className="text-base font-bold text-[#102025]">
+            API &amp; Ledger Reconciliation unavailable
+          </h1>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            {LIVE_PORTAL_MOCK_RECONCILIATION_READ_BLOCKED_MESSAGE}
+          </p>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            Mock reconciliation records, variance amounts, match rates,
+            exception counts, provider callbacks, connection status cards,
+            charts, and CSV exports are blocked in live sessions. Nested tabs
+            (records, confirmations, connections) are blocked together.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full max-w-[1536px] mx-auto p-4 sm:p-5 space-y-4 pb-28">
@@ -206,7 +253,7 @@ export const ApiLedgerReconciliationPage: React.FC = () => {
                 : 'bg-slate-100 text-slate-500'
             }`}
           >
-            {MOCK_RECONCILIATION_RECORDS.length}
+            {allRecords.length}
           </span>
         </button>
 
@@ -227,7 +274,7 @@ export const ApiLedgerReconciliationPage: React.FC = () => {
                 : 'bg-slate-100 text-slate-500'
             }`}
           >
-            {MOCK_CALLBACK_EVENTS.length}
+            {callbackEvents.length}
           </span>
         </button>
 
@@ -248,7 +295,7 @@ export const ApiLedgerReconciliationPage: React.FC = () => {
                 : 'bg-slate-100 text-slate-500'
             }`}
           >
-            {MOCK_API_CONNECTIONS.length}
+            {apiConnections.length}
           </span>
         </button>
       </div>
@@ -265,26 +312,26 @@ export const ApiLedgerReconciliationPage: React.FC = () => {
             onExport={handleExport}
             isRefreshing={isRefreshing}
             filteredCount={filteredRecords.length}
-            totalCount={MOCK_RECONCILIATION_RECORDS.length}
+            totalCount={allRecords.length}
           />
 
           {/* 5. Reconciliation Table with Pagination */}
           <ReconciliationTable
             records={filteredRecords}
-            totalRecordsCount={MOCK_RECONCILIATION_RECORDS.length}
+            totalRecordsCount={allRecords.length}
           />
         </div>
       )}
 
       {activeTab === 'callbacks' && (
         <div className="space-y-4">
-          <CallbackEventsTable events={MOCK_CALLBACK_EVENTS} />
+          <CallbackEventsTable events={callbackEvents} />
         </div>
       )}
 
       {activeTab === 'connections' && (
         <div className="space-y-4">
-          <ApiConnectionsTab connections={MOCK_API_CONNECTIONS} />
+          <ApiConnectionsTab connections={apiConnections} />
         </div>
       )}
     </div>

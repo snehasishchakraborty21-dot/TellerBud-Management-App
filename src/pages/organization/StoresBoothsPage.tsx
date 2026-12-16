@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useParams, useNavigate } from 'react-router-dom';
 import {
   Store,
   Plus,
@@ -26,6 +26,10 @@ import {
   UserMinus,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { isLiveFirebaseBusinessAdminSession } from '../../auth/liveOwnerSession';
+import { BusinessAdminStoresBoothsMonitor } from '../../components/organization/BusinessAdminStoresBoothsMonitor';
+import { BusinessAdminStoreDetailPanel } from '../../components/organization/BusinessAdminStoreDetailPanel';
+import { BusinessAdminBoothDetailPanel } from '../../components/organization/BusinessAdminBoothDetailPanel';
 import { organizationService } from '../../services/organizationService';
 import {
   createBusinessStore,
@@ -38,16 +42,28 @@ import {
 } from '../../services/businessBoothsService';
 import { mapBusinessStoresError } from '../../auth/businessStores';
 import { mapBusinessBoothsError } from '../../auth/businessBooths';
+import { mapBusinessStaffError } from '../../auth/businessStaff';
+import { listBusinessStaffAssignmentDirectory } from '../../services/businessStaffService';
 import {
   StoreWithStats,
   BoothWithDetails,
   OrgUser,
+  OrgUserStatus,
   StoreStatus,
   BoothStatus,
 } from '../../types/organization';
+import type { BusinessStaffListItem } from '../../types/businessStaff';
+import {
+  AGENT_STAFF_ID_PATTERN,
+  BUSINESS_ADMIN_STAFF_ID_PATTERN,
+} from '../../types/businessStaff';
 import type { BusinessStoreListItem } from '../../types/businessStores';
 import type { BusinessBoothListItem } from '../../types/businessBooths';
 import { CityDropdown } from '../../components/organization/CityDropdown';
+import { OwnerEditStoreModal } from '../../components/organization/OwnerEditStoreModal';
+import { OwnerEditBoothModal } from '../../components/organization/OwnerEditBoothModal';
+import { OwnerArchiveStoreModal } from '../../components/organization/OwnerArchiveStoreModal';
+import { OwnerArchiveBoothModal } from '../../components/organization/OwnerArchiveBoothModal';
 import { City, formatStoreLocation } from '../../data/mockCityData';
 
 function mapLiveStoreToWithStats(
@@ -69,6 +85,7 @@ function mapLiveStoreToWithStats(
       store.cityName || undefined
     ),
     status: (store.status as StoreStatus) || 'Active',
+    version: store.version,
     createdAt: store.createdAt || '',
     createdBy: '',
     updatedAt: store.createdAt || '',
@@ -91,6 +108,7 @@ function mapLiveBoothToDetails(
     boothName: booth.boothName,
     boothNumber: booth.boothNumber,
     status: (booth.status as BoothStatus) || 'Active',
+    version: booth.version,
     createdAt: booth.createdAt || '',
     createdBy: '',
     updatedAt: booth.createdAt || '',
@@ -102,6 +120,64 @@ function mapLiveBoothToDetails(
     assignedDeviceNames: booth.assignedDeviceNames ?? [],
     assignedDeviceIds: booth.assignedDeviceIds ?? [],
   };
+}
+
+/**
+ * Exact live roles only. Agents keep placement. Business Admins never do,
+ * even when a row includes store or booth ids. Any other role is omitted
+ * so the table's non-admin branch cannot label it Agent.
+ */
+function mapLiveAssignmentStaff(
+  staff: BusinessStaffListItem,
+  businessId: string
+): OrgUser | null {
+  const status: OrgUserStatus =
+    staff.status === 'Active' ||
+    staff.status === 'Inactive' ||
+    staff.status === 'Suspended'
+      ? staff.status
+      : 'Inactive';
+  const base = {
+    businessId,
+    firstName: staff.firstName,
+    lastName: staff.lastName,
+    username: staff.username,
+    email: staff.email,
+    phone: staff.phone || undefined,
+    passcodeHash: '',
+    status,
+    assignmentVersion: staff.assignmentVersion,
+    profileVersion: staff.profileVersion,
+    authProvisioned: staff.authProvisioned,
+    passcodeSet: staff.passcodeSet,
+    createdAt: staff.createdAt || '',
+    createdBy: '',
+    updatedAt: staff.createdAt || '',
+    updatedBy: '',
+  };
+
+  if (staff.role === 'agent' && AGENT_STAFF_ID_PATTERN.test(staff.staffId)) {
+    return {
+      ...base,
+      id: staff.staffId,
+      role: 'agent',
+      storeId: staff.storeId || undefined,
+      boothId: staff.boothId || undefined,
+    };
+  }
+
+  if (
+    staff.role === 'business_admin' &&
+    BUSINESS_ADMIN_STAFF_ID_PATTERN.test(staff.staffId)
+  ) {
+    return {
+      ...base,
+      id: staff.staffId,
+      role: 'business_admin',
+    };
+  }
+
+  return null;
 }
 
 /** Booth device summary from live list fields (count ≠ missing/error). */
@@ -116,11 +192,47 @@ function formatBoothDeviceSummary(booth: BoothWithDetails): {
 
 export const StoresBoothsPage: React.FC = () => {
   const { currentUser } = useAuth();
+  const { storeId, boothId } = useParams<{
+    storeId?: string;
+    boothId?: string;
+  }>();
+  const navigate = useNavigate();
+
+  // Live Firebase BA: BA store/booth callables only — never mount demo rows.
+  if (isLiveFirebaseBusinessAdminSession(currentUser)) {
+    const back = () => navigate('/business-owner/organization/stores');
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
+        {storeId && boothId ? (
+          <BusinessAdminBoothDetailPanel
+            storeId={storeId}
+            boothId={boothId}
+            onBack={back}
+          />
+        ) : storeId ? (
+          <BusinessAdminStoreDetailPanel storeId={storeId} onBack={back} />
+        ) : (
+          <BusinessAdminStoresBoothsMonitor />
+        )}
+      </div>
+    );
+  }
+
+  return <StoresBoothsPageBody />;
+};
+
+const StoresBoothsPageBody: React.FC = () => {
+  const { currentUser } = useAuth();
   const isBusinessOwner = currentUser?.role === 'business_owner';
   /** Live Owner Firebase session — Store List / Add Store use us-central1 callables. */
   const liveOwnerStores =
     currentUser?.role === 'business_owner' &&
     currentUser.authSource === 'firebase';
+  const sessionKey = `${currentUser?.uid || ''}|${currentUser?.businessId || ''}|${currentUser?.authSource || ''}`;
+  const sessionKeyRef = useRef(sessionKey);
+  sessionKeyRef.current = sessionKey;
+  const liveStoresRequestIdRef = useRef(0);
+  const assignmentRequestIdRef = useRef(0);
   const [searchParams] = useSearchParams();
 
   const parseTabParam = (param: string | null): 'hierarchy' | 'booths' | 'assignments' => {
@@ -132,6 +244,10 @@ export const StoresBoothsPage: React.FC = () => {
   const [stores, setStores] = useState<StoreWithStats[]>([]);
   const [booths, setBooths] = useState<BoothWithDetails[]>([]);
   const [users, setUsers] = useState<OrgUser[]>([]);
+  const [isLoadingAssignments, setIsLoadingAssignments] = useState(liveOwnerStores);
+  const [assignmentsLoadError, setAssignmentsLoadError] = useState<string | null>(
+    null
+  );
   const [isLoadingStores, setIsLoadingStores] = useState(false);
   const [storesLoadError, setStoresLoadError] = useState<string | null>(null);
   const [refreshFailedAfterCreate, setRefreshFailedAfterCreate] =
@@ -246,6 +362,20 @@ export const StoresBoothsPage: React.FC = () => {
 
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
+  /** Live Owner edit/archive modals — Owner callables only. */
+  const [ownerEditStoreId, setOwnerEditStoreId] = useState<string | null>(null);
+  const [ownerEditBooth, setOwnerEditBooth] = useState<{
+    storeId: string;
+    boothId: string;
+  } | null>(null);
+  const [ownerArchiveStoreId, setOwnerArchiveStoreId] = useState<string | null>(
+    null
+  );
+  const [ownerArchiveBooth, setOwnerArchiveBooth] = useState<{
+    storeId: string;
+    boothId: string;
+  } | null>(null);
+
   const replaceBoothsForStore = useCallback(
     (storeId: string, nextBooths: BoothWithDetails[]) => {
       setBooths((prev) => [
@@ -295,12 +425,18 @@ export const StoresBoothsPage: React.FC = () => {
   const loadLiveStores = useCallback(
     async (quiet = false) => {
       if (!currentUser?.businessId) return false;
+      const requestId = ++liveStoresRequestIdRef.current;
+      const keyAtStart = sessionKeyRef.current;
+      const isCurrent = () =>
+        requestId === liveStoresRequestIdRef.current &&
+        keyAtStart === sessionKeyRef.current;
       if (!quiet) {
         setIsLoadingStores(true);
         setStoresLoadError(null);
       }
       try {
         const rows = await listAllBusinessStores();
+        if (!isCurrent()) return false;
         const mapped = rows.map((row) =>
           mapLiveStoreToWithStats(row, currentUser.businessId!)
         );
@@ -315,14 +451,14 @@ export const StoresBoothsPage: React.FC = () => {
         await Promise.all(
           mapped.map((store) => loadBoothsForStore(store.id, quiet))
         );
-        return true;
+        return isCurrent();
       } catch (err) {
-        if (!quiet) {
+        if (!quiet && isCurrent()) {
           setStoresLoadError(mapBusinessStoresError(err).message);
         }
         return false;
       } finally {
-        if (!quiet) setIsLoadingStores(false);
+        if (!quiet && isCurrent()) setIsLoadingStores(false);
       }
     },
     [currentUser?.businessId, loadBoothsForStore]
@@ -389,6 +525,36 @@ export const StoresBoothsPage: React.FC = () => {
     }
   }, [currentUser, liveOwnerStores]);
 
+  const loadLiveAssignmentStaff = useCallback(async () => {
+    if (!currentUser?.businessId) return;
+    const businessId = currentUser.businessId;
+    const requestId = ++assignmentRequestIdRef.current;
+    const keyAtStart = sessionKeyRef.current;
+    const isCurrent = () =>
+      requestId === assignmentRequestIdRef.current &&
+      keyAtStart === sessionKeyRef.current;
+    setIsLoadingAssignments(true);
+    setAssignmentsLoadError(null);
+    setUsers([]);
+    try {
+      const rows = await listBusinessStaffAssignmentDirectory();
+      if (!isCurrent()) return;
+      setUsers(
+        rows.flatMap((row) => {
+          const mapped = mapLiveAssignmentStaff(row, businessId);
+          return mapped ? [mapped] : [];
+        })
+      );
+      setAssignmentsLoadError(null);
+    } catch (err) {
+      if (!isCurrent()) return;
+      setUsers([]);
+      setAssignmentsLoadError(mapBusinessStaffError(err).message);
+    } finally {
+      if (isCurrent()) setIsLoadingAssignments(false);
+    }
+  }, [currentUser?.businessId]);
+
   useEffect(() => {
     if (!currentUser) return;
 
@@ -399,11 +565,13 @@ export const StoresBoothsPage: React.FC = () => {
       setBoothsErrorByStoreId({});
       setBoothsLoadingByStoreId({});
       void loadLiveStores();
-      setUsers(organizationService.getUsers(currentUser));
+      void loadLiveAssignmentStaff();
       void loadCities();
       return;
     }
 
+    setAssignmentsLoadError(null);
+    setIsLoadingAssignments(false);
     loadMockOrgData();
     void loadCities();
     const unsubscribe = organizationService.subscribe(() => {
@@ -413,7 +581,9 @@ export const StoresBoothsPage: React.FC = () => {
   }, [
     currentUser,
     liveOwnerStores,
+    sessionKey,
     loadLiveStores,
+    loadLiveAssignmentStaff,
     loadMockOrgData,
     loadCities,
   ]);
@@ -508,6 +678,10 @@ export const StoresBoothsPage: React.FC = () => {
   };
 
   const openEditStore = (store: StoreWithStats) => {
+    if (liveOwnerStores) {
+      setOwnerEditStoreId(store.id);
+      return;
+    }
     setEditingStore(store);
     let cityId = store.cityId || '';
     let cityName = store.cityName || '';
@@ -544,19 +718,14 @@ export const StoresBoothsPage: React.FC = () => {
     setShowStoreModal(true);
   };
 
-  const reloadMockBoothsAndUsers = () => {
-    if (!currentUser) return;
-    setBooths(organizationService.getBooths(currentUser));
-    setUsers(organizationService.getUsers(currentUser));
-  };
-
-  /** After booth/staff mock mutations — never overwrite live store directory. */
+  /** After booth/staff mock mutations — never overwrite live store or staff lists. */
   const afterOrgMutation = () => {
     if (liveOwnerStores) {
-      reloadMockBoothsAndUsers();
-    } else {
-      loadMockOrgData();
+      if (!currentUser) return;
+      setBooths(organizationService.getBooths(currentUser));
+      return;
     }
+    loadMockOrgData();
   };
 
   const handleRetryStoresRefresh = async () => {
@@ -618,14 +787,7 @@ export const StoresBoothsPage: React.FC = () => {
     setStoreFormErrors({});
 
     if (editingStore) {
-      if (liveOwnerStores) {
-        setIsSubmittingStore(false);
-        setStoreFormErrors({
-          general:
-            'Editing an existing store is not connected to live APIs in this step. Close and use Add Store for new locations.',
-        });
-        return;
-      }
+      // Live Owner edits use OwnerEditStoreModal + updateBusinessStore only.
       const res = organizationService.updateStore(currentUser, editingStore.id, {
         storeName: storeForm.storeName,
         cityId: storeForm.cityId,
@@ -726,6 +888,10 @@ export const StoresBoothsPage: React.FC = () => {
   };
 
   const openEditBooth = (booth: BoothWithDetails) => {
+    if (liveOwnerStores) {
+      setOwnerEditBooth({ storeId: booth.storeId, boothId: booth.id });
+      return;
+    }
     setEditingBooth(booth);
     setBoothForm({
       storeId: booth.storeId,
@@ -736,6 +902,132 @@ export const StoresBoothsPage: React.FC = () => {
     setBoothFormErrors({});
     setIsSubmittingBooth(false);
     setShowBoothModal(true);
+  };
+
+  const handleOwnerStoreUpdated = async (
+    store: BusinessStoreListItem,
+    created: boolean
+  ) => {
+    if (!currentUser?.businessId) return;
+    const mapped = mapLiveStoreToWithStats(store, currentUser.businessId);
+    setStores((prev) => {
+      const without = prev.filter((s) => s.id !== mapped.id);
+      return [...without, mapped].sort((a, b) => a.id.localeCompare(b.id));
+    });
+    // Cascade live storeName onto loaded booth rows for this store.
+    setBooths((prev) =>
+      prev.map((b) =>
+        b.storeId === mapped.id ? { ...b, storeName: mapped.storeName } : b
+      )
+    );
+    setOwnerEditStoreId(null);
+    setFeedback({
+      type: 'success',
+      message: created
+        ? `Store "${store.storeName}" (${store.storeId}) updated.`
+        : `Store "${store.storeName}" (${store.storeId}) is already up to date.`,
+    });
+    const [storesOk, boothsOk] = await Promise.all([
+      loadLiveStores(true),
+      loadBoothsForStore(store.storeId, true),
+    ]);
+    if (!storesOk || !boothsOk) {
+      setFeedback({
+        type: 'success',
+        message: created
+          ? `Store "${store.storeName}" updated, but directory refresh failed. Retry refresh without editing again.`
+          : `Store "${store.storeName}" is already up to date. Directory refresh failed — retry refresh.`,
+      });
+    }
+  };
+
+  const handleOwnerBoothUpdated = async (
+    booth: BusinessBoothListItem,
+    created: boolean
+  ) => {
+    if (!currentUser?.businessId) return;
+    const mapped = mapLiveBoothToDetails(booth, currentUser.businessId);
+    setBooths((prev) => {
+      const without = prev.filter((b) => b.id !== mapped.id);
+      return [...without, mapped];
+    });
+    setOwnerEditBooth(null);
+    setFeedback({
+      type: 'success',
+      message: created
+        ? `Booth "${booth.boothName}" (${booth.boothId}) updated.`
+        : `Booth "${booth.boothName}" (${booth.boothId}) is already up to date.`,
+    });
+    const [boothsOk, storesOk] = await Promise.all([
+      loadBoothsForStore(booth.storeId, true),
+      loadLiveStores(true),
+    ]);
+    if (!boothsOk || !storesOk) {
+      setFeedback({
+        type: 'success',
+        message: created
+          ? `Booth "${booth.boothName}" updated, but directory refresh failed. Retry refresh without editing again.`
+          : `Booth "${booth.boothName}" is already up to date. Directory refresh failed — retry refresh.`,
+      });
+    }
+  };
+
+  const handleOwnerStoreArchived = async (
+    store: BusinessStoreListItem,
+    created: boolean
+  ) => {
+    if (!currentUser?.businessId) return;
+    const mapped = mapLiveStoreToWithStats(store, currentUser.businessId);
+    setStores((prev) => {
+      const without = prev.filter((s) => s.id !== mapped.id);
+      return [...without, mapped].sort((a, b) => a.id.localeCompare(b.id));
+    });
+    setOwnerArchiveStoreId(null);
+    setFeedback({
+      type: 'success',
+      message: created
+        ? `Store "${store.storeName}" (${store.storeId}) archived. It remains in history under All / Archived filters.`
+        : `Store "${store.storeName}" (${store.storeId}) was already archived.`,
+    });
+    const [storesOk, boothsOk] = await Promise.all([
+      loadLiveStores(true),
+      loadBoothsForStore(store.storeId, true),
+    ]);
+    if (!storesOk || !boothsOk) {
+      setFeedback({
+        type: 'success',
+        message: `Store "${store.storeName}" archived, but directory refresh failed. Retry refresh without archiving again.`,
+      });
+    }
+  };
+
+  const handleOwnerBoothArchived = async (
+    booth: BusinessBoothListItem,
+    created: boolean
+  ) => {
+    if (!currentUser?.businessId) return;
+    const mapped = mapLiveBoothToDetails(booth, currentUser.businessId);
+    setBooths((prev) => {
+      const without = prev.filter((b) => b.id !== mapped.id);
+      return [...without, mapped];
+    });
+    setOwnerArchiveBooth(null);
+    setFeedback({
+      type: 'success',
+      message: created
+        ? `Booth "${booth.boothName}" (${booth.boothId}) archived. It remains in history under All / Archived filters.`
+        : `Booth "${booth.boothName}" (${booth.boothId}) was already archived.`,
+    });
+    const [boothsOk, storesOk] = await Promise.all([
+      loadBoothsForStore(booth.storeId, true),
+      loadLiveStores(true),
+    ]);
+    if (!boothsOk || !storesOk) {
+      setFeedback({
+        type: 'success',
+        message: `Booth "${booth.boothName}" archived, but directory refresh failed. Retry refresh without archiving again.`,
+      });
+    }
   };
 
   const handleRetryBoothRefresh = async (storeId: string) => {
@@ -783,13 +1075,7 @@ export const StoresBoothsPage: React.FC = () => {
     }
 
     if (editingBooth) {
-      if (liveOwnerStores) {
-        setBoothFormErrors({
-          general:
-            'Editing an existing booth is not connected to live APIs in this step.',
-        });
-        return;
-      }
+      // Live Owner edits use OwnerEditBoothModal + updateBusinessBooth only.
       const res = organizationService.updateBooth(currentUser, editingBooth.id, {
         boothName: boothForm.boothName,
         status: boothForm.status,
@@ -891,8 +1177,18 @@ export const StoresBoothsPage: React.FC = () => {
     setShowBoothModal(false);
   };
 
-  // Delete Handlers
+  // Delete Handlers (prototype/demo only — not connected for live Firebase Owners)
   const openDelete = (type: 'store' | 'booth', id: string, name: string, number?: string) => {
+    if (liveOwnerStores) {
+      setFeedback({
+        type: 'error',
+        message:
+          type === 'store'
+            ? 'Deleting a store is not connected to Firebase in a live Business Owner session. This prototype action is available only in local demo sessions.'
+            : 'Deleting a booth is not connected to Firebase in a live Business Owner session. This prototype action is available only in local demo sessions.',
+      });
+      return;
+    }
     setDeleteTarget({
       type,
       id,
@@ -906,6 +1202,13 @@ export const StoresBoothsPage: React.FC = () => {
 
   const handleConfirmDelete = () => {
     if (!currentUser || !deleteTarget || isDeleting) return;
+
+    if (liveOwnerStores) {
+      setDeleteError(
+        'Deleting stores and booths is not connected to Firebase in a live Business Owner session.'
+      );
+      return;
+    }
 
     if (currentUser.role !== 'business_owner') {
       setDeleteError('Forbidden: Only an authorized Business Owner can delete stores and booths.');
@@ -940,8 +1243,16 @@ export const StoresBoothsPage: React.FC = () => {
     }
   };
 
-  // Staff Assignment Handlers
+  // Staff Assignment Handlers (prototype/demo only — live Owners use Users & Roles)
   const openAssignStaff = (preselectedUserId?: string, preStoreId?: string, preBoothId?: string) => {
+    if (liveOwnerStores) {
+      setFeedback({
+        type: 'error',
+        message:
+          'Assigning staff from Stores & Booths is a prototype demo action and is not connected to Firebase. Use Users & Roles → Assign Booth for live staff placement.',
+      });
+      return;
+    }
     setAssignForm({
       userId: preselectedUserId || (users.find((u) => u.role === 'agent')?.id ?? ''),
       storeId: preStoreId || (stores[0]?.id ?? ''),
@@ -955,6 +1266,15 @@ export const StoresBoothsPage: React.FC = () => {
     e.preventDefault();
     if (!currentUser) return;
     setFeedback(null);
+
+    if (liveOwnerStores) {
+      setFeedback({
+        type: 'error',
+        message:
+          'Assigning staff from Stores & Booths is not connected to Firebase in a live Business Owner session.',
+      });
+      return;
+    }
 
     const res = organizationService.assignOrMoveStaff(currentUser, {
       userId: assignForm.userId,
@@ -980,8 +1300,16 @@ export const StoresBoothsPage: React.FC = () => {
     afterOrgMutation();
   };
 
-  // Manage Staff Handlers
+  // Manage Staff Handlers (prototype/demo only)
   const openManageStaff = (booth: BoothWithDetails) => {
+    if (liveOwnerStores) {
+      setFeedback({
+        type: 'error',
+        message:
+          'Managing staff from Stores & Booths is a prototype demo action and is not connected to Firebase. Use Users & Roles for live Assign / Unassign Booth.',
+      });
+      return;
+    }
     setManagingBooth(booth);
     const initialStaffId = booth.assignedStaffIds[0] || '';
     setSelectedStaffToManage(initialStaffId);
@@ -996,6 +1324,15 @@ export const StoresBoothsPage: React.FC = () => {
     e.preventDefault();
     if (!currentUser || !managingBooth || !selectedStaffToManage) return;
     setFeedback(null);
+
+    if (liveOwnerStores) {
+      setFeedback({
+        type: 'error',
+        message:
+          'Managing staff from Stores & Booths is not connected to Firebase in a live Business Owner session.',
+      });
+      return;
+    }
 
     const staffMember = users.find((u) => u.id === selectedStaffToManage);
     const staffName = staffMember ? `${staffMember.firstName} ${staffMember.lastName}` : 'Staff member';
@@ -1063,14 +1400,16 @@ export const StoresBoothsPage: React.FC = () => {
         <div className="flex items-center gap-2.5">
           {isBusinessOwner ? (
             <>
-              <button
-                id="btn-assign-staff-header"
-                onClick={() => openAssignStaff()}
-                className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors shadow-xs"
-              >
-                <ArrowRightLeft className="w-3.5 h-3.5 text-emerald-700" />
-                Assign / Move Staff
-              </button>
+              {!liveOwnerStores && (
+                <button
+                  id="btn-assign-staff-header"
+                  onClick={() => openAssignStaff()}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors shadow-xs"
+                >
+                  <ArrowRightLeft className="w-3.5 h-3.5 text-emerald-700" />
+                  Assign / Move Staff
+                </button>
+              )}
               <button
                 id="btn-add-booth-header"
                 onClick={() => openCreateBooth()}
@@ -1376,22 +1715,49 @@ export const StoresBoothsPage: React.FC = () => {
                               <Plus className="w-3.5 h-3.5" />
                             </button>
                             )}
-                            <button
-                              onClick={() => openEditStore(store)}
-                              className="min-w-[32px] min-h-[32px] inline-flex items-center justify-center p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-200 rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                              title="Edit Store"
-                              aria-label="Edit Store"
-                            >
-                              <Edit2 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() => openDelete('store', store.id, store.storeName, store.storeNumber)}
-                              className="min-w-[32px] min-h-[32px] inline-flex items-center justify-center p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 cursor-pointer"
-                              title="Delete Store"
-                              aria-label="Delete Store"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            {liveOwnerStores ? (
+                              <>
+                                <button
+                                  onClick={() => openEditStore(store)}
+                                  className="min-w-[32px] min-h-[32px] inline-flex items-center justify-center p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-200 rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                                  title="Edit Store"
+                                  aria-label="Edit Store"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" />
+                                </button>
+                                {store.status === 'Active' && (
+                                  <button
+                                    onClick={() =>
+                                      setOwnerArchiveStoreId(store.id)
+                                    }
+                                    className="min-w-[32px] min-h-[32px] inline-flex items-center justify-center p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-200 rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+                                    title="Archive Store"
+                                    aria-label="Archive Store"
+                                  >
+                                    <Archive className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </>
+                            ) : (
+                              <>
+                                <button
+                                  onClick={() => openEditStore(store)}
+                                  className="min-w-[32px] min-h-[32px] inline-flex items-center justify-center p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-200 rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                                  title="Edit Store"
+                                  aria-label="Edit Store"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  onClick={() => openDelete('store', store.id, store.storeName, store.storeNumber)}
+                                  className="min-w-[32px] min-h-[32px] inline-flex items-center justify-center p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 cursor-pointer"
+                                  title="Delete Store"
+                                  aria-label="Delete Store"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </>
+                            )}
                           </div>
                         )}
                       </div>
@@ -1522,7 +1888,34 @@ export const StoresBoothsPage: React.FC = () => {
 
                               {/* Booth Actions */}
                               <div className="flex items-center gap-2 text-xs">
-                                {isBusinessOwner && (
+                                {isBusinessOwner && liveOwnerStores && (
+                                  <>
+                                    <button
+                                      onClick={() => openEditBooth(booth)}
+                                      className="min-w-[32px] min-h-[32px] inline-flex items-center justify-center p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                                      title="Edit Booth"
+                                      aria-label="Edit Booth"
+                                    >
+                                      <Edit2 className="w-3.5 h-3.5" />
+                                    </button>
+                                    {booth.status === 'Active' && (
+                                      <button
+                                        onClick={() =>
+                                          setOwnerArchiveBooth({
+                                            storeId: booth.storeId,
+                                            boothId: booth.id,
+                                          })
+                                        }
+                                        className="min-w-[32px] min-h-[32px] inline-flex items-center justify-center p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+                                        title="Archive Booth"
+                                        aria-label="Archive Booth"
+                                      >
+                                        <Archive className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
+                                  </>
+                                )}
+                                {isBusinessOwner && !liveOwnerStores && (
                                   <>
                                     {booth.assignedStaffIds.length === 0 ? (
                                       <button
@@ -1583,7 +1976,9 @@ export const StoresBoothsPage: React.FC = () => {
                     <th className="py-3 px-4">Assigned Operators</th>
                     <th className="py-3 px-4">Mapped Devices</th>
                     <th className="py-3 px-4">Status</th>
-                    {isBusinessOwner && <th className="py-3 px-4 text-right">Actions</th>}
+                    {isBusinessOwner && (
+                      <th className="py-3 px-4 text-right">Actions</th>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -1679,7 +2074,36 @@ export const StoresBoothsPage: React.FC = () => {
                             {booth.status}
                           </span>
                         </td>
-                        {isBusinessOwner && (
+                        {isBusinessOwner && liveOwnerStores && (
+                          <td className="py-3.5 px-4 text-right">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                onClick={() => openEditBooth(booth)}
+                                className="min-w-[32px] min-h-[32px] inline-flex items-center justify-center p-1.5 text-slate-500 hover:text-slate-800 rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                                title="Edit Booth"
+                                aria-label="Edit Booth"
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </button>
+                              {booth.status === 'Active' && (
+                                <button
+                                  onClick={() =>
+                                    setOwnerArchiveBooth({
+                                      storeId: booth.storeId,
+                                      boothId: booth.id,
+                                    })
+                                  }
+                                  className="min-w-[32px] min-h-[32px] inline-flex items-center justify-center p-1.5 text-slate-500 hover:text-slate-800 rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+                                  title="Archive Booth"
+                                  aria-label="Archive Booth"
+                                >
+                                  <Archive className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        )}
+                        {isBusinessOwner && !liveOwnerStores && (
                           <td className="py-3.5 px-4 text-right">
                             <div className="flex items-center justify-end gap-1.5">
                               {booth.assignedStaffIds.length === 0 ? (
@@ -1737,11 +2161,52 @@ export const StoresBoothsPage: React.FC = () => {
                     <th className="py-3 px-4">Current Branch Store</th>
                     <th className="py-3 px-4">Service Booth</th>
                     <th className="py-3 px-4">Account Status</th>
-                    {isBusinessOwner && <th className="py-3 px-4 text-right">Booth Actions</th>}
+                    {isBusinessOwner && !liveOwnerStores && (
+                      <th className="py-3 px-4 text-right">Booth Actions</th>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {users.map((u) => {
+                  {liveOwnerStores && assignmentsLoadError ? (
+                    <tr>
+                      <td colSpan={5} className="py-8 px-4 text-center">
+                        <p className="text-sm font-semibold text-rose-900">
+                          Could not load staff assignments
+                        </p>
+                        <p className="mt-1 text-xs text-rose-800">
+                          {assignmentsLoadError}
+                        </p>
+                        <button
+                          type="button"
+                          aria-label="Retry staff assignments"
+                          onClick={() => void loadLiveAssignmentStaff()}
+                          className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-700 text-white text-xs font-bold cursor-pointer"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          Retry
+                        </button>
+                      </td>
+                    </tr>
+                  ) : liveOwnerStores && isLoadingAssignments ? (
+                    <tr>
+                      <td
+                        colSpan={5}
+                        className="py-8 px-4 text-center text-xs text-slate-500"
+                      >
+                        Loading staff assignments…
+                      </td>
+                    </tr>
+                  ) : liveOwnerStores && users.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={5}
+                        className="py-8 px-4 text-center text-xs text-slate-500"
+                      >
+                        No staff assignments.
+                      </td>
+                    </tr>
+                  ) : (
+                  users.map((u) => {
                     const assignedStore = stores.find((s) => s.id === u.storeId);
                     const assignedBooth = booths.find((b) => b.id === u.boothId);
 
@@ -1795,7 +2260,7 @@ export const StoresBoothsPage: React.FC = () => {
                             {u.status}
                           </span>
                         </td>
-                        {isBusinessOwner && (
+                        {isBusinessOwner && !liveOwnerStores && (
                           <td className="py-3.5 px-4 text-right">
                             {u.role !== 'business_owner' && (
                               <button
@@ -1809,7 +2274,8 @@ export const StoresBoothsPage: React.FC = () => {
                         )}
                       </tr>
                     );
-                  })}
+                  })
+                  )}
                 </tbody>
               </table>
             </div>
@@ -2482,6 +2948,48 @@ export const StoresBoothsPage: React.FC = () => {
       {/* ========================================== */}
       {/* MODAL: PERMANENT DELETE CONFIRMATION */}
       {/* ========================================== */}
+      {ownerEditStoreId && (
+        <OwnerEditStoreModal
+          storeId={ownerEditStoreId}
+          onClose={() => setOwnerEditStoreId(null)}
+          onUpdated={(store, created) => {
+            void handleOwnerStoreUpdated(store, created);
+          }}
+        />
+      )}
+
+      {ownerEditBooth && (
+        <OwnerEditBoothModal
+          storeId={ownerEditBooth.storeId}
+          boothId={ownerEditBooth.boothId}
+          onClose={() => setOwnerEditBooth(null)}
+          onUpdated={(booth, created) => {
+            void handleOwnerBoothUpdated(booth, created);
+          }}
+        />
+      )}
+
+      {ownerArchiveStoreId && (
+        <OwnerArchiveStoreModal
+          storeId={ownerArchiveStoreId}
+          onClose={() => setOwnerArchiveStoreId(null)}
+          onArchived={(store, created) => {
+            void handleOwnerStoreArchived(store, created);
+          }}
+        />
+      )}
+
+      {ownerArchiveBooth && (
+        <OwnerArchiveBoothModal
+          storeId={ownerArchiveBooth.storeId}
+          boothId={ownerArchiveBooth.boothId}
+          onClose={() => setOwnerArchiveBooth(null)}
+          onArchived={(booth, created) => {
+            void handleOwnerBoothArchived(booth, created);
+          }}
+        />
+      )}
+
       {showDeleteModal && deleteTarget && (() => {
         const targetStore = deleteTarget.type === 'store' ? stores.find((s) => s.id === deleteTarget.id) : null;
         const targetBooth = deleteTarget.type === 'booth' ? booths.find((b) => b.id === deleteTarget.id) : null;

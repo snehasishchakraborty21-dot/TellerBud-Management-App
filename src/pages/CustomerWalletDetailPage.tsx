@@ -1,14 +1,14 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import {
+  ArrowLeft,
   Wallet,
   FileText,
   Lock,
   PlusCircle,
   TrendingDown,
   LayoutDashboard,
-  ShieldCheck,
-  AlertTriangle,
+  Banknote,
 } from 'lucide-react';
 import { getCustomerWalletById } from '../data/mockCustomerWalletData';
 import {
@@ -32,6 +32,12 @@ import { CustomerWalletWithdrawalsTab } from '../components/customerWallets/Cust
 import { FundingTimelineModal } from '../components/customerWallets/FundingTimelineModal';
 import { LedgerAuditModal } from '../components/customerWallets/LedgerAuditModal';
 import { ReservationDetailModal } from '../components/customerWallets/ReservationDetailModal';
+import { useAuth } from '../context/AuthContext';
+import {
+  isLiveFirebaseSession,
+  LIVE_PORTAL_MOCK_CUSTOMER_WALLET_READ_BLOCKED_MESSAGE,
+} from '../auth/liveFinancialSession';
+import { customerWalletService } from '../services/customerWalletService';
 
 type DetailTab = 'overview' | 'ledger' | 'reservations' | 'add-funds' | 'withdrawals';
 
@@ -40,6 +46,8 @@ export const CustomerWalletDetailPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { currentUser } = useAuth();
+  const liveFirebaseSession = isLiveFirebaseSession(currentUser);
 
   // Tab state synchronized with URL query parameter (e.g. ?tab=ledger)
   const initialTab = (searchParams.get('tab') as DetailTab) || 'overview';
@@ -48,6 +56,12 @@ export const CustomerWalletDetailPage: React.FC = () => {
       ? initialTab
       : 'overview'
   );
+
+  useEffect(() => {
+    if (liveFirebaseSession) {
+      document.title = 'Customer Wallets Unavailable | TellerBud';
+    }
+  }, [liveFirebaseSession]);
 
   // Sync tab changes with URL query parameter without full app reloads
   const handleTabChange = (newTab: DetailTab) => {
@@ -61,27 +75,36 @@ export const CustomerWalletDetailPage: React.FC = () => {
     setSearchParams(newParams, { replace: true });
   };
 
-  // Find wallet record
+  // Find wallet record — never serve mock detail to live Firebase sessions
   const wallet = useMemo(() => {
+    if (liveFirebaseSession) {
+      return walletId
+        ? customerWalletService.getWalletById(walletId, currentUser)
+        : undefined;
+    }
     return walletId ? getCustomerWalletById(walletId) : undefined;
-  }, [walletId]);
+  }, [walletId, liveFirebaseSession, currentUser]);
 
   // Tab details data
   const reservations = useMemo(() => {
-    return wallet ? getCustomerWalletReservations(wallet.walletId) : [];
-  }, [wallet]);
+    if (liveFirebaseSession || !wallet) return [];
+    return getCustomerWalletReservations(wallet.walletId);
+  }, [wallet, liveFirebaseSession]);
 
   const ledger = useMemo(() => {
-    return wallet ? getCustomerWalletLedger(wallet.walletId) : [];
-  }, [wallet]);
+    if (liveFirebaseSession || !wallet) return [];
+    return getCustomerWalletLedger(wallet.walletId);
+  }, [wallet, liveFirebaseSession]);
 
   const addFunds = useMemo(() => {
-    return wallet ? getCustomerWalletAddFunds(wallet.walletId) : [];
-  }, [wallet]);
+    if (liveFirebaseSession || !wallet) return [];
+    return getCustomerWalletAddFunds(wallet.walletId);
+  }, [wallet, liveFirebaseSession]);
 
   const withdrawals = useMemo(() => {
-    return wallet ? getCustomerWalletWithdrawals(wallet.walletId) : [];
-  }, [wallet]);
+    if (liveFirebaseSession || !wallet) return [];
+    return getCustomerWalletWithdrawals(wallet.walletId);
+  }, [wallet, liveFirebaseSession]);
 
   // Modal states
   const [selectedFundingRecord, setSelectedFundingRecord] = useState<CustomerWalletAddFundsRecord | null>(null);
@@ -93,6 +116,44 @@ export const CustomerWalletDetailPage: React.FC = () => {
     const fromSearch = (location.state as { fromSearch?: string } | null)?.fromSearch || '';
     navigate(`/super-admin/wallets/customers${fromSearch}`);
   };
+
+  if (liveFirebaseSession) {
+    return (
+      <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
+          <h1 className="text-base font-bold text-[#102025]">
+            Customer wallet detail unavailable
+          </h1>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            {LIVE_PORTAL_MOCK_CUSTOMER_WALLET_READ_BLOCKED_MESSAGE}
+          </p>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            A deep link from demo cannot show mock balances, ledger rows,
+            funding history, or withdrawal history here. No mock record is
+            substituted. Overview, ledger, reservations, add-funds, and
+            withdrawals tabs are blocked.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={handleBack}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA] cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Back
+            </button>
+            <Link
+              to="/super-admin/wallets/credit-customer-wallet"
+              className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-[#0D93AA] hover:bg-[#0b8296] rounded-lg shadow-2xs"
+            >
+              <Banknote size={14} />
+              Credit Customer Wallet
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (!wallet) {
     return (

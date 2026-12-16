@@ -21,6 +21,8 @@ import {
 import { mapBusinessOnboardingApproveError } from '../auth/businessOnboardingApprove';
 import { mapBusinessOnboardingAssignError } from '../auth/businessOnboardingAssign';
 import { mapBusinessOnboardingAdminReadError } from '../auth/businessOnboardingAdminRead';
+import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
+import { useAuth } from '../context/AuthContext';
 import type { ActivatePasscodeSetupDeliverySummary } from '../types/businessOnboardingActivation';
 import type { ApproveBusinessOnboardingApplicationResponse } from '../types/businessOnboardingApprove';
 import type { AssignBusinessOnboardingExecutiveResponse } from '../types/businessOnboardingAssign';
@@ -52,6 +54,7 @@ function emptySummary(): BusinessOnboardingSummary {
     moreInfoRequired: 0,
     rejected: 0,
     returnedForCorrection: 0,
+    withdrawn: 0,
     attentionCount: 0,
   };
 }
@@ -87,6 +90,9 @@ function summaryFromPage(
       case 'Returned for Correction':
         summary.returnedForCorrection += 1;
         break;
+      case 'Withdrawn':
+        summary.withdrawn += 1;
+        break;
       default:
         break;
     }
@@ -101,6 +107,8 @@ function summaryFromPage(
 export const BusinessOnboardingPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { currentUser } = useAuth();
+  const liveSuperAdmin = isLiveFirebaseSuperAdminSession(currentUser);
 
   const [applications, setApplications] = useState<BusinessOnboardingApplication[]>([]);
   const [filters, setFilters] = useState<BusinessOnboardingFilters>(DEFAULT_FILTERS);
@@ -605,7 +613,11 @@ export const BusinessOnboardingPage: React.FC = () => {
             isFiltered={hasActiveFilters}
             isRefreshing={isRefreshing}
             applicationsToExport={displayedApplications}
-            onOpenWebsiteSignUp={() => setShowWebsiteSignUpModal(true)}
+            localSignUpBlocked={liveSuperAdmin}
+            onOpenWebsiteSignUp={() => {
+              if (isLiveFirebaseSuperAdminSession(currentUser)) return;
+              setShowWebsiteSignUpModal(true);
+            }}
           />
         </section>
       </div>

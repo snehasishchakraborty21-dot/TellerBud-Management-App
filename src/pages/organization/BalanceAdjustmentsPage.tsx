@@ -13,13 +13,17 @@ import {
   FileSpreadsheet,
   Building2,
   Lock,
-  Info,
   Calendar,
   Layers,
   Sparkles,
   ShieldAlert,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import {
+  isLiveFirebaseOwnerPortalSession,
+  LIVE_OWNER_MOCK_BALANCE_ADJUSTMENT_READ_BLOCKED_MESSAGE,
+  LIVE_OWNER_MOCK_MUTATION_BLOCKED_MESSAGE,
+} from '../../auth/liveOwnerSession';
 import { formatZmwListingAmount } from '../../utils/formatters';
 import { organizationService } from '../../services/organizationService';
 import {
@@ -34,6 +38,8 @@ import {
 export const BalanceAdjustmentsPage: React.FC = () => {
   const { currentUser } = useAuth();
   const isBusinessOwner = currentUser?.role === 'business_owner';
+  /** Live Firebase Owner — balance adjustments are prototype-only; do not mutate or present mock ledger as live. */
+  const liveOwnerAdjustments = isLiveFirebaseOwnerPortalSession(currentUser);
 
   const [adjustments, setAdjustments] = useState<BalanceAdjustment[]>([]);
   const [agents, setAgents] = useState<OrgUser[]>([]);
@@ -68,6 +74,13 @@ export const BalanceAdjustmentsPage: React.FC = () => {
 
   const loadData = () => {
     if (!currentUser) return;
+    if (isLiveFirebaseOwnerPortalSession(currentUser)) {
+      setAdjustments([]);
+      setAgents([]);
+      setStores([]);
+      setBooths([]);
+      return;
+    }
     setAdjustments(organizationService.getBalanceAdjustments(currentUser));
     const u = organizationService.getUsers(currentUser);
     setAgents(u.filter((user) => user.role === 'agent'));
@@ -77,6 +90,9 @@ export const BalanceAdjustmentsPage: React.FC = () => {
 
   useEffect(() => {
     loadData();
+    if (isLiveFirebaseOwnerPortalSession(currentUser)) {
+      return;
+    }
     const unsubscribe = organizationService.subscribe(() => {
       loadData();
     });
@@ -146,7 +162,29 @@ export const BalanceAdjustmentsPage: React.FC = () => {
     .reduce((acc, a) => acc + a.amount, 0);
   const netVariance = netIncrease - netDecrease;
 
-  // If Business Admin tries to access
+  // Live Firebase Owner/Admin: no authoritative adjustment ledger — do not show zero KPIs as live history
+  if (liveOwnerAdjustments) {
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
+          <h1 className="text-base font-bold text-[#102025]">
+            Balance Adjustments unavailable
+          </h1>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            {LIVE_OWNER_MOCK_BALANCE_ADJUSTMENT_READ_BLOCKED_MESSAGE}
+          </p>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            Mock adjustment directories, KPI totals, agent balance previews,
+            detail modals, and CSV exports are blocked in live sessions.
+            Create remains blocked ({LIVE_OWNER_MOCK_MUTATION_BLOCKED_MESSAGE})
+            and does not create a success row or audit entry.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // Demo Business Admin tries to access
   if (!isBusinessOwner) {
     return (
       <div className="max-w-2xl mx-auto py-16 text-center space-y-4">
@@ -170,6 +208,13 @@ export const BalanceAdjustmentsPage: React.FC = () => {
   }
 
   const openCreateAdjustment = () => {
+    if (liveOwnerAdjustments) {
+      setFeedback({
+        type: 'error',
+        message: LIVE_OWNER_MOCK_MUTATION_BLOCKED_MESSAGE,
+      });
+      return;
+    }
     setFormData({
       staffUserId: agents[0]?.id || '',
       balanceType: 'Cash Balance',
@@ -186,6 +231,14 @@ export const BalanceAdjustmentsPage: React.FC = () => {
     e.preventDefault();
     if (!currentUser || isSubmitting) return;
     setFeedback(null);
+
+    if (liveOwnerAdjustments) {
+      setFeedback({
+        type: 'error',
+        message: LIVE_OWNER_MOCK_MUTATION_BLOCKED_MESSAGE,
+      });
+      return;
+    }
 
     const amt = parseFloat(formData.amount);
     if (isNaN(amt) || amt <= 0) {
@@ -228,6 +281,10 @@ export const BalanceAdjustmentsPage: React.FC = () => {
   };
 
   const exportToCSV = () => {
+    if (liveOwnerAdjustments || filteredAdjustments.length === 0) {
+      return;
+    }
+
     const headers = [
       'Reference',
       'Date',
@@ -284,7 +341,7 @@ export const BalanceAdjustmentsPage: React.FC = () => {
             <span className="text-slate-500">Financial Governance</span>
           </div>
 
-          {/* Action Buttons */}
+          {/* Action Buttons — create/export only in local demo sessions */}
           <div className="flex items-center gap-2.5">
             <button
               onClick={exportToCSV}

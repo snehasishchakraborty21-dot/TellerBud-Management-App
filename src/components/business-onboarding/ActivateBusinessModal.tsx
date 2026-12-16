@@ -28,6 +28,7 @@ function deliveryTone(
   switch (outcome) {
     case 'sent':
     case 'already_sent':
+    case 'skipped_admin_initial_passcode':
       return 'bg-emerald-50 border-emerald-200 text-emerald-900';
     case 'failed':
       return 'bg-rose-50 border-rose-200 text-rose-900';
@@ -51,10 +52,8 @@ export const ActivateBusinessModal: React.FC<ActivateBusinessModalProps> = ({
 }) => {
   if (!isOpen) return null;
 
-  const recipientEmail =
-    application.digitalOnboarding?.ownerEmail ||
-    application.websiteData.email ||
-    'business.owner@company.zm';
+  const recipientEmail = (application.websiteData.email || '').trim();
+  const hasApplicationEmail = recipientEmail.length > 0;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
@@ -89,7 +88,8 @@ export const ActivateBusinessModal: React.FC<ActivateBusinessModalProps> = ({
                 <span>
                   Business is <strong>Active</strong>
                   {application.businessId ? ` (${application.businessId})` : ''}.
-                  Owner portal sign-in remains gated until passcode setup completes.
+                  Next: issue the Owner initial passcode for out-of-band handoff.
+                  Owner portal sign-in stays gated until that passcode is issued.
                 </span>
               </div>
 
@@ -101,7 +101,10 @@ export const ActivateBusinessModal: React.FC<ActivateBusinessModalProps> = ({
                   <Mail size={16} className="shrink-0 mt-0.5" />
                   <div className="space-y-1">
                     <p className="font-bold">
-                      Passcode setup email: {deliverySummary.outcome}
+                      {deliverySummary.outcome ===
+                      'skipped_admin_initial_passcode'
+                        ? 'Owner passcode path'
+                        : `Passcode setup email: ${deliverySummary.outcome}`}
                     </p>
                     <p className="font-medium">
                       {passcodeSetupDeliveryOutcomeMessage(deliverySummary)}
@@ -115,6 +118,16 @@ export const ActivateBusinessModal: React.FC<ActivateBusinessModalProps> = ({
               <div className="p-3.5 bg-teal-50/80 border border-teal-200 rounded-xl text-teal-900 font-semibold text-xs leading-relaxed">
                 “Are you sure you want to activate this Business and Business Owner account?”
               </div>
+
+              {!hasApplicationEmail && (
+                <div
+                  role="alert"
+                  className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs font-medium text-rose-800"
+                >
+                  Application email is missing. Activation requires the website
+                  application email — do not invent an address.
+                </div>
+              )}
 
               <div className="bg-slate-50 rounded-xl p-3.5 border border-slate-200/80 space-y-2">
                 <div className="flex justify-between items-center text-xs">
@@ -135,9 +148,17 @@ export const ActivateBusinessModal: React.FC<ActivateBusinessModalProps> = ({
                   <span className="text-slate-500">Owner ID:</span>
                   <span className="font-mono font-bold text-teal-700">{application.businessOwnerId}</span>
                 </div>
-                <div className="flex justify-between items-center text-xs">
-                  <span className="text-slate-500">Activation Email Destination:</span>
-                  <span className="font-mono font-medium text-slate-800">{recipientEmail}</span>
+                <div className="flex justify-between items-center text-xs gap-2">
+                  <span className="text-slate-500 shrink-0">
+                    Application email (Owner sign-in):
+                  </span>
+                  <span className="font-mono font-medium text-slate-800 text-right">
+                    {hasApplicationEmail ? (
+                      recipientEmail
+                    ) : (
+                      <span className="text-rose-700">Missing</span>
+                    )}
+                  </span>
                 </div>
               </div>
 
@@ -145,8 +166,11 @@ export const ActivateBusinessModal: React.FC<ActivateBusinessModalProps> = ({
                 <p className="font-semibold text-slate-800">Upon Activation:</p>
                 <ul className="list-disc pl-4 space-y-1 text-slate-600">
                   <li>Marks the onboarding application <strong className="text-emerald-700">Active</strong>.</li>
-                  <li>Records the Business and Owner for portal provisioning.</li>
-                  <li>Attempts to dispatch a single-use passcode setup email (reported separately).</li>
+                  <li>Binds the website application email for Owner sign-in.</li>
+                  <li>
+                    Skips passcode-setup email / SMTP — Admin issues the initial
+                    six-digit passcode next for out-of-band handoff.
+                  </li>
                 </ul>
               </div>
             </>
@@ -186,7 +210,7 @@ export const ActivateBusinessModal: React.FC<ActivateBusinessModalProps> = ({
               <button
                 type="button"
                 onClick={onConfirm}
-                disabled={isSubmitting}
+                disabled={isSubmitting || !hasApplicationEmail}
                 className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold shadow-xs transition-colors flex items-center gap-1.5 disabled:opacity-70"
               >
                 {isSubmitting ? (

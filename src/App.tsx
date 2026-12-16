@@ -26,6 +26,8 @@ import { BusinessOwnerMobileMoneyPage } from './pages/BusinessOwnerMobileMoneyPa
 import { BusinessOwnerMobileMoneyDetailPage } from './pages/BusinessOwnerMobileMoneyDetailPage';
 import { AgentsPage } from './pages/AgentsPage';
 import { AgentDetailPage } from './pages/AgentDetailPage';
+import { AdminAgentsPage } from './pages/AdminAgentsPage';
+import { AdminTellerBudEmployeeDetailPage } from './pages/AdminTellerBudEmployeeDetailPage';
 import { AttendanceEndOfDayPage } from './pages/AttendanceEndOfDayPage';
 import { AttendanceDetailPage } from './pages/AttendanceDetailPage';
 import { EndOfDayDetailPage } from './pages/EndOfDayDetailPage';
@@ -160,6 +162,18 @@ function LegacyRedirect({ defaultSuperAdminPath, defaultBusinessOwnerPath }: { d
         }
         replace
       />
+    );
+  }
+  if (currentUser.role === 'executive' && currentUser.authSource === 'firebase') {
+    return <Navigate to={getPostAuthLandingPath('executive')} replace />;
+  }
+  if (
+    (currentUser.role === 'business_owner' ||
+      currentUser.role === 'business_admin') &&
+    currentUser.authSource === 'firebase'
+  ) {
+    return (
+      <Navigate to={getPostAuthLandingPath(currentUser.role)} replace />
     );
   }
   if (isProductionBuild()) {
@@ -404,12 +418,12 @@ function AppRoutes() {
         <Route path="operations/agent-to-agent-liquidity/:reference" element={<AgentLiquidityDetailPage />} />
         <Route path="operations/agent-liquidity" element={<Navigate to="/super-admin/operations/agent-to-agent-liquidity" replace />} />
 
-        {/* Mobile Money Transactions (formerly Walk-In Transactions) */}
+        {/* Mobile Money (broader prototype) + Agent-Reported Walk-In Activity */}
         <Route path="mobile-money-transactions" element={<MobileMoneyTransactionsPage />} />
         <Route path="mobile-money-transactions/:reference" element={<MobileMoneyTransactionsPage />} />
-        <Route path="walk-in-transactions" element={<Navigate to="/super-admin/mobile-money-transactions" replace />} />
-        <Route path="walk-in-transactions/:reference" element={<Navigate to="/super-admin/mobile-money-transactions" replace />} />
-        <Route path="operations/walk-in" element={<Navigate to="/super-admin/mobile-money-transactions" replace />} />
+        <Route path="walk-in-transactions" element={<WalkInTransactionsPage />} />
+        <Route path="walk-in-transactions/:reference" element={<WalkInDetailPage />} />
+        <Route path="operations/walk-in" element={<Navigate to="/super-admin/walk-in-transactions" replace />} />
 
         {/* Customers */}
         <Route path="people/customers" element={<CustomersPage />} />
@@ -433,11 +447,17 @@ function AppRoutes() {
         <Route path="business-onboarding/:id" element={<BusinessOnboardingDetailPage />} />
         <Route path="business-onboarding/:id/tablet-onboarding" element={<TabletPhysicalOnboardingPage />} />
 
-        {/* Removed TellerBud Admin Agents routes - redirect safely to Businesses */}
-        <Route path="people/agents" element={<Navigate to="/super-admin/people/businesses" replace />} />
-        <Route path="people/agents/*" element={<Navigate to="/super-admin/people/businesses" replace />} />
-        <Route path="agents" element={<Navigate to="/super-admin/people/businesses" replace />} />
-        <Route path="agents/*" element={<Navigate to="/super-admin/people/businesses" replace />} />
+        {/* Live Super Admin TellerBud Employees list and detail. */}
+        <Route path="people/agents" element={<AdminAgentsPage />} />
+        <Route
+          path="people/agents/:executiveId"
+          element={<AdminTellerBudEmployeeDetailPage />}
+        />
+        <Route path="agents" element={<Navigate to="/super-admin/people/agents" replace />} />
+        <Route
+          path="agents/:id"
+          element={<Navigate to="/super-admin/people/agents" replace />}
+        />
 
         {/* All Transactions */}
         <Route path="transactions/all" element={<AllTransactionsPage />} />
@@ -553,12 +573,12 @@ function AppRoutes() {
         <Route path="agent-to-agent-liquidity" element={<AgentLiquidityPage />} />
         <Route path="agent-to-agent-liquidity/:reference" element={<AgentLiquidityDetailPage />} />
 
-        {/* Mobile Money Transactions (formerly Walk-In Transactions) */}
+        {/* Mobile Money (broader prototype) + Agent-Reported Walk-In Activity */}
         <Route path="mobile-money-transactions" element={<BusinessOwnerMobileMoneyPage />} />
         <Route path="mobile-money-transactions/:reference" element={<BusinessOwnerMobileMoneyDetailPage />} />
-        <Route path="walk-in-transactions" element={<Navigate to="/business-owner/mobile-money-transactions" replace />} />
-        <Route path="walk-in-transactions/:reference" element={<Navigate to="/business-owner/mobile-money-transactions" replace />} />
-        <Route path="operations/walk-in" element={<Navigate to="/business-owner/mobile-money-transactions" replace />} />
+        <Route path="walk-in-transactions" element={<WalkInTransactionsPage />} />
+        <Route path="walk-in-transactions/:reference" element={<WalkInDetailPage />} />
+        <Route path="operations/walk-in" element={<Navigate to="/business-owner/walk-in-transactions" replace />} />
 
         {/* Agents Directory (Scoped to Business) */}
         <Route path="agents" element={<AgentsPage />} />
@@ -568,10 +588,12 @@ function AppRoutes() {
 
         {/* Attendance & End-of-Day (Scoped to Business) */}
         <Route path="attendance-end-of-day" element={<AttendanceEndOfDayPage />} />
+        <Route path="attendance-end-of-day/attendance/shift/:shiftId" element={<AttendanceDetailPage />} />
         <Route path="attendance-end-of-day/attendance/:agentId/:date" element={<AttendanceDetailPage />} />
         <Route path="attendance-end-of-day/attendance/:agentId" element={<AttendanceDetailPage />} />
         <Route path="attendance-end-of-day/end-of-day/:reference" element={<EndOfDayDetailPage />} />
         <Route path="people/attendance" element={<AttendanceEndOfDayPage />} />
+        <Route path="people/attendance/attendance/shift/:shiftId" element={<AttendanceDetailPage />} />
         <Route path="people/attendance/attendance/:agentId/:date" element={<AttendanceDetailPage />} />
         <Route path="people/attendance/attendance/:agentId" element={<AttendanceDetailPage />} />
         <Route path="people/attendance/end-of-day/:reference" element={<EndOfDayDetailPage />} />
@@ -584,9 +606,20 @@ function AppRoutes() {
 
         {/* Organization Management */}
         <Route path="organization/stores" element={<StoresBoothsPage />} />
+        <Route path="organization/stores/:storeId" element={<StoresBoothsPage />} />
+        <Route
+          path="organization/stores/:storeId/booths/:boothId"
+          element={<StoresBoothsPage />}
+        />
         <Route path="organization/users" element={<UsersRolesPage />} />
+        <Route path="organization/users/:staffId" element={<UsersRolesPage />} />
         <Route path="organization/balance-adjustments" element={<BalanceAdjustmentsPage />} />
+        <Route
+          path="balance-adjustments"
+          element={<Navigate to="/business-owner/organization/balance-adjustments" replace />}
+        />
         <Route path="organization/devices" element={<DeviceManagementPage />} />
+        <Route path="organization/devices/:deviceId" element={<DeviceManagementPage />} />
         <Route path="organization/audit-trail" element={<Navigate to="/business-owner/dashboard" replace />} />
         <Route path="audit-trail" element={<Navigate to="/business-owner/dashboard" replace />} />
 
@@ -777,8 +810,8 @@ function AppRoutes() {
         path="/walk-in-transactions"
         element={
           <LegacyRedirect
-            defaultSuperAdminPath="/super-admin/mobile-money-transactions"
-            defaultBusinessOwnerPath="/business-owner/mobile-money-transactions"
+            defaultSuperAdminPath="/super-admin/walk-in-transactions"
+            defaultBusinessOwnerPath="/business-owner/walk-in-transactions"
           />
         }
       />
@@ -786,8 +819,8 @@ function AppRoutes() {
         path="/walk-in-transactions/:reference"
         element={
           <LegacyRedirect
-            defaultSuperAdminPath="/super-admin/mobile-money-transactions"
-            defaultBusinessOwnerPath="/business-owner/mobile-money-transactions"
+            defaultSuperAdminPath="/super-admin/walk-in-transactions"
+            defaultBusinessOwnerPath="/business-owner/walk-in-transactions"
           />
         }
       />
@@ -795,8 +828,8 @@ function AppRoutes() {
         path="/operations/walk-in"
         element={
           <LegacyRedirect
-            defaultSuperAdminPath="/super-admin/mobile-money-transactions"
-            defaultBusinessOwnerPath="/business-owner/mobile-money-transactions"
+            defaultSuperAdminPath="/super-admin/walk-in-transactions"
+            defaultBusinessOwnerPath="/business-owner/walk-in-transactions"
           />
         }
       />

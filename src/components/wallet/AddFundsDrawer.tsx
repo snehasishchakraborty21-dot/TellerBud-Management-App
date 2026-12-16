@@ -3,6 +3,11 @@ import { X, PlusCircle, AlertCircle, CheckCircle2, ArrowRight, ShieldCheck, Zap 
 import { MtnLogo, AirtelLogo } from './ProviderLogos';
 import { GlobalWalletActivity } from '../../types/admin';
 import { adminService } from '../../services/adminService';
+import { useAuth } from '../../context/AuthContext';
+import {
+  isLiveFirebaseSession,
+  LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE,
+} from '../../auth/liveFinancialSession';
 
 interface AddFundsDrawerProps {
   isOpen: boolean;
@@ -19,6 +24,9 @@ export const AddFundsDrawer: React.FC<AddFundsDrawerProps> = ({
   onViewActivityDetails,
   triggerButtonRef,
 }) => {
+  const { currentUser } = useAuth();
+  const liveFirebaseSession = isLiveFirebaseSession(currentUser);
+  const [liveBlockMessage, setLiveBlockMessage] = useState<string | null>(null);
   const [provider, setProvider] = useState<'MTN Mobile Money' | 'Airtel Money'>('MTN Mobile Money');
   const [amountStr, setAmountStr] = useState<string>('');
   const [phoneDigits, setPhoneDigits] = useState<string>(''); // 9 digits
@@ -118,7 +126,13 @@ export const AddFundsDrawer: React.FC<AddFundsDrawerProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormSubmitted(true);
+    setLiveBlockMessage(null);
     if (!canProceed) return;
+
+    if (liveFirebaseSession) {
+      setLiveBlockMessage(LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE);
+      return;
+    }
 
     setIsSubmitting(true);
     try {
@@ -126,11 +140,14 @@ export const AddFundsDrawer: React.FC<AddFundsDrawerProps> = ({
         provider,
         phoneNumber: `+260${phoneDigits}`,
         amount: amountVal,
-        actorName: 'Chileshe Mwamba',
+        actorName: currentUser?.fullName || 'Chileshe Mwamba',
+        session: currentUser,
       });
 
       if (res.success && res.activity) {
         setSubmittedActivity(res.activity);
+      } else if (res.error) {
+        setLiveBlockMessage(res.error);
       }
     } catch (err) {
       console.error('Failed to submit funding request:', err);
@@ -141,11 +158,21 @@ export const AddFundsDrawer: React.FC<AddFundsDrawerProps> = ({
 
   const handleSimulateWebhook = async () => {
     if (!submittedActivity) return;
+    setLiveBlockMessage(null);
+    if (liveFirebaseSession) {
+      setLiveBlockMessage(LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE);
+      return;
+    }
     setIsVerifyingWebhook(true);
     try {
-      const res = await adminService.verifyFundingWebhook(submittedActivity.reference);
+      const res = await adminService.verifyFundingWebhook(
+        submittedActivity.reference,
+        currentUser
+      );
       if (res.success && res.activity) {
         setSubmittedActivity(res.activity);
+      } else if (res.error) {
+        setLiveBlockMessage(res.error);
       }
     } catch (err) {
       console.error('Failed to verify webhook:', err);

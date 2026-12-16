@@ -27,6 +27,320 @@ import {
 import { MOCK_BUSINESSES } from '../data/mockBusinessData';
 import { TransactionStatusBadge } from '../components/transactions/TransactionStatusBadge';
 import { formatZmwListingAmount, formatZMW } from '../utils/formatters';
+import { useAuth } from '../context/AuthContext';
+import { OwnerCashPickupTransactionsMonitor } from '../components/cash-pickup/OwnerCashPickupTransactionsMonitor';
+import { AdminCashPickupTransactionsMonitor } from '../components/cash-pickup/AdminCashPickupTransactionsMonitor';
+import { BusinessAdminCashPickupTransactionsMonitor } from '../components/cash-pickup/BusinessAdminCashPickupTransactionsMonitor';
+import { OwnerPeerCashFloatTransactionsMonitor } from '../components/peer-cash-float/OwnerPeerCashFloatTransactionsMonitor';
+import { AdminPeerCashFloatTransactionsMonitor } from '../components/peer-cash-float/AdminPeerCashFloatTransactionsMonitor';
+import { BusinessAdminPeerCashFloatTransactionsMonitor } from '../components/peer-cash-float/BusinessAdminPeerCashFloatTransactionsMonitor';
+import { OwnerCashFloatTransactionsMonitor } from '../components/cash-float/OwnerCashFloatTransactionsMonitor';
+import { AdminCashFloatTransactionsMonitor } from '../components/cash-float/AdminCashFloatTransactionsMonitor';
+import { BusinessAdminCashFloatTransactionsMonitor } from '../components/cash-float/BusinessAdminCashFloatTransactionsMonitor';
+
+export type LiveOwnerCompletedSource =
+  | 'cash_pickup'
+  | 'peer_liquidity'
+  | 'owner_cash_float';
+
+export type LiveSaCompletedSource =
+  | 'cash_pickup'
+  | 'peer_liquidity'
+  | 'owner_cash_float';
+
+export type LiveBaCompletedSource =
+  | 'cash_pickup'
+  | 'peer_liquidity'
+  | 'owner_cash_float';
+
+function resolveLiveOwnerCompletedSource(
+  sourceParam: string
+): LiveOwnerCompletedSource {
+  if (sourceParam === 'peer_liquidity') return 'peer_liquidity';
+  if (sourceParam === 'owner_cash_float') return 'owner_cash_float';
+  return 'cash_pickup';
+}
+
+function resolveLiveSaCompletedSource(
+  sourceParam: string
+): LiveSaCompletedSource {
+  if (sourceParam === 'peer_liquidity') return 'peer_liquidity';
+  if (sourceParam === 'owner_cash_float') return 'owner_cash_float';
+  return 'cash_pickup';
+}
+
+function resolveLiveBaCompletedSource(
+  sourceParam: string
+): LiveBaCompletedSource {
+  if (sourceParam === 'peer_liquidity') return 'peer_liquidity';
+  if (sourceParam === 'owner_cash_float') return 'owner_cash_float';
+  return 'cash_pickup';
+}
+
+function liveCompletedTitle(
+  source: LiveOwnerCompletedSource | LiveSaCompletedSource | LiveBaCompletedSource
+): string {
+  switch (source) {
+    case 'peer_liquidity':
+      return 'Completed Agent Liquidity | TellerBud';
+    case 'owner_cash_float':
+      return 'Completed Owner Cash/Float | TellerBud';
+    default:
+      return 'Completed Cash Pickup | TellerBud';
+  }
+}
+
+export const AllTransactionsPage: React.FC = () => {
+  const { currentUser } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const liveOwnerCompleted =
+    currentUser?.role === 'business_owner' &&
+    currentUser.authSource === 'firebase';
+  const liveSaCompleted =
+    currentUser?.role === 'super_admin' &&
+    currentUser.authSource === 'firebase';
+  const liveBaCompleted =
+    currentUser?.role === 'business_admin' &&
+    currentUser.authSource === 'firebase';
+
+  const sourceParam = (searchParams.get('source') || '').trim();
+  const liveSource = resolveLiveOwnerCompletedSource(sourceParam);
+  const liveSaSource = resolveLiveSaCompletedSource(sourceParam);
+  const liveBaSource = resolveLiveBaCompletedSource(sourceParam);
+
+  useEffect(() => {
+    document.title = liveOwnerCompleted
+      ? liveCompletedTitle(liveSource)
+      : liveSaCompleted
+        ? liveCompletedTitle(liveSaSource)
+        : liveBaCompleted
+          ? liveCompletedTitle(liveBaSource)
+          : 'All Transactions | TellerBud';
+  }, [
+    liveOwnerCompleted,
+    liveSaCompleted,
+    liveBaCompleted,
+    liveSource,
+    liveSaSource,
+    liveBaSource,
+  ]);
+
+  if (liveSaCompleted) {
+    const setSaSource = (next: LiveSaCompletedSource) => {
+      const params = new URLSearchParams(searchParams);
+      if (next === 'cash_pickup') {
+        params.delete('source');
+      } else {
+        params.set('source', next);
+      }
+      setSearchParams(params, { replace: true });
+    };
+
+    const tabClass = (active: boolean) =>
+      `h-9 px-3 text-xs font-semibold rounded-lg border cursor-pointer ${
+        active
+          ? 'bg-[#0D93AA] text-white border-[#0D93AA]'
+          : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+      }`;
+
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5 flex flex-col gap-3">
+        <div
+          className="shrink-0 flex flex-wrap gap-2"
+          role="tablist"
+          aria-label="Completed transaction sources"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={liveSaSource === 'cash_pickup'}
+            onClick={() => setSaSource('cash_pickup')}
+            className={tabClass(liveSaSource === 'cash_pickup')}
+          >
+            Completed Cash Pickup
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={liveSaSource === 'peer_liquidity'}
+            onClick={() => setSaSource('peer_liquidity')}
+            className={tabClass(liveSaSource === 'peer_liquidity')}
+          >
+            Completed Agent Liquidity
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={liveSaSource === 'owner_cash_float'}
+            onClick={() => setSaSource('owner_cash_float')}
+            className={tabClass(liveSaSource === 'owner_cash_float')}
+          >
+            Completed Owner Cash/Float
+          </button>
+        </div>
+        <p className="text-[11px] text-gray-400 shrink-0">
+          Sources stay separate — no cross-source grand total and no merged
+          chronology. Each tab requires an explicitly selected Business from the
+          live directory. Mock fees, exports, reversals, payout, and settlement
+          actions are not available here.
+        </p>
+        <div className="flex-1 min-h-0">
+          {liveSaSource === 'peer_liquidity' ? (
+            <AdminPeerCashFloatTransactionsMonitor />
+          ) : liveSaSource === 'owner_cash_float' ? (
+            <AdminCashFloatTransactionsMonitor />
+          ) : (
+            <AdminCashPickupTransactionsMonitor />
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (liveOwnerCompleted) {
+    const setSource = (next: LiveOwnerCompletedSource) => {
+      const params = new URLSearchParams(searchParams);
+      if (next === 'cash_pickup') {
+        params.delete('source');
+      } else {
+        params.set('source', next);
+      }
+      setSearchParams(params, { replace: true });
+    };
+
+    const tabClass = (active: boolean) =>
+      `h-9 px-3 text-xs font-semibold rounded-lg border cursor-pointer ${
+        active
+          ? 'bg-[#0D93AA] text-white border-[#0D93AA]'
+          : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+      }`;
+
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5 flex flex-col gap-3">
+        <div
+          className="shrink-0 flex flex-wrap gap-2"
+          role="tablist"
+          aria-label="Completed transaction sources"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={liveSource === 'cash_pickup'}
+            onClick={() => setSource('cash_pickup')}
+            className={tabClass(liveSource === 'cash_pickup')}
+          >
+            Completed Cash Pickup
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={liveSource === 'peer_liquidity'}
+            onClick={() => setSource('peer_liquidity')}
+            className={tabClass(liveSource === 'peer_liquidity')}
+          >
+            Completed Agent Liquidity
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={liveSource === 'owner_cash_float'}
+            onClick={() => setSource('owner_cash_float')}
+            className={tabClass(liveSource === 'owner_cash_float')}
+          >
+            Completed Owner Cash/Float
+          </button>
+        </div>
+        <p className="text-[11px] text-gray-400 shrink-0">
+          Sources stay separate — no cross-source grand total and no merged
+          chronology across Cash Pickup, Agent Liquidity, and Owner Cash/Float.
+        </p>
+        <div className="flex-1 min-h-0">
+          {liveSource === 'peer_liquidity' ? (
+            <OwnerPeerCashFloatTransactionsMonitor />
+          ) : liveSource === 'owner_cash_float' ? (
+            <OwnerCashFloatTransactionsMonitor />
+          ) : (
+            <OwnerCashPickupTransactionsMonitor />
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (liveBaCompleted) {
+    const setBaSource = (next: LiveBaCompletedSource) => {
+      const params = new URLSearchParams(searchParams);
+      if (next === 'cash_pickup') {
+        params.delete('source');
+      } else {
+        params.set('source', next);
+      }
+      setSearchParams(params, { replace: true });
+    };
+
+    const tabClass = (active: boolean) =>
+      `h-9 px-3 text-xs font-semibold rounded-lg border cursor-pointer ${
+        active
+          ? 'bg-[#0D93AA] text-white border-[#0D93AA]'
+          : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+      }`;
+
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5 flex flex-col gap-3">
+        <div
+          className="shrink-0 flex flex-wrap gap-2"
+          role="tablist"
+          aria-label="Completed transaction sources"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={liveBaSource === 'cash_pickup'}
+            onClick={() => setBaSource('cash_pickup')}
+            className={tabClass(liveBaSource === 'cash_pickup')}
+          >
+            Completed Cash Pickup
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={liveBaSource === 'peer_liquidity'}
+            onClick={() => setBaSource('peer_liquidity')}
+            className={tabClass(liveBaSource === 'peer_liquidity')}
+          >
+            Completed Agent Liquidity
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={liveBaSource === 'owner_cash_float'}
+            onClick={() => setBaSource('owner_cash_float')}
+            className={tabClass(liveBaSource === 'owner_cash_float')}
+          >
+            Completed Owner Cash/Float
+          </button>
+        </div>
+        <p className="text-[11px] text-gray-400 shrink-0">
+          Sources stay separate — no cross-source grand total and no merged
+          chronology across Cash Pickup, Agent Liquidity, and Owner Cash/Float.
+          Walk-In stays on its own page. Scope comes from your Business Admin
+          session only.
+        </p>
+        <div className="flex-1 min-h-0">
+          {liveBaSource === 'peer_liquidity' ? (
+            <BusinessAdminPeerCashFloatTransactionsMonitor />
+          ) : liveBaSource === 'owner_cash_float' ? (
+            <BusinessAdminCashFloatTransactionsMonitor />
+          ) : (
+            <BusinessAdminCashPickupTransactionsMonitor />
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return <DemoAllTransactionsPage />;
+};
 
 const getVendorDisplayName = (vendorOrProvider: string): string => {
   if (vendorOrProvider === 'MTN Mobile Money' || vendorOrProvider === 'MTN') return 'MTN Mobile Money';
@@ -60,7 +374,8 @@ interface BusinessTransactionSummary {
   transactions: AllTransactionRecord[];
 }
 
-export const AllTransactionsPage: React.FC = () => {
+/** Local/demo All Transactions. Live Firebase Owners never mount this tree. */
+const DemoAllTransactionsPage: React.FC = () => {
   const navigate = useNavigate();
   const tableContainerRef = useRef<HTMLDivElement>(null);
 

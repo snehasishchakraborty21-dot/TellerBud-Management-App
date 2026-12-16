@@ -19,6 +19,9 @@ import {
 import { EligibilityDiscardModal } from '../components/vendorEligibility/EligibilityDiscardModal';
 import { RecentEligibilityChangesTable } from '../components/vendorEligibility/RecentEligibilityChangesTable';
 import { EligibilityHistoryModal } from '../components/vendorEligibility/EligibilityHistoryModal';
+import { useAuth } from '../context/AuthContext';
+import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
+import { LiveAdminVendorEligibility } from '../components/vendors/LiveAdminVendorEligibility';
 
 const DEFAULT_FILTERS: EligibilityFilters = {
   search: '',
@@ -87,6 +90,14 @@ const VENDOR_SERVICE_PENDING_REQUESTS: Record<string, Record<string, number>> = 
 };
 
 export const VendorEligibilityPage: React.FC = () => {
+  const { currentUser } = useAuth();
+  if (isLiveFirebaseSuperAdminSession(currentUser)) {
+    return <LiveAdminVendorEligibility />;
+  }
+  return <DemoVendorEligibilityPage />;
+};
+
+const DemoVendorEligibilityPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const initialVendorParam = searchParams.get('vendorId');
 

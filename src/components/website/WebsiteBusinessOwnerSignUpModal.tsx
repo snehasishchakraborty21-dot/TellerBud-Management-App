@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Globe,
   Building2,
@@ -16,6 +16,11 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { businessOnboardingService } from '../../services/businessOnboardingService';
+import { useAuth } from '../../context/AuthContext';
+import {
+  isLiveFirebaseSuperAdminSession,
+  LIVE_SUPER_ADMIN_LOCAL_ONBOARDING_SUBMIT_BLOCKED_MESSAGE,
+} from '../../auth/liveSuperAdminSession';
 
 interface WebsiteBusinessOwnerSignUpModalProps {
   isOpen: boolean;
@@ -52,6 +57,11 @@ export const WebsiteBusinessOwnerSignUpModal: React.FC<WebsiteBusinessOwnerSignU
   onClose,
   onSuccess,
 }) => {
+  const { currentUser } = useAuth();
+  const currentUserRef = useRef(currentUser);
+  currentUserRef.current = currentUser;
+  const liveSuperAdmin = isLiveFirebaseSuperAdminSession(currentUser);
+
   const [ownerFullName, setOwnerFullName] = useState('');
   const [businessName, setBusinessName] = useState('');
   const [email, setEmail] = useState('');
@@ -107,6 +117,11 @@ export const WebsiteBusinessOwnerSignUpModal: React.FC<WebsiteBusinessOwnerSignU
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLiveFirebaseSuperAdminSession(currentUserRef.current)) {
+      setErrorMessage(LIVE_SUPER_ADMIN_LOCAL_ONBOARDING_SUBMIT_BLOCKED_MESSAGE);
+      setIsSubmitting(false);
+      return;
+    }
     if (isSubmitting) return; // Prevent duplicate clicks
 
     setErrorMessage(null);
@@ -213,7 +228,15 @@ export const WebsiteBusinessOwnerSignUpModal: React.FC<WebsiteBusinessOwnerSignU
 
         {/* Scrollable Form Content */}
         <div className="p-6 overflow-y-auto space-y-4 text-xs">
-          {isSubmitted ? (
+          {liveSuperAdmin && (
+            <div
+              role="status"
+              className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 text-xs leading-relaxed"
+            >
+              {LIVE_SUPER_ADMIN_LOCAL_ONBOARDING_SUBMIT_BLOCKED_MESSAGE}
+            </div>
+          )}
+          {!liveSuperAdmin && isSubmitted ? (
             /* Success View */
             <div className="py-8 text-center space-y-4">
               <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-sm">
@@ -463,8 +486,8 @@ export const WebsiteBusinessOwnerSignUpModal: React.FC<WebsiteBusinessOwnerSignU
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmitting}
-                  className="px-5 py-2 rounded-xl bg-[#0D93AA] hover:bg-[#0b8296] text-white text-xs font-bold shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+                  disabled={isSubmitting || liveSuperAdmin}
+                  className="px-5 py-2 rounded-xl bg-[#0D93AA] hover:bg-[#0b8296] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
                 >
                   {isSubmitting ? (
                     <span>Submitting Request...</span>

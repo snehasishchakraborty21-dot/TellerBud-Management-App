@@ -52,6 +52,9 @@ export interface BusinessOnboardingApplicationSummary {
   rejectionReason: string | null;
   approvedAt: string | null;
   approvedByAdminId: string | null;
+  withdrawalReason: string | null;
+  withdrawnAt: string | null;
+  withdrawnByAdminId: string | null;
   correctionNotes: string | null;
   returnedAt: string | null;
   returnedByAdminId: string | null;

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, Link } from 'react-router-dom';
 import {
   Search,
   RefreshCw,
@@ -23,6 +23,7 @@ import { adminService } from '../services/mockAdminService';
 import { businessService } from '../services/businessService';
 import { getZambiaTodayString } from '../utils/dateUtils';
 import { CustomerRequestsDateInput } from '../components/requests/CustomerRequestsDateInput';
+import { useAuth } from '../context/AuthContext';
 
 interface BusinessMobileMoneySummary {
   businessId: string;
@@ -76,6 +77,50 @@ function formatServiceChargeAmount(val: number): string {
 }
 
 export const MobileMoneyTransactionsPage: React.FC = () => {
+  const { currentUser } = useAuth();
+  const liveSaUnavailable =
+    currentUser?.role === 'super_admin' &&
+    currentUser.authSource === 'firebase';
+
+  useEffect(() => {
+    if (liveSaUnavailable) {
+      document.title = 'Mobile Money Unavailable | TellerBud';
+    }
+  }, [liveSaUnavailable]);
+
+  if (liveSaUnavailable) {
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
+          <h1 className="text-base font-bold text-[#102025]">
+            Mobile Money Transactions unavailable
+          </h1>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            This live Super Admin view cannot show Pickup, Liquidity Transfer,
+            fees, commissions, SMS/API confirmation, provider settlement, or
+            synthetic Mobile Money KPIs. Those sources are not covered by the
+            Admin Walk-In activity API.
+          </p>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            For Agent-reported OTC activity, open{' '}
+            <Link
+              to="/super-admin/walk-in-transactions"
+              className="font-semibold text-[#0D93AA] underline"
+            >
+              Agent-Reported Walk-In Activity
+            </Link>
+            .
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return <DemoMobileMoneyTransactionsPage />;
+};
+
+/** Local/demo Super Admin Mobile Money. Live Firebase SA never mounts this. */
+const DemoMobileMoneyTransactionsPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const todayStr = useMemo(() => getZambiaTodayString() || new Date().toISOString().split('T')[0], []);
 

@@ -912,6 +912,8 @@ export const deriveCashFloatStatusSummary = (
     approved: 0,
     processing: 0,
     fulfilled: 0,
+    fulfilmentReported: 0,
+    completed: 0,
     rejected: 0,
     cancelled: 0,
   };

@@ -62,6 +62,13 @@ export const StatusChip: React.FC<StatusChipProps> = ({
           border: 'border-sky-200/60',
           dot: 'bg-sky-600',
         };
+      case 'Fulfilment Reported':
+        return {
+          bg: 'bg-sky-50',
+          text: 'text-sky-800',
+          border: 'border-sky-200/60',
+          dot: 'bg-sky-600',
+        };
       case 'Fulfilled':
       case 'Paid':
       case 'Completed':

@@ -17,52 +17,75 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
 } from 'lucide-react';
-import { MOCK_AUTHORITATIVE_LEDGER } from '../data/mockWalletLedgerData';
+import { getMockAuthoritativeLedgerById } from '../data/mockWalletLedgerData';
 import { formatZMW } from '../data/mockBusinessWalletData';
+import { useAuth } from '../context/AuthContext';
+import {
+  isLiveFirebaseSession,
+  LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE,
+} from '../auth/liveFinancialSession';
 
 export const LedgerEntryDetailPage: React.FC = () => {
   const { ledgerEntryId } = useParams<{ ledgerEntryId: string }>();
   const navigate = useNavigate();
+  const { currentUser } = useAuth();
+  const liveFirebaseSession = isLiveFirebaseSession(currentUser);
   const [copied, setCopied] = React.useState<string | null>(null);
 
   const entry = useMemo(() => {
-    if (!ledgerEntryId) return null;
-    return (
-      MOCK_AUTHORITATIVE_LEDGER.find(
-        (r) =>
-          r.ledgerEntry.toLowerCase() === ledgerEntryId.toLowerCase() ||
-          r.id.toLowerCase() === ledgerEntryId.toLowerCase()
-      ) || {
-        id: ledgerEntryId,
-        ledgerEntry: ledgerEntryId,
-        timestamp: 'Today, 11:20 AM',
-        rawDate: '2026-09-10T11:20:00Z',
-        holderName: 'Lusaka Central Express Agency',
-        walletId: 'TB-BWL-000002',
-        walletType: 'Business Global Wallet' as const,
-        entryType: 'Transaction Credit' as const,
-        direction: 'Credit' as const,
-        sourceReference: 'TB-TXN-4310',
-        debit: null,
-        credit: 3500.0,
-        balanceAfter: 164350.0,
-        reconciliation: 'Matched' as const,
-        actor: 'Mwansa Tembo',
-        actorId: 'TB-AGT-1007-01',
-        channel: 'Terminal Float Settlement',
-      }
-    );
-  }, [ledgerEntryId]);
+    if (liveFirebaseSession || !ledgerEntryId) return null;
+    // Demo only: never invent a seeded entry from a deep-link id
+    return getMockAuthoritativeLedgerById(ledgerEntryId, currentUser) ?? null;
+  }, [ledgerEntryId, liveFirebaseSession, currentUser]);
 
   const copyToClipboard = (text: string, label: string) => {
+    if (liveFirebaseSession) return;
     navigator.clipboard.writeText(text);
     setCopied(label);
     setTimeout(() => setCopied(null), 2000);
   };
 
   const handlePrint = () => {
+    if (liveFirebaseSession) return;
     window.print();
   };
+
+  if (liveFirebaseSession) {
+    return (
+      <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
+          <h1 className="text-base font-bold text-[#102025]">
+            Wallet ledger detail unavailable
+          </h1>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            {LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE}
+          </p>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            A direct ledger URL cannot show mock amounts, balances,
+            counterparties, fee fields, status history, related-record links, or
+            exports. No demo entry is substituted from the path. Credit Customer
+            Wallet receipts and Super Admin getAdminBusinessWalletSummary are
+            separate live facts — not this mock ledger detail.
+          </p>
+          <button
+            type="button"
+            onClick={() =>
+              navigate(
+                currentUser?.role === 'business_owner' ||
+                  currentUser?.role === 'business_admin'
+                  ? '/business-owner/wallets/ledger'
+                  : '/super-admin/wallets/ledger'
+              )
+            }
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA] cursor-pointer"
+          >
+            <ArrowLeft size={14} />
+            Back to Wallet Ledger
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (!entry) {
     return (

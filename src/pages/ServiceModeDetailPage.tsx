@@ -32,8 +32,19 @@ import {
 import { StatusToggleModal } from '../components/serviceModes/StatusToggleModal';
 import { ToastNotification } from '../components/shared/ToastNotification';
 import { isServiceModeEligibleForReservationFee } from '../utils/reservationFeeUtils';
+import { useAuth } from '../context/AuthContext';
+import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
+import { LiveAdminServiceModeDetail } from '../components/serviceModes/LiveAdminServiceModeDetail';
 
 export const ServiceModeDetailPage: React.FC = () => {
+  const { currentUser } = useAuth();
+  if (isLiveFirebaseSuperAdminSession(currentUser)) {
+    return <LiveAdminServiceModeDetail />;
+  }
+  return <DemoServiceModeDetailPage />;
+};
+
+const DemoServiceModeDetailPage: React.FC = () => {
   const { serviceId } = useParams<{ serviceId: string }>();
   const navigate = useNavigate();
   const location = useLocation();

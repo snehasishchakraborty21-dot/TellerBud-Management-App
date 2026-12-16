@@ -17,6 +17,10 @@ interface BusinessFilterBarProps {
   isFiltered: boolean;
   isRefreshing: boolean;
   businessesToExport: BusinessRecord[];
+  /** Live directory: only Active is a server filter; wallet filter is client/unavailable. */
+  liveDirectory?: boolean;
+  /** Label when export/search applies only to loaded rows. */
+  loadedScopeHint?: string | null;
 }
 
 export const BusinessFilterBar: React.FC<BusinessFilterBarProps> = ({
@@ -27,6 +31,8 @@ export const BusinessFilterBar: React.FC<BusinessFilterBarProps> = ({
   isFiltered,
   isRefreshing,
   businessesToExport,
+  liveDirectory = false,
+  loadedScopeHint = null,
 }) => {
   const [showExportMenu, setShowExportMenu] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement>(null);
@@ -44,17 +50,28 @@ export const BusinessFilterBar: React.FC<BusinessFilterBarProps> = ({
   }, []);
 
   const prepareExportData = () => {
-    return businessesToExport.map((b) => ({
-      'Business': b.name,
-      'Business ID': b.id,
-      'Business Owner': b.ownerName,
-      'Phone Number': b.ownerPhone,
-      'City': b.city && b.city.trim() ? b.city.trim() : 'Not Provided',
-      'Agents': b.associatedAgents,
-      'Wallet Balance (ZMW)': b.sharedWalletBalance,
-      'Registered Date': b.registeredDate,
-      'Status': b.status,
-    }));
+    return businessesToExport.map((b) => {
+      const live = liveDirectory || Boolean(b.isLiveDirectoryRow);
+      return {
+        Business: b.name,
+        'Business ID': b.id,
+        'Business Owner': b.ownerName,
+        'Phone Number':
+          live && !(b.ownerPhone && b.ownerPhone.trim())
+            ? 'Unavailable'
+            : b.ownerPhone,
+        City:
+          live && !(b.city && b.city.trim())
+            ? 'Unavailable'
+            : b.city && b.city.trim()
+              ? b.city.trim()
+              : 'Not Provided',
+        Agents: live ? 'Unavailable' : b.associatedAgents,
+        'Wallet Balance (ZMW)': live ? 'Unavailable' : b.sharedWalletBalance,
+        'Registered Date': b.registeredDate,
+        Status: b.status,
+      };
+    });
   };
 
   const handleExportCSV = () => {
@@ -109,7 +126,12 @@ export const BusinessFilterBar: React.FC<BusinessFilterBarProps> = ({
   };
 
   return (
-    <div className="bg-white border border-gray-200/80 rounded-xl p-2.5 sm:p-3 shadow-xs">
+    <div className="bg-white border border-gray-200/80 rounded-xl p-2.5 sm:p-3 shadow-xs space-y-2">
+      {loadedScopeHint ? (
+        <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-2.5 py-1.5">
+          {loadedScopeHint}
+        </p>
+      ) : null}
       <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-2.5 w-full">
         {/* Left side: Business Status & Wallet State */}
         <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-2.5">
@@ -120,7 +142,14 @@ export const BusinessFilterBar: React.FC<BusinessFilterBarProps> = ({
             </span>
             <select
               id="business-status-select"
-              value={filters.status}
+              value={
+                liveDirectory &&
+                filters.status !== 'ALL' &&
+                filters.status !== 'Active' &&
+                filters.status !== 'Suspended'
+                  ? 'ALL'
+                  : filters.status
+              }
               onChange={(e) =>
                 onFilterChange(
                   'status',
@@ -132,32 +161,48 @@ export const BusinessFilterBar: React.FC<BusinessFilterBarProps> = ({
             >
               <option value="ALL">All Business Statuses</option>
               <option value="Active">Active</option>
-              <option value="Pending">Pending</option>
+              {!liveDirectory && <option value="Pending">Pending</option>}
               <option value="Suspended">Suspended</option>
             </select>
           </div>
 
           {/* 2. Wallet State */}
-          <div className="flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 focus-within:ring-2 focus-within:ring-[#0D93AA]/20 focus-within:border-[#0D93AA] focus-within:bg-white transition-all h-9 shrink-0">
+          <div
+            className={`flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 focus-within:ring-2 focus-within:ring-[#0D93AA]/20 focus-within:border-[#0D93AA] focus-within:bg-white transition-all h-9 shrink-0 ${
+              liveDirectory ? 'opacity-60' : ''
+            }`}
+            title={
+              liveDirectory
+                ? 'Wallet state is not returned by the live directory API'
+                : undefined
+            }
+          >
             <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider shrink-0">
               Wallet:
             </span>
             <select
               id="business-wallet-state-select"
-              value={filters.walletState}
+              value={liveDirectory ? 'ALL' : filters.walletState}
+              disabled={liveDirectory}
               onChange={(e) =>
                 onFilterChange(
                   'walletState',
                   e.target.value as BusinessWalletState | 'ALL'
                 )
               }
-              className="bg-transparent text-xs text-gray-800 font-medium focus:outline-none cursor-pointer pr-1"
+              className="bg-transparent text-xs text-gray-800 font-medium focus:outline-none cursor-pointer pr-1 disabled:cursor-not-allowed"
               aria-label="Filter by Wallet State"
             >
-              <option value="ALL">All Wallet States</option>
-              <option value="Active">Active Balance</option>
-              <option value="Low Balance">Low Balance</option>
-              <option value="Suspended">Suspended Wallet</option>
+              <option value="ALL">
+                {liveDirectory ? 'Unavailable on live API' : 'All Wallet States'}
+              </option>
+              {!liveDirectory && (
+                <>
+                  <option value="Active">Active Balance</option>
+                  <option value="Low Balance">Low Balance</option>
+                  <option value="Suspended">Suspended Wallet</option>
+                </>
+              )}
             </select>
           </div>
         </div>

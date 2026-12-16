@@ -1,0 +1,322 @@
+/** @vitest-environment jsdom */
+import React from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+
+const mockListAllCashFloat = vi.fn();
+const mockListAllShifts = vi.fn();
+const mockGetCashFloatRequests = vi.fn();
+const mockGetAttendanceRecords = vi.fn();
+const mockGetBusinessWallet = vi.fn();
+const mockGetMobileMoney = vi.fn();
+const mockGetBusinessProfile = vi.fn();
+const mockBaDashboardSummary = vi.fn();
+
+vi.mock('../services/businessOwnerCashFloatService', () => ({
+  listAllBusinessOwnerCashFloatRequests: (...args: unknown[]) =>
+    mockListAllCashFloat(...args),
+}));
+
+vi.mock('../services/businessOwnerAgentWorkShiftService', () => ({
+  listAllBusinessOwnerAgentWorkShifts: (...args: unknown[]) =>
+    mockListAllShifts(...args),
+}));
+
+vi.mock('../services/businessAdminDashboardSummaryService', () => ({
+  getBusinessAdminDashboardSummary: (...args: unknown[]) =>
+    mockBaDashboardSummary(...args),
+}));
+
+vi.mock('../services/mockAdminService', () => ({
+  adminService: {
+    getBusinessProfile: (...args: unknown[]) => mockGetBusinessProfile(...args),
+    getCashFloatRequests: (...args: unknown[]) =>
+      mockGetCashFloatRequests(...args),
+    getAttendanceRecords: (...args: unknown[]) =>
+      mockGetAttendanceRecords(...args),
+    getBusinessWallet: (...args: unknown[]) => mockGetBusinessWallet(...args),
+    getMobileMoneyTransactions: (...args: unknown[]) =>
+      mockGetMobileMoney(...args),
+    subscribe: () => () => undefined,
+  },
+}));
+
+const authState = vi.hoisted(() => ({
+  currentUser: {
+    role: 'business_owner' as
+      | 'business_owner'
+      | 'business_admin'
+      | 'super_admin',
+    authSource: 'firebase' as 'firebase' | 'local',
+    businessId: 'TB-BIZ-009901',
+    businessName: 'Live Agency',
+    accountStatus: 'Active' as 'Active' | 'Suspended' | 'Pending',
+    uid: 'owner-uid',
+  },
+}));
+
+vi.mock('../context/AuthContext', () => ({
+  useAuth: () => ({ currentUser: authState.currentUser }),
+}));
+
+vi.mock('../context/BusinessOwnerDateContext', () => ({
+  useBusinessOwnerDate: () => ({
+    selectedDate: '2026-12-06',
+    setSelectedDate: vi.fn(),
+  }),
+}));
+
+import { BusinessOwnerDashboardPage } from './BusinessOwnerDashboardPage';
+
+const PENDING = {
+  requestId: 'TB-CFR-000001',
+  status: 'pending_review',
+  requestType: 'float',
+  amountNgwee: 800000,
+  amount: '8000.00',
+  currency: 'ZMW',
+  businessId: 'TB-BIZ-009901',
+  recipientOwnerId: 'TB-BOO-009901',
+  createdByPublicAgentId: 'TB-AGT-000010',
+  agentDisplayName: 'Live Agent One',
+  storeId: 'TB-STR-000001',
+  boothId: 'TB-BTH-000001',
+  storeName: null,
+  boothName: null,
+  servicePointName: null,
+  vendorType: null,
+  vendorName: null,
+  vendorCode: null,
+  createdAt: '2026-12-06T10:00:00.000Z',
+  decidedAt: null,
+  decidedByOwnerId: null,
+  rejectionReason: null,
+  ownerFulfilment: null,
+  agentReceipt: null,
+};
+
+const APPROVED = {
+  ...PENDING,
+  requestId: 'TB-CFR-000002',
+  status: 'approved',
+  requestType: 'cash',
+  amount: '5000.00',
+  amountNgwee: 500000,
+  agentDisplayName: 'Live Agent Two',
+  createdByPublicAgentId: 'TB-AGT-000011',
+  decidedAt: '2026-12-06T11:00:00.000Z',
+  decidedByOwnerId: 'TB-BOO-009901',
+};
+
+const BA_SUMMARY = {
+  businessId: 'TB-BIZ-009901',
+  businessName: 'Live Agency',
+  accountStatus: 'Active',
+  registeredAgentCount: { state: 'complete' as const, count: 5, reason: null },
+  openAttendanceShifts: { state: 'complete' as const, count: 0, reason: null },
+  assignedCashPickup: { state: 'complete' as const, count: 2, reason: null },
+  cashFloatPendingReview: {
+    state: 'complete' as const,
+    count: 1,
+    reason: null,
+  },
+  cashFloatAwaitingAgentReceipt: {
+    state: 'unavailable' as const,
+    count: null,
+    reason: 'Cash/Float fulfilment summary timed out',
+  },
+  peerLiquiditySearching: {
+    state: 'complete' as const,
+    count: 3,
+    reason: null,
+  },
+  peerLiquidityMatched: { state: 'complete' as const, count: 0, reason: null },
+  peerLiquidityInProgress: {
+    state: 'complete' as const,
+    count: 1,
+    reason: null,
+  },
+};
+
+function renderPage() {
+  return render(
+    <MemoryRouter>
+      <BusinessOwnerDashboardPage />
+    </MemoryRouter>
+  );
+}
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+beforeEach(() => {
+  authState.currentUser = {
+    role: 'business_owner',
+    authSource: 'firebase',
+    businessId: 'TB-BIZ-009901',
+    businessName: 'Live Agency',
+    accountStatus: 'Active',
+    uid: 'owner-uid',
+  };
+  mockListAllCashFloat.mockResolvedValue({
+    items: [PENDING, APPROVED],
+    summary: { pendingReview: 1, approved: 1 },
+  });
+  mockListAllShifts.mockResolvedValue({ items: [], summary: { open: 0 } });
+  mockBaDashboardSummary.mockResolvedValue({ summary: BA_SUMMARY });
+});
+
+describe('BusinessOwnerDashboardPage live Firebase Owner', () => {
+  it('loads Owner Cash/Float and Attendance without BA dashboard summary', async () => {
+    renderPage();
+    await waitFor(() => expect(mockListAllCashFloat).toHaveBeenCalled());
+    expect(mockBaDashboardSummary).not.toHaveBeenCalled();
+    expect(mockGetCashFloatRequests).not.toHaveBeenCalled();
+  });
+
+  it('shows session Active badge derived from authenticated session', async () => {
+    renderPage();
+    await waitFor(() => expect(mockListAllCashFloat).toHaveBeenCalled());
+    expect(screen.getByText('Active')).toBeTruthy();
+    expect(document.querySelector('.animate-pulse')).toBeNull();
+  });
+});
+
+describe('BusinessOwnerDashboardPage live Firebase Business Admin', () => {
+  it('loads BA dashboard summary with labels/links and no mock figures', async () => {
+    authState.currentUser = {
+      role: 'business_admin',
+      authSource: 'firebase',
+      businessId: 'TB-BIZ-009901',
+      businessName: 'Live Agency',
+      accountStatus: 'Active',
+      uid: 'ba-uid',
+    };
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText('Registered Agents')).toBeTruthy();
+    });
+    expect(mockBaDashboardSummary).toHaveBeenCalled();
+    expect(mockListAllCashFloat).not.toHaveBeenCalled();
+    expect(mockListAllShifts).not.toHaveBeenCalled();
+    expect(mockGetCashFloatRequests).not.toHaveBeenCalled();
+    expect(mockGetAttendanceRecords).not.toHaveBeenCalled();
+    expect(mockGetBusinessWallet).not.toHaveBeenCalled();
+    expect(mockGetMobileMoney).not.toHaveBeenCalled();
+    expect(mockGetBusinessProfile).not.toHaveBeenCalled();
+
+    expect(screen.getByText('Open attendance shifts')).toBeTruthy();
+    expect(screen.getByText('Agent-assigned requests')).toBeTruthy();
+    expect(screen.getByText('Pending review')).toBeTruthy();
+    expect(screen.getByText('Awaiting Agent receipt')).toBeTruthy();
+    expect(
+      screen.getByText(/Cash\/Float fulfilment summary timed out/i)
+    ).toBeTruthy();
+    expect(screen.getByText('Online Agents')).toBeTruthy();
+    expect(screen.getAllByText('Unavailable').length).toBeGreaterThan(0);
+
+    expect(screen.queryByText(/ZMW 145,900/i)).toBeNull();
+    expect(screen.queryByText(/Agents Logged In/i)).toBeNull();
+    expect(screen.queryByText(/End-of-Day reports/i)).toBeNull();
+    expect(screen.queryByText(/Kelvin Phiri/i)).toBeNull();
+    expect(screen.queryByText(/Operational alerts unavailable/i)).toBeNull();
+
+    fireEvent.click(screen.getByText('Agent-assigned requests'));
+  });
+
+  it('clears demo figures when switching local BA to Firebase BA', async () => {
+    authState.currentUser = {
+      role: 'business_admin',
+      authSource: 'local',
+      businessId: 'BIZ-LUS-001',
+      businessName: 'Demo Agency',
+      accountStatus: 'Active',
+      uid: 'demo-ba',
+    };
+    mockGetBusinessProfile.mockResolvedValue({
+      businessName: 'Demo Agency',
+      logoUrl: null,
+    });
+    mockGetCashFloatRequests.mockResolvedValue({
+      items: [],
+      summary: { pendingReview: 2, approved: 1 },
+    });
+    mockGetAttendanceRecords.mockResolvedValue({ items: [], metrics: {} });
+    mockGetBusinessWallet.mockResolvedValue({ availableBalance: 145900 });
+    mockGetMobileMoney.mockResolvedValue({ items: [] });
+
+    const { rerender } = renderPage();
+    await waitFor(() => {
+      expect(mockGetCashFloatRequests).toHaveBeenCalled();
+    });
+    expect(screen.getAllByText(/ZMW 145,900/i).length).toBeGreaterThan(0);
+
+    mockGetCashFloatRequests.mockClear();
+    authState.currentUser = {
+      role: 'business_admin',
+      authSource: 'firebase',
+      businessId: 'TB-BIZ-009901',
+      businessName: 'Live Agency',
+      accountStatus: 'Active',
+      uid: 'ba-uid',
+    };
+    rerender(
+      <MemoryRouter>
+        <BusinessOwnerDashboardPage />
+      </MemoryRouter>
+    );
+    await waitFor(() => {
+      expect(screen.getByText('Registered Agents')).toBeTruthy();
+    });
+    expect(mockBaDashboardSummary).toHaveBeenCalled();
+    expect(mockGetCashFloatRequests).not.toHaveBeenCalled();
+    expect(screen.queryByText(/ZMW 145,900/i)).toBeNull();
+    expect(screen.queryByText(/2 Cash \/ Float request/i)).toBeNull();
+  });
+});
+
+describe('BusinessOwnerDashboardPage demo isolation', () => {
+  it('keeps prototype figures for local demo Owners', async () => {
+    authState.currentUser = {
+      role: 'business_owner',
+      authSource: 'local',
+      businessId: 'BIZ-LUS-001',
+      businessName: 'Demo Agency',
+      accountStatus: 'Active',
+      uid: 'demo-uid',
+    };
+    mockGetBusinessProfile.mockResolvedValue({
+      businessName: 'Demo Agency',
+      logoUrl: null,
+    });
+    mockGetCashFloatRequests.mockResolvedValue({
+      items: [],
+      summary: { pendingReview: 1, approved: 1 },
+    });
+    mockGetAttendanceRecords.mockResolvedValue({ items: [], metrics: {} });
+    mockGetBusinessWallet.mockResolvedValue({ availableBalance: 145900 });
+    mockGetMobileMoney.mockResolvedValue({ items: [] });
+
+    renderPage();
+    await waitFor(() => {
+      expect(mockGetCashFloatRequests).toHaveBeenCalled();
+    });
+    expect(mockListAllCashFloat).not.toHaveBeenCalled();
+    expect(mockBaDashboardSummary).not.toHaveBeenCalled();
+    expect(screen.getByText('Agents Logged In')).toBeTruthy();
+    expect(screen.getAllByText(/ZMW 145,900/i).length).toBeGreaterThan(0);
+    expect(
+      screen.getByText(/3 Agents have not submitted End-of-Day reports/i)
+    ).toBeTruthy();
+  });
+});

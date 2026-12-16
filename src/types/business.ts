@@ -125,6 +125,19 @@ export interface BusinessRecord {
   operatingCurrency: 'ZMW';
   timeZone: 'Africa/Lusaka (CAT)';
   status: BusinessAccountStatus;
+
+  /** Live Super Admin directory: linked onboarding application (TB-APP…). */
+  onboardingApplicationId?: string | null;
+  /** True when row came from listAdminBusinesses / getAdminBusiness (field gaps apply). */
+  isLiveDirectoryRow?: boolean;
+  /** Live details extras (allowlisted; not full mock tab data). */
+  tradingName?: string | null;
+  legalBusinessName?: string | null;
+  operatingCities?: string[];
+  cityLocations?: Record<string, string>;
+  proposedAgentsCount?: number | null;
+  selectedProviders?: string[];
+  onboardingStatus?: string | null;
 }
 
 export interface BusinessSummary {

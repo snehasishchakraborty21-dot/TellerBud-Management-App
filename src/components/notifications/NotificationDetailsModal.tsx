@@ -21,6 +21,8 @@ interface NotificationDetailsModalProps {
   isOpen: boolean;
   onClose: () => void;
   onToggleRead?: (id: string) => void;
+  /** When false, read toggles are disabled (live list without write API). */
+  allowToggleRead?: boolean;
 }
 
 export const NotificationDetailsModal: React.FC<NotificationDetailsModalProps> = ({
@@ -28,6 +30,7 @@ export const NotificationDetailsModal: React.FC<NotificationDetailsModalProps> =
   isOpen,
   onClose,
   onToggleRead,
+  allowToggleRead = true,
 }) => {
   const navigate = useNavigate();
 
@@ -41,6 +44,7 @@ export const NotificationDetailsModal: React.FC<NotificationDetailsModalProps> =
   };
 
   const handleToggleRead = () => {
+    if (!allowToggleRead) return;
     if (onToggleRead) {
       onToggleRead(notification.id);
     } else {
@@ -189,7 +193,13 @@ export const NotificationDetailsModal: React.FC<NotificationDetailsModalProps> =
           <button
             type="button"
             onClick={handleToggleRead}
-            className="px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors flex items-center gap-1.5"
+            disabled={!allowToggleRead}
+            title={
+              allowToggleRead
+                ? undefined
+                : 'Mark as read will be available when the write API is wired.'
+            }
+            className="px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white"
           >
             {notification.read ? (
               <>

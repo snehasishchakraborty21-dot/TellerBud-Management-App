@@ -5,7 +5,11 @@ import {
   WalletFundingSortField,
   WalletFundingSortDirection,
 } from '../types/walletFunding';
+import { refuseLiveFirebaseMockBusinessWalletRead } from '../auth/liveFinancialSession';
+import type { AuthSource } from '../types/auth';
 import { getCustomerRegisteredPhone } from './mockCustomerData';
+
+type SessionAuth = { authSource?: AuthSource } | null | undefined;
 
 const BASE_WALLET_FUNDING_RECORDS: WalletFundingRecord[] = [
   // 1. Mwamba Mulenga - Canonical Record 1
@@ -1520,10 +1524,14 @@ const BUSINESS_FUNDING_SEED: Array<Partial<WalletFundingRecord> & { businessName
 ];
 
 /**
- * All wallet funding records enriched with standardized TB-FND-000000 references,
- * proper Customer / Business Owner IDs, and complete unmasked mobile numbers.
+ * `import.meta.env.PROD` is constant-folded by Vite, so production bundles
+ * keep an empty list. The seed rows and getCustomerRegisteredPhone enrichment
+ * stay in the development branch and are dropped from production. Summary,
+ * filter, list, detail, and format helpers stay in both builds.
  */
-export const MOCK_WALLET_FUNDING_RECORDS: WalletFundingRecord[] = [
+export const MOCK_WALLET_FUNDING_RECORDS: WalletFundingRecord[] = import.meta.env.PROD
+  ? []
+  : [
   // Enriched Customer Funding Records
   ...BASE_WALLET_FUNDING_RECORDS.map((record, index) => {
     const fndRef = `TB-FND-${String(index + 1).padStart(6, '0')}`;
@@ -1813,9 +1821,28 @@ export function filterAndSortWalletFunding(
 }
 
 /**
- * Lookup single funding record by reference or id
+ * Live-gated Wallet Funding directory. Empty for Firebase Management sessions.
  */
-export function getWalletFundingByReference(ref: string): WalletFundingRecord | undefined {
+export function listMockWalletFundingRecords(
+  session?: SessionAuth
+): WalletFundingRecord[] {
+  if (refuseLiveFirebaseMockBusinessWalletRead(session)) {
+    return [];
+  }
+  return [...MOCK_WALLET_FUNDING_RECORDS];
+}
+
+/**
+ * Lookup single funding record by reference or id.
+ * Live Firebase sessions return undefined (no seeded funding substitute).
+ */
+export function getWalletFundingByReference(
+  ref: string,
+  session?: SessionAuth
+): WalletFundingRecord | undefined {
+  if (refuseLiveFirebaseMockBusinessWalletRead(session)) {
+    return undefined;
+  }
   const clean = ref.trim().toUpperCase();
   const direct = MOCK_WALLET_FUNDING_RECORDS.find(
     (r) => r.fundingReference.toUpperCase() === clean || r.id.toUpperCase() === clean

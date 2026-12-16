@@ -6,6 +6,8 @@ import { TellerBudLogo } from '../shared/TellerBudLogo';
 import { adminService } from '../../services/mockAdminService';
 import { businessOnboardingService } from '../../services/businessOnboardingService';
 import { useAuth } from '../../context/AuthContext';
+import { isLiveFirebaseOwnerPortalSession } from '../../auth/liveOwnerSession';
+import { isLiveFirebaseSuperAdminSession } from '../../auth/liveSuperAdminSession';
 
 interface AdminSidebarProps {
   isMobileOpen: boolean;
@@ -20,13 +22,30 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 }) => {
   const location = useLocation();
   const { currentUser } = useAuth();
-  const [pendingWithdrawalsBadge, setPendingWithdrawalsBadge] = useState<number>(9);
-  const [pendingCashFloatBadge, setPendingCashFloatBadge] = useState<number>(5);
-  const [onboardingAttentionBadge, setOnboardingAttentionBadge] = useState<number>(() =>
-    businessOnboardingService.getSummary().attentionCount
+  const liveOwnerPortal = isLiveFirebaseOwnerPortalSession(currentUser);
+  const liveSuperAdmin = isLiveFirebaseSuperAdminSession(currentUser);
+  const [pendingWithdrawalsBadge, setPendingWithdrawalsBadge] = useState<number>(
+    () =>
+      liveOwnerPortal || liveSuperAdmin || currentUser?.authSource === 'firebase'
+        ? 0
+        : 9
+  );
+  // Derive initial CF badge from live session so mock counts never flash before effects.
+  const [pendingCashFloatBadge, setPendingCashFloatBadge] = useState<number>(() =>
+    liveOwnerPortal || liveSuperAdmin ? 0 : 5
+  );
+  const [onboardingAttentionBadge, setOnboardingAttentionBadge] = useState<number>(
+    () =>
+      liveOwnerPortal || liveSuperAdmin
+        ? 0
+        : businessOnboardingService.getSummary().attentionCount
   );
 
-  const navigationConfig = getNavigationConfigForRole(currentUser?.role);
+  const navigationConfig = getNavigationConfigForRole(
+    currentUser?.role,
+    undefined,
+    currentUser?.authSource
+  );
 
   // State to track which navigation groups are expanded (all expanded by default)
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(() => {
@@ -108,30 +127,67 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
   useEffect(() => {
     const updateBadges = async () => {
+      // Live Firebase Owner / BA / SA: never seed badges from mock counts.
+      if (
+        ((currentUser?.role === 'business_owner' ||
+          currentUser?.role === 'business_admin') &&
+          currentUser.authSource === 'firebase') ||
+        isLiveFirebaseSuperAdminSession(currentUser)
+      ) {
+        setPendingCashFloatBadge(0);
+        setPendingWithdrawalsBadge(0);
+        setOnboardingAttentionBadge(0);
+        return;
+      }
       if (currentUser?.role === 'business_owner') {
-        const cfSummary = await adminService.getCashFloatStatusSummary(currentUser.businessName);
+        const cfSummary = await adminService.getCashFloatStatusSummary(
+          currentUser.businessName,
+          {
+            role: currentUser.role,
+            authSource: currentUser.authSource,
+          }
+        );
         setPendingCashFloatBadge(cfSummary.pendingReview);
       } else {
-        const wSummary = await adminService.getWithdrawalStatusSummary();
-        setPendingWithdrawalsBadge(wSummary.pendingReview);
+        // Live Firebase sessions: never seed Customer Withdrawals badge from mock.
+        if (currentUser?.authSource === 'firebase') {
+          setPendingWithdrawalsBadge(0);
+        } else {
+          const wSummary = await adminService.getWithdrawalStatusSummary(
+            currentUser
+          );
+          setPendingWithdrawalsBadge(wSummary.pendingReview);
+        }
 
-        const cfSummary = await adminService.getCashFloatStatusSummary();
+        const cfSummary = await adminService.getCashFloatStatusSummary(
+          undefined,
+          currentUser
+            ? { role: currentUser.role, authSource: currentUser.authSource }
+            : null
+        );
         setPendingCashFloatBadge(cfSummary.pendingReview);
 
-        setOnboardingAttentionBadge(businessOnboardingService.getSummary().attentionCount);
+        setOnboardingAttentionBadge(
+          businessOnboardingService.getSummary().attentionCount
+        );
       }
     };
 
-    updateBadges();
+    void updateBadges();
+    if (isLiveFirebaseSuperAdminSession(currentUser) || liveOwnerPortal) {
+      return;
+    }
     const unsubscribeAdmin = adminService.subscribe(updateBadges);
     const unsubscribeOnboarding = businessOnboardingService.subscribe(() => {
-      setOnboardingAttentionBadge(businessOnboardingService.getSummary().attentionCount);
+      setOnboardingAttentionBadge(
+        businessOnboardingService.getSummary().attentionCount
+      );
     });
     return () => {
       unsubscribeAdmin();
       unsubscribeOnboarding();
     };
-  }, [currentUser?.role, currentUser?.businessName]);
+  }, [currentUser, liveOwnerPortal]);
 
   // Handle closing drawer on ESC
   useEffect(() => {
@@ -341,6 +397,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 (item.id === 'system-settings' &&
                   (location.pathname.includes('/configuration/settings') ||
                    location.pathname.includes('/settings'))) ||
+                (item.id === 'provinces-cities' &&
+                  location.pathname.includes('/provinces-cities')) ||
                 (item.id === 'notifications-config' &&
                   (location.pathname.includes('/configuration/notifications') ||
                    location.pathname.includes('/notifications')));
@@ -374,26 +432,39 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     )}
                   </div>
 
-                  {!isDesktopCollapsed && (
-                    item.badge !== undefined ||
-                    item.id === 'customer-withdrawals' ||
-                    item.id === 'agent-cash-float-requests' ||
-                    item.id === 'cash-float-requests'
-                  ) && (
-                    <span
-                      className={`ml-auto pl-2.5 min-w-[20px] h-[18px] px-1.5 inline-flex items-center justify-center text-[10px] font-bold rounded-full flex-shrink-0 leading-none ${
-                        isActive
-                          ? 'bg-[#0D93AA] text-white'
-                          : 'bg-gray-100 text-gray-700'
-                      }`}
-                    >
-                      {item.id === 'customer-withdrawals'
-                        ? pendingWithdrawalsBadge
-                        : item.id === 'agent-cash-float-requests' || item.id === 'cash-float-requests'
-                        ? pendingCashFloatBadge
-                        : item.badge}
-                    </span>
-                  )}
+                  {!isDesktopCollapsed && (() => {
+                    const cashFloatBadgeIds =
+                      item.id === 'agent-cash-float-requests' ||
+                      item.id === 'cash-float-requests';
+                    const showCashFloatBadge =
+                      cashFloatBadgeIds && pendingCashFloatBadge > 0;
+                    const showWithdrawalBadge =
+                      item.id === 'customer-withdrawals' &&
+                      pendingWithdrawalsBadge > 0;
+                    const showStaticBadge = item.badge !== undefined;
+                    if (
+                      !showStaticBadge &&
+                      !showCashFloatBadge &&
+                      !showWithdrawalBadge
+                    ) {
+                      return null;
+                    }
+                    return (
+                      <span
+                        className={`ml-auto pl-2.5 min-w-[20px] h-[18px] px-1.5 inline-flex items-center justify-center text-[10px] font-bold rounded-full flex-shrink-0 leading-none ${
+                          isActive
+                            ? 'bg-[#0D93AA] text-white'
+                            : 'bg-gray-100 text-gray-700'
+                        }`}
+                      >
+                        {item.id === 'customer-withdrawals'
+                          ? pendingWithdrawalsBadge
+                          : cashFloatBadgeIds
+                            ? pendingCashFloatBadge
+                            : item.badge}
+                      </span>
+                    );
+                  })()}
                 </NavLink>
               );
             })}

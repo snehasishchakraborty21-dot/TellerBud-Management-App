@@ -18,11 +18,11 @@ import type {
 } from '../types/businessOwnerAuth';
 
 /**
- * Calls `signInBusinessOwner` with { businessOwnerId, passcode }.
+ * Calls `signInBusinessOwner` with { email, passcode }.
  * Returns only the custom token string — callers must not log or persist it.
  */
 export async function requestBusinessOwnerCustomToken(
-  businessOwnerId: string,
+  email: string,
   passcode: string
 ): Promise<string> {
   if (!isFirebaseClientConfigured()) {
@@ -34,7 +34,7 @@ export async function requestBusinessOwnerCustomToken(
   }
 
   const payload: SignInBusinessOwnerRequest = {
-    businessOwnerId: businessOwnerId.trim(),
+    email: email.trim().toLowerCase(),
     passcode,
   };
 
@@ -78,13 +78,10 @@ export async function fetchBusinessOwnerSession(): Promise<BusinessOwnerSession>
  * via `getBusinessOwnerSession`. Does not store the token or passcode.
  */
 export async function signInBusinessOwnerWithPasscode(
-  businessOwnerId: string,
+  email: string,
   passcode: string
 ): Promise<AuthenticatedUser> {
-  const customToken = await requestBusinessOwnerCustomToken(
-    businessOwnerId,
-    passcode
-  );
+  const customToken = await requestBusinessOwnerCustomToken(email, passcode);
 
   let firebaseUser: User;
   try {

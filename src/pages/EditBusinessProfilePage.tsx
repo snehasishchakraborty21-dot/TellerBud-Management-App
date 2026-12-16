@@ -13,6 +13,12 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import {
+  LIVE_BA_MOCK_BUSINESS_PROFILE_BLOCKED_MESSAGE,
+  isLiveFirebaseBusinessAdminSession,
+  isLiveFirebaseBusinessOwnerSession,
+  isLiveFirebaseOwnerPortalSession,
+} from '../auth/liveOwnerSession';
 import { adminService } from '../services/mockAdminService';
 import {
   BusinessProfile,
@@ -23,17 +29,27 @@ import {
   isValidZambianPhoneNumber,
   isValidEmail,
 } from '../data/mockBusinessProfileData';
+import { BusinessOwnerBusinessProfileEditPanel } from '../components/organization/BusinessOwnerBusinessProfileEditPanel';
+import type { BusinessOwnerBusinessProfileView } from '../types/businessOwnerBusinessProfile';
 
 export const EditBusinessProfilePage: React.FC = () => {
   const { currentUser } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const { id: paramId } = useParams<{ id?: string }>();
-  const businessId = paramId || currentUser?.businessId || 'BIZ-LUS-001';
+  const liveOwnerPortal = isLiveFirebaseOwnerPortalSession(currentUser);
+  const liveOwnerEdit = isLiveFirebaseBusinessOwnerSession(currentUser);
+  const liveBaProfile = isLiveFirebaseBusinessAdminSession(currentUser);
+  const businessId = liveOwnerPortal
+    ? paramId || currentUser?.businessId || ''
+    : paramId || currentUser?.businessId || 'BIZ-LUS-001';
 
-  // Authorization check
+  // Authorization check — live BA never exposes mock edit; live Owner uses Owner callables
   const isBusinessOwner = currentUser?.role === 'business_owner';
-  const canEditProfile = isBusinessOwner && (!paramId || paramId === currentUser?.businessId);
+  const canEditProfile =
+    !liveOwnerPortal &&
+    isBusinessOwner &&
+    (!paramId || paramId === currentUser?.businessId);
 
   const [profile, setProfile] = useState<BusinessProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -79,11 +95,20 @@ export const EditBusinessProfilePage: React.FC = () => {
   };
 
   useEffect(() => {
+    if (liveOwnerPortal) {
+      setProfile(null);
+      setLoading(false);
+      return;
+    }
+
     let isMounted = true;
     const loadProfile = async () => {
       setLoading(true);
       try {
-        const data = await adminService.getBusinessProfile(businessId);
+        const data = await adminService.getBusinessProfile(businessId, {
+          role: currentUser?.role,
+          authSource: currentUser?.authSource,
+        });
         if (isMounted && data) {
           setProfile(data);
           const fields: EditableBusinessProfileFields = {
@@ -99,9 +124,12 @@ export const EditBusinessProfilePage: React.FC = () => {
           };
           setFormData(fields);
           setPristineData(fields);
+        } else if (isMounted) {
+          setProfile(null);
         }
       } catch (err) {
         console.error('Failed to load business profile for editing:', err);
+        if (isMounted) setProfile(null);
       } finally {
         if (isMounted) setLoading(false);
       }
@@ -111,7 +139,68 @@ export const EditBusinessProfilePage: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [businessId]);
+  }, [
+    businessId,
+    liveOwnerPortal,
+    currentUser?.role,
+    currentUser?.authSource,
+  ]);
+
+  // Live Firebase Owner: authoritative get + updateBusinessOwnerBusinessProfile.
+  if (liveOwnerEdit) {
+    const sessionKey = [
+      currentUser?.authSource || 'firebase',
+      currentUser?.role || 'business_owner',
+      currentUser?.businessId || '',
+      currentUser?.uid || '',
+    ].join(':');
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5 overflow-auto">
+        <BusinessOwnerBusinessProfileEditPanel
+          sessionKey={sessionKey}
+          onCancel={() => navigate(getReturnPath())}
+          onSaved={(saved: BusinessOwnerBusinessProfileView) => {
+            navigate(getReturnPath(), {
+              replace: true,
+              state: {
+                successMessage: `Business profile updated (revision ${saved.profileRevision}).`,
+                savedProfile: saved,
+              },
+            });
+          }}
+        />
+      </div>
+    );
+  }
+
+  // Live Firebase BA: still no profile mutation callable — keep unavailable.
+  if (liveBaProfile) {
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
+          <h1 className="text-base font-bold text-[#102025]">
+            Business Profile edit unavailable
+          </h1>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            {LIVE_BA_MOCK_BUSINESS_PROFILE_BLOCKED_MESSAGE}
+          </p>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            Business Admin Business Profile is read-only. The mock edit form and
+            updateBusinessProfile are not mounted. Owner profile mutation
+            callables are not used for Business Admin.
+          </p>
+          <button
+            type="button"
+            onClick={() => navigate(getReturnPath())}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA] cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Back to Business Profile
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   // Determine if any field has actually changed
   const hasFormChanged = (): boolean => {
@@ -267,17 +356,26 @@ export const EditBusinessProfilePage: React.FC = () => {
 
     setIsSaving(true);
     try {
-      const res = await adminService.updateBusinessProfile(profile.businessId, {
-        primaryContactPerson: formData.primaryContactPerson.trim(),
-        businessPhone: formData.businessPhone.trim(),
-        businessEmail: formData.businessEmail.trim(),
-        alternativePhone: formData.alternativePhone ? formData.alternativePhone.trim() : '',
-        streetAddress: formData.streetAddress.trim(),
-        area: formData.area.trim(),
-        city: formData.city.trim(),
-        province: formData.province.trim(),
-        logoUrl: formData.logoUrl,
-      });
+      const res = await adminService.updateBusinessProfile(
+        profile.businessId,
+        {
+          primaryContactPerson: formData.primaryContactPerson.trim(),
+          businessPhone: formData.businessPhone.trim(),
+          businessEmail: formData.businessEmail.trim(),
+          alternativePhone: formData.alternativePhone
+            ? formData.alternativePhone.trim()
+            : '',
+          streetAddress: formData.streetAddress.trim(),
+          area: formData.area.trim(),
+          city: formData.city.trim(),
+          province: formData.province.trim(),
+          logoUrl: formData.logoUrl,
+        },
+        {
+          role: currentUser?.role,
+          authSource: currentUser?.authSource,
+        }
+      );
 
       if (res.success) {
         // Return to Business Profile page with success toast notification

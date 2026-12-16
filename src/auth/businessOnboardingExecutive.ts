@@ -3,6 +3,7 @@ import type {
   BusinessOnboardingExecutiveAppointment,
   BusinessOnboardingExecutiveError,
   BusinessOnboardingExecutiveErrorKind,
+  BusinessOnboardingExecutiveWebsiteSummary,
   GetBusinessOnboardingDraftResponse,
   GetBusinessOnboardingExecutiveAssignmentResponse,
   ListMyBusinessOnboardingAssignmentsResponse,
@@ -251,6 +252,73 @@ export function parseListMyBusinessOnboardingAssignmentsResponse(
   return { assignments, nextPageToken };
 }
 
+function emptyExecutiveWebsiteSummary(): BusinessOnboardingExecutiveWebsiteSummary {
+  return {
+    ownerFullName: null,
+    businessName: null,
+    email: null,
+    phone: null,
+    operatingCities: [],
+    cityLocations: {},
+    numberOfAgents: null,
+    selectedProviders: [],
+    submittedAt: null,
+    additionalInformation: null,
+  };
+}
+
+function asNullableTrimmed(value: unknown): string | null {
+  const trimmed = asTrimmedString(value);
+  return trimmed || null;
+}
+
+function asStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((item): item is string => typeof item === 'string')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function asStringRecord(value: unknown): Record<string, string> {
+  const root = asRecord(value);
+  if (!root) return {};
+  const out: Record<string, string> = {};
+  for (const [key, raw] of Object.entries(root)) {
+    if (typeof raw === 'string' && raw.trim()) {
+      out[key] = raw.trim();
+    }
+  }
+  return out;
+}
+
+function asNullableNonNegativeInt(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    return null;
+  }
+  return Math.trunc(value);
+}
+
+/** Parses allowlisted website snapshot; missing payload → empty summary. */
+export function parseExecutiveAssignmentWebsiteData(
+  value: unknown
+): BusinessOnboardingExecutiveWebsiteSummary {
+  const root = asRecord(value);
+  if (!root) return emptyExecutiveWebsiteSummary();
+  return {
+    ownerFullName: asNullableTrimmed(root.ownerFullName),
+    businessName: asNullableTrimmed(root.businessName),
+    email: asNullableTrimmed(root.email),
+    phone: asNullableTrimmed(root.phone),
+    operatingCities: asStringArray(root.operatingCities),
+    cityLocations: asStringRecord(root.cityLocations),
+    numberOfAgents: asNullableNonNegativeInt(root.numberOfAgents),
+    selectedProviders: asStringArray(root.selectedProviders),
+    submittedAt: asNullableTrimmed(root.submittedAt),
+    additionalInformation: asNullableTrimmed(root.additionalInformation),
+  };
+}
+
 export function parseGetBusinessOnboardingExecutiveAssignmentResponse(
   data: unknown
 ): GetBusinessOnboardingExecutiveAssignmentResponse {
@@ -274,11 +342,24 @@ export function parseGetBusinessOnboardingExecutiveAssignmentResponse(
     notesRaw === null || notesRaw === undefined
       ? null
       : asTrimmedString(notesRaw) || null;
+  const businessIdRaw = root.businessId;
+  const businessId =
+    businessIdRaw === null || businessIdRaw === undefined
+      ? null
+      : asTrimmedString(businessIdRaw) || null;
+  const businessOwnerIdRaw = root.businessOwnerId;
+  const businessOwnerId =
+    businessOwnerIdRaw === null || businessOwnerIdRaw === undefined
+      ? null
+      : asTrimmedString(businessOwnerIdRaw) || null;
   return {
     applicationId,
     status,
     appointment: parseAppointment(root.appointment),
     correctionNotes,
+    businessId,
+    businessOwnerId,
+    websiteData: parseExecutiveAssignmentWebsiteData(root.websiteData),
   };
 }
 
@@ -475,6 +556,152 @@ export function mapServerDraftToTabletDraft(
   return next;
 }
 
+/**
+ * Fills blank Step 1 tablet fields from the website submission snapshot.
+ * Never invents values; never overwrites non-empty draft/server fields.
+ * When `numberOfAgentsUnset` is true (server draft omitted the key), replaces
+ * the emptyTabletDraft default of 1 with the website count when present.
+ */
+export function applyWebsitePrefillToTabletDraft(
+  draft: DigitalOnboardingDraft,
+  website: BusinessOnboardingExecutiveWebsiteSummary | null | undefined,
+  options?: { numberOfAgentsUnset?: boolean }
+): DigitalOnboardingDraft {
+  if (!website) return draft;
+  const next = { ...draft };
+
+  const fillStr = (current: string, incoming: string | null | undefined) =>
+    current.trim() ? current : (incoming?.trim() || current);
+
+  next.legalBusinessName = fillStr(next.legalBusinessName, website.businessName);
+  next.tradingName = fillStr(next.tradingName, website.businessName);
+  next.ownerFullLegalName = fillStr(
+    next.ownerFullLegalName,
+    website.ownerFullName
+  );
+  next.businessContactPhone = fillStr(
+    next.businessContactPhone,
+    website.phone
+  );
+  next.ownerPhone = fillStr(next.ownerPhone, website.phone);
+  next.businessEmailAddress = fillStr(
+    next.businessEmailAddress,
+    website.email
+  );
+  next.ownerEmail = fillStr(next.ownerEmail, website.email);
+
+  if (next.operatingCities.length === 0 && website.operatingCities.length > 0) {
+    next.operatingCities = [...website.operatingCities];
+  }
+  if (
+    Object.keys(next.cityLocations).length === 0 &&
+    Object.keys(website.cityLocations).length > 0
+  ) {
+    next.cityLocations = { ...website.cityLocations };
+  }
+  if (
+    !next.primaryBusinessAddress.trim() &&
+    next.operatingCities[0] &&
+    website.cityLocations[next.operatingCities[0]]
+  ) {
+    next.primaryBusinessAddress = website.cityLocations[next.operatingCities[0]];
+  }
+  if (next.selectedProviders.length === 0 && website.selectedProviders.length > 0) {
+    next.selectedProviders = [...website.selectedProviders];
+  }
+  if (
+    options?.numberOfAgentsUnset &&
+    website.numberOfAgents !== null &&
+    website.numberOfAgents !== undefined
+  ) {
+    next.numberOfAgents = website.numberOfAgents;
+  }
+  if (
+    (!next.proposedStoresCount || next.proposedStoresCount === 1) &&
+    website.operatingCities.length > 0 &&
+    options?.numberOfAgentsUnset
+  ) {
+    next.proposedStoresCount = website.operatingCities.length;
+  }
+  if (
+    options?.numberOfAgentsUnset &&
+    website.numberOfAgents !== null &&
+    website.numberOfAgents !== undefined
+  ) {
+    next.proposedBoothsCount = website.numberOfAgents;
+  }
+
+  return next;
+}
+
+/**
+ * Live Executive tablet bootstrap: map server draft, then fill blanks from
+ * website snapshot. Draft/server values always win over website.
+ */
+export function buildLiveExecutiveTabletDraft(input: {
+  serverDraft: Record<string, unknown>;
+  websiteData?: BusinessOnboardingExecutiveWebsiteSummary | null;
+  savedAt?: string | null;
+}): DigitalOnboardingDraft {
+  const mapped = mapServerDraftToTabletDraft(input.serverDraft);
+  if (input.savedAt) mapped.lastSavedAt = input.savedAt;
+  const numberOfAgentsUnset = !Object.prototype.hasOwnProperty.call(
+    input.serverDraft,
+    'numberOfAgents'
+  );
+  return applyWebsitePrefillToTabletDraft(mapped, input.websiteData, {
+    numberOfAgentsUnset,
+  });
+}
+
+/**
+ * Fields where the draft-save backend accepts an intentional empty value
+ * (clear / empty list / empty map). Omitting these would silently preserve
+ * the previously saved server value.
+ */
+export const CLEARABLE_EMPTY_DRAFT_FIELDS: ReadonlySet<string> = new Set([
+  'operationalNotes',
+  'operatingCities',
+  'selectedProviders',
+  'cityLocations',
+]);
+
+/**
+ * Whether a tablet field value is ready to include in saveBusinessOnboardingDraft.
+ * Blank progressive fields that the backend rejects as required text
+ * (e.g. pacraRegistrationNumber before Step 2) are omitted.
+ * Clearable fields always ship when present, including empty string/list/map.
+ * Final submission still enforces PACRA via Step 2 UI + submit activation.
+ */
+export function isEditableDraftPatchValueReady(
+  key: string,
+  value: unknown
+): boolean {
+  if (value === undefined || value === null) {
+    return false;
+  }
+  if (CLEARABLE_EMPTY_DRAFT_FIELDS.has(key)) {
+    if (typeof value === 'string') {
+      return true;
+    }
+    if (Array.isArray(value) || typeof value === 'object') {
+      return true;
+    }
+    return false;
+  }
+  if (typeof value === 'string') {
+    return value.trim() !== '';
+  }
+  if (Array.isArray(value)) {
+    return value.length > 0;
+  }
+  if (typeof value === 'object') {
+    return Object.keys(value as Record<string, unknown>).length > 0;
+  }
+  // numbers / booleans (currentStep, counts, …)
+  return true;
+}
+
 /** Builds a draftPatch from the tablet draft for saveBusinessOnboardingDraft. */
 export function buildEditableDraftPatch(
   draft: DigitalOnboardingDraft
@@ -482,9 +709,14 @@ export function buildEditableDraftPatch(
   const patch: Record<string, unknown> = {};
   for (const key of EDITABLE_DRAFT_FIELD_KEYS) {
     const value = (draft as unknown as Record<string, unknown>)[key];
-    if (value !== undefined) {
-      patch[key] = value;
+    if (!isEditableDraftPatchValueReady(key, value)) {
+      continue;
     }
+    if (typeof value === 'string') {
+      patch[key] = value.trim();
+      continue;
+    }
+    patch[key] = value;
   }
   return patch;
 }

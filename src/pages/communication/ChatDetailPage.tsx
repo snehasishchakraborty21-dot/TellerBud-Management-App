@@ -34,6 +34,73 @@ import {
 } from '../../services/chatReportService';
 
 export const ChatDetailPage: React.FC = () => {
+  const { currentUser } = useAuth();
+  const liveOwnerChat =
+    currentUser?.role === 'business_owner' &&
+    currentUser.authSource === 'firebase';
+  const liveAdminUnavailable =
+    currentUser?.role === 'business_admin' &&
+    currentUser.authSource === 'firebase';
+
+  if (liveOwnerChat || liveAdminUnavailable) {
+    return <LiveChatTranscriptUnavailable />;
+  }
+
+  return <DemoChatDetailPage />;
+};
+
+/**
+ * Live Firebase Owner/Admin: no transcript callable exists. Stale detail
+ * routes must not fall through to mock Chat Report transcripts.
+ */
+const LiveChatTranscriptUnavailable: React.FC = () => {
+  const navigate = useNavigate();
+  const { chatReference } = useParams<{ chatReference: string }>();
+
+  useEffect(() => {
+    document.title = 'Conversation Unavailable | TellerBud';
+  }, []);
+
+  return (
+    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+      <div className="space-y-4 max-w-xl">
+        <button
+          type="button"
+          onClick={() =>
+            navigate('/business-owner/communication/chat-report')
+          }
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-600 hover:text-[#0D93AA] cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Back to Cash Pickup Conversations
+        </button>
+        <div className="bg-white rounded-xl border border-gray-100 p-5 shadow-2xs space-y-2">
+          <h1 className="text-base font-bold text-[#102025]">
+            Conversation unavailable
+          </h1>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            Message transcripts are not available in the live Business Owner
+            view. The Cash Pickup Conversations directory lists saved
+            conversation metadata only
+            {chatReference ? ` (reference ${chatReference}).` : '.'}
+          </p>
+          <button
+            type="button"
+            onClick={() =>
+              navigate('/business-owner/communication/chat-report')
+            }
+            className="inline-flex items-center gap-1.5 mt-2 px-3 py-1.5 text-xs font-semibold text-white bg-[#0D93AA] hover:bg-[#0B7A8D] rounded-lg cursor-pointer"
+          >
+            Refresh directory
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/** Local/demo Chat Report transcript. Live Firebase Owners never mount this. */
+const DemoChatDetailPage: React.FC = () => {
   const { chatReference } = useParams<{ chatReference: string }>();
   const navigate = useNavigate();
   const { currentUser } = useAuth();

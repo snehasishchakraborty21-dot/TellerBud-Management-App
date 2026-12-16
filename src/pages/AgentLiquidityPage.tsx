@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Search,
   RefreshCw,
@@ -27,6 +27,10 @@ import { businessService } from '../services/businessService';
 import { deriveAgentLiquidityStatusSummary } from '../data/mockAgentLiquidityData';
 import { getZambiaTodayString, formatIsoToDdMmYyyy } from '../utils/dateUtils';
 import { CustomerRequestsDateInput } from '../components/requests/CustomerRequestsDateInput';
+import { useAuth } from '../context/AuthContext';
+import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
+import { OwnerPeerCashFloatTransactionsMonitor } from '../components/peer-cash-float/OwnerPeerCashFloatTransactionsMonitor';
+import { BusinessAdminPeerCashFloatRequestsMonitor } from '../components/peer-cash-float/BusinessAdminPeerCashFloatRequestsMonitor';
 
 interface BusinessLiquiditySummary {
   businessId: string;
@@ -55,6 +59,107 @@ type SortField =
 type SortDirection = 'asc' | 'desc';
 
 export const AgentLiquidityPage: React.FC = () => {
+  const { currentUser } = useAuth();
+  const liveOwnerPeer =
+    currentUser?.role === 'business_owner' &&
+    currentUser.authSource === 'firebase';
+  const liveSaOpsUnavailable = isLiveFirebaseSuperAdminSession(currentUser);
+  const liveBaPeerMonitor =
+    currentUser?.role === 'business_admin' &&
+    currentUser.authSource === 'firebase';
+
+  useEffect(() => {
+    document.title = liveOwnerPeer
+      ? 'Completed Agent Liquidity | TellerBud'
+      : liveBaPeerMonitor
+        ? 'Agent-to-Agent Liquidity | TellerBud'
+        : liveSaOpsUnavailable
+          ? 'Agent Liquidity Ops Unavailable | TellerBud'
+          : 'Agent-to-Agent Liquidity | TellerBud';
+  }, [liveOwnerPeer, liveSaOpsUnavailable, liveBaPeerMonitor]);
+
+  if (liveOwnerPeer) {
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5 flex flex-col gap-3">
+        <p className="text-xs text-gray-500 shrink-0">
+          Live Firebase Owners see completed peer Cash/Float only (requests from
+          your business). Also available under{' '}
+          <Link
+            to="/business-owner/transactions/all?source=peer_liquidity"
+            className="font-semibold text-[#0D93AA]"
+          >
+            All Transactions → Completed Agent Liquidity
+          </Link>
+          . Searching / matched / in-progress / cancelled prototype rows are not
+          available here.
+        </p>
+        <div className="flex-1 min-h-0">
+          <OwnerPeerCashFloatTransactionsMonitor />
+        </div>
+      </div>
+    );
+  }
+
+  if (liveBaPeerMonitor) {
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5 flex flex-col gap-3">
+        <p className="text-xs text-gray-500 shrink-0">
+          Live Business Admin monitoring for peer Cash/Float requests from your
+          business. Completed Agent Liquidity history remains on{' '}
+          <Link
+            to="/business-owner/transactions/all?source=peer_liquidity"
+            className="font-semibold text-[#0D93AA]"
+          >
+            Completed Transactions → Completed Agent Liquidity
+          </Link>
+          .
+        </p>
+        <div className="flex-1 min-h-0">
+          <BusinessAdminPeerCashFloatRequestsMonitor />
+        </div>
+      </div>
+    );
+  }
+
+  if (liveSaOpsUnavailable) {
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
+          <h1 className="text-base font-bold text-[#102025]">
+            Agent Liquidity operations unavailable
+          </h1>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            There is no Firebase Super Admin read for in-progress peer Cash/Float
+            requests, offers, matching, or cancellation. Prototype searching,
+            matched, in-progress, cancelled, timed-out, and completed operations
+            rows, counts, fees, timelines, and CSV/Excel exports are blocked in
+            live sessions.
+          </p>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            For completed peer Cash/Float history (requester-business scope with
+            an explicitly selected Business), open{' '}
+            <Link
+              to="/super-admin/transactions/all?source=peer_liquidity"
+              className="font-semibold text-[#0D93AA] underline"
+            >
+              Completed Transactions → Completed Agent Liquidity
+            </Link>
+            . That tab is not an in-progress operations feed.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return <DemoAgentLiquidityPage />;
+};
+
+/**
+ * Local/demo Agent-to-Agent Liquidity operations.
+ * Live Firebase Owners and Super Admins never mount this.
+ */
+const DemoAgentLiquidityPage: React.FC = () => {
+  const { currentUser } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const todayStr = useMemo(() => getZambiaTodayString() || '2026-10-06', []);
 
@@ -124,8 +229,16 @@ export const AgentLiquidityPage: React.FC = () => {
     }
 
     try {
+      const session = currentUser
+        ? { role: currentUser.role, authSource: currentUser.authSource }
+        : null;
       const [requestsRes, bizList] = await Promise.all([
-        adminService.getAgentLiquidityRequests(),
+        adminService.getAgentLiquidityRequests(
+          undefined,
+          undefined,
+          undefined,
+          session
+        ),
         Promise.resolve(businessService.getBusinesses()),
       ]);
 
@@ -137,7 +250,7 @@ export const AgentLiquidityPage: React.FC = () => {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, []);
+  }, [currentUser]);
 
   useEffect(() => {
     loadData();
@@ -422,6 +535,15 @@ export const AgentLiquidityPage: React.FC = () => {
 
   // Export handlers for CSV and Excel formats
   const handleExport = async (format: 'csv' | 'xlsx') => {
+    if (isLiveFirebaseSuperAdminSession(currentUser)) {
+      setExportToast({
+        message:
+          'Mock Agent Liquidity exports are not available in a live Super Admin session.',
+        type: 'error',
+      });
+      setTimeout(() => setExportToast(null), 4000);
+      return;
+    }
     setIsExportMenuOpen(false);
     setIsExporting(true);
 

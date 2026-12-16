@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { Banknote, CheckCircle2, ShieldAlert } from 'lucide-react';
 import {
   CustomerWalletRecord,
@@ -20,24 +20,39 @@ import { CustomerWalletKpiCards } from '../components/customerWallets/CustomerWa
 import { CustomerWalletFilterBar } from '../components/customerWallets/CustomerWalletFilterBar';
 import { CustomerWalletTable } from '../components/customerWallets/CustomerWalletTable';
 import { CustomerWalletPagination } from '../components/customerWallets/CustomerWalletPagination';
+import { useAuth } from '../context/AuthContext';
+import {
+  isLiveFirebaseSession,
+  LIVE_PORTAL_MOCK_CUSTOMER_WALLET_READ_BLOCKED_MESSAGE,
+  LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE,
+} from '../auth/liveFinancialSession';
 
 export const CustomerWalletsPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { currentUser } = useAuth();
+  const liveFirebaseSession = isLiveFirebaseSession(currentUser);
 
-  // Reactive wallet list from customerWalletService
+  // Reactive wallet list from customerWalletService (demo only)
   const [allWallets, setAllWallets] = useState<CustomerWalletRecord[]>(() =>
-    customerWalletService.getWallets()
+    liveFirebaseSession ? [] : customerWalletService.getWallets(currentUser)
   );
 
   // Subscribe to updates in customerWalletService
   useEffect(() => {
+    if (liveFirebaseSession) {
+      document.title = 'Customer Wallets Unavailable | TellerBud';
+      setAllWallets([]);
+      return;
+    }
+    document.title = 'Customer Wallets | TellerBud Admin';
+    setAllWallets(customerWalletService.getWallets(currentUser));
     const unsubscribe = customerWalletService.subscribe(() => {
-      setAllWallets(customerWalletService.getWallets());
+      setAllWallets(customerWalletService.getWallets(currentUser));
     });
     return unsubscribe;
-  }, []);
+  }, [liveFirebaseSession, currentUser]);
 
   // Toast notification state
   const [toastMessage, setToastMessage] = useState<{
@@ -111,30 +126,26 @@ export const CustomerWalletsPage: React.FC = () => {
   const handleFilterChange = useCallback(
     (newFilters: Partial<CustomerWalletFilters>) => {
       setFilters((prev) => {
-        const updated = { ...prev, ...newFilters };
+        const next = { ...prev, ...newFilters };
         const params = new URLSearchParams();
-
-        if (updated.search) params.set('search', updated.search);
-        if (updated.walletState && updated.walletState !== 'ALL')
-          params.set('state', updated.walletState);
-        if (updated.reservationState && updated.reservationState !== 'ALL')
-          params.set('reservation', updated.reservationState);
-        if (updated.balanceRange && updated.balanceRange !== 'ALL')
-          params.set('range', updated.balanceRange);
-        if (updated.updatedFrom) params.set('from', updated.updatedFrom);
-        if (updated.updatedTo) params.set('to', updated.updatedTo);
-        if (updated.kpiFilter && updated.kpiFilter !== 'ALL')
-          params.set('kpi', updated.kpiFilter);
-
+        if (next.search) params.set('search', next.search);
+        if (next.walletState && next.walletState !== 'ALL')
+          params.set('state', next.walletState);
+        if (next.reservationState && next.reservationState !== 'ALL')
+          params.set('reservation', next.reservationState);
+        if (next.balanceRange && next.balanceRange !== 'ALL')
+          params.set('range', next.balanceRange);
+        if (next.updatedFrom) params.set('from', next.updatedFrom);
+        if (next.updatedTo) params.set('to', next.updatedTo);
+        if (next.kpiFilter && next.kpiFilter !== 'ALL') params.set('kpi', next.kpiFilter);
         setSearchParams(params, { replace: true });
-        return updated;
+        return next;
       });
       setCurrentPage(1);
     },
     [setSearchParams]
   );
 
-  // Clear all filters
   const handleClearFilters = useCallback(() => {
     setFilters({
       search: '',
@@ -145,19 +156,17 @@ export const CustomerWalletsPage: React.FC = () => {
       updatedTo: '',
       kpiFilter: 'ALL',
     });
-    setSearchParams(new URLSearchParams(), { replace: true });
+    setSearchParams({}, { replace: true });
     setCurrentPage(1);
   }, [setSearchParams]);
 
-  // Handle KPI card click
   const handleSelectKpiFilter = useCallback(
     (kpi: CustomerWalletFilters['kpiFilter']) => {
-      handleFilterChange({ kpiFilter: kpi });
+      handleFilterChange({ kpiFilter: kpi || 'ALL' });
     },
     [handleFilterChange]
   );
 
-  // Sorting handler
   const handleSort = useCallback((field: CustomerWalletSortField) => {
     setSortField((currentField) => {
       if (currentField === field) {
@@ -170,7 +179,6 @@ export const CustomerWalletsPage: React.FC = () => {
     setCurrentPage(1);
   }, []);
 
-  // Pagination handlers
   const handlePageChange = useCallback((page: number) => {
     setCurrentPage(page);
   }, []);
@@ -180,18 +188,17 @@ export const CustomerWalletsPage: React.FC = () => {
     setCurrentPage(1);
   }, []);
 
-  // Simulated refresh handler
   const handleRefresh = useCallback(() => {
+    if (liveFirebaseSession) return;
     setIsRefreshing(true);
     setError(null);
     setTimeout(() => {
-      setAllWallets(customerWalletService.getWallets());
+      setAllWallets(customerWalletService.getWallets(currentUser));
       setIsRefreshing(false);
       showToast('Customer wallets data refreshed successfully.');
     }, 450);
-  }, [showToast]);
+  }, [showToast, liveFirebaseSession, currentUser]);
 
-  // Navigate to dedicated full-width Customer Wallet Details route
   const handleViewDetails = useCallback(
     (walletId: string) => {
       navigate(`/super-admin/wallets/customers/${walletId}`, {
@@ -201,34 +208,76 @@ export const CustomerWalletsPage: React.FC = () => {
     [navigate, location.search]
   );
 
-  // Action: Suspend Wallet
   const handleSuspendWallet = useCallback(
     (walletId: string, reason: string) => {
-      const success = customerWalletService.suspendWallet(walletId, reason);
+      if (liveFirebaseSession) {
+        showToast(LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE, 'warning');
+        return;
+      }
+      const success = customerWalletService.suspendWallet(
+        walletId,
+        reason,
+        currentUser?.fullName || 'Sililo Lubinda (Admin)',
+        currentUser
+      );
       if (success) {
         showToast(`Wallet ${walletId} has been suspended.`, 'warning');
       }
     },
-    [showToast]
+    [showToast, liveFirebaseSession, currentUser]
   );
 
-  // Action: Reactivate Wallet
   const handleReactivateWallet = useCallback(
     (walletId: string) => {
-      const success = customerWalletService.reactivateWallet(walletId);
+      if (liveFirebaseSession) {
+        showToast(LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE, 'warning');
+        return;
+      }
+      const success = customerWalletService.reactivateWallet(
+        walletId,
+        currentUser?.fullName || 'Sililo Lubinda (Admin)',
+        currentUser
+      );
       if (success) {
         showToast(`Wallet ${walletId} has been reactivated successfully.`, 'success');
       }
     },
-    [showToast]
+    [showToast, liveFirebaseSession, currentUser]
   );
+
+  if (liveFirebaseSession) {
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
+          <h1 className="text-base font-bold text-[#102025]">
+            Customer Wallets unavailable
+          </h1>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            {LIVE_PORTAL_MOCK_CUSTOMER_WALLET_READ_BLOCKED_MESSAGE}
+          </p>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            Mock directories, KPI totals, balances, ledger history, withdrawal
+            history, funding history, charts, and CSV exports are blocked in live
+            sessions.
+          </p>
+          <Link
+            id="btn-credit-customer-wallet"
+            to="/super-admin/wallets/credit-customer-wallet"
+            className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-[#0D93AA] hover:bg-[#0b8296] rounded-lg shadow-2xs transition-colors"
+          >
+            <Banknote size={14} />
+            <span>Credit Customer Wallet</span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
       id="customer-wallets-page-container"
       className="w-full flex-1 min-h-0 h-full flex flex-col gap-2.5 px-3 sm:px-6 pt-1.5 pb-3 overflow-hidden relative"
     >
-      {/* Toast Notification */}
       {toastMessage && (
         <div
           role="status"
@@ -248,12 +297,10 @@ export const CustomerWalletsPage: React.FC = () => {
         </div>
       )}
 
-      {/* TOP FROZEN SECTION: KPI Cards + Compact Filter Bar */}
       <div
         id="frozen-customer-wallets-top-section"
         className="shrink-0 space-y-2.5 bg-[#FAFAFA]"
       >
-        {/* Live credit entry — separate from mock listing balances */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-cyan-100 bg-cyan-50/40 px-3 py-2.5">
           <p className="text-[11px] sm:text-xs text-slate-600 leading-relaxed">
             <span className="font-semibold text-[#0D93AA]">Live action:</span> Credit a
@@ -271,14 +318,12 @@ export const CustomerWalletsPage: React.FC = () => {
           </button>
         </div>
 
-        {/* 1. Compact KPI Cards */}
         <CustomerWalletKpiCards
           summary={summary}
           activeKpiFilter={filters.kpiFilter}
           onSelectKpiFilter={handleSelectKpiFilter}
         />
 
-        {/* 2. Compact Filter Bar */}
         <CustomerWalletFilterBar
           filters={filters}
           onFilterChange={handleFilterChange}
@@ -290,9 +335,7 @@ export const CustomerWalletsPage: React.FC = () => {
         />
       </div>
 
-      {/* MAIN TABLE SECTION WITH FROZEN THEAD & INTERNAL VERTICAL SCROLL */}
       <div className="flex-1 min-h-0 flex flex-col bg-white border border-gray-200/80 rounded-xl shadow-xs overflow-hidden w-full">
-        {/* Scrollable Table Area */}
         <CustomerWalletTable
           wallets={paginatedWallets}
           loading={loading || isRefreshing}
@@ -308,7 +351,6 @@ export const CustomerWalletsPage: React.FC = () => {
           onClearFilters={handleClearFilters}
         />
 
-        {/* Sticky/Frozen Pagination Footer */}
         <div className="shrink-0 border-t border-gray-100 bg-white px-3 py-1">
           <CustomerWalletPagination
             currentPage={currentPage}

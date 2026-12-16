@@ -1,6 +1,13 @@
 import { BusinessProfile } from '../types/businessProfile';
 
-export const MOCK_BUSINESS_PROFILES: Record<string, BusinessProfile> = {
+/**
+ * `import.meta.env.PROD` is constant-folded by Vite, so production bundles
+ * keep an empty object and drop these demo profiles. Development and Vitest
+ * keep every profile. Phone and email validators stay in both builds.
+ */
+export const MOCK_BUSINESS_PROFILES: Record<string, BusinessProfile> = import.meta.env.PROD
+  ? {}
+  : {
   'BIZ-LUS-001': {
     // 1. Business Identity
     businessName: 'Lusaka Central Express Agency',
@@ -244,15 +251,18 @@ export const MOCK_BUSINESS_PROFILES: Record<string, BusinessProfile> = {
   },
 };
 
-// Aliases for new standard TB-BIZ-000000 IDs
-MOCK_BUSINESS_PROFILES['TB-BIZ-000001'] = { ...MOCK_BUSINESS_PROFILES['BIZ-LUS-001'], businessId: 'TB-BIZ-000001' };
-MOCK_BUSINESS_PROFILES['TB-BIZ-000002'] = { ...MOCK_BUSINESS_PROFILES['BIZ-KAB-001'], businessId: 'TB-BIZ-000002' };
-MOCK_BUSINESS_PROFILES['TB-BIZ-000003'] = { ...MOCK_BUSINESS_PROFILES['BIZ-COP-002'], businessId: 'TB-BIZ-000003' };
-MOCK_BUSINESS_PROFILES['TB-BIZ-000004'] = { ...MOCK_BUSINESS_PROFILES['BIZ-COP-003'], businessId: 'TB-BIZ-000004' };
-MOCK_BUSINESS_PROFILES['TB-BIZ-000005'] = { ...MOCK_BUSINESS_PROFILES['BIZ-NDO-001'], businessId: 'TB-BIZ-000005' };
-MOCK_BUSINESS_PROFILES['TB-BIZ-000006'] = { ...MOCK_BUSINESS_PROFILES['BIZ-LIV-001'], businessId: 'TB-BIZ-000006' };
-MOCK_BUSINESS_PROFILES['TB-BIZ-000007'] = { ...MOCK_BUSINESS_PROFILES['BIZ-CHI-001'], businessId: 'TB-BIZ-000007' };
-MOCK_BUSINESS_PROFILES['TB-BIZ-000008'] = { ...MOCK_BUSINESS_PROFILES['BIZ-KBW-001'], businessId: 'TB-BIZ-000008' };
+if (!import.meta.env.PROD) {
+  // Aliases for new standard TB-BIZ-000000 IDs. Omitted from production
+  // bundles together with the demo profiles above.
+  MOCK_BUSINESS_PROFILES['TB-BIZ-000001'] = { ...MOCK_BUSINESS_PROFILES['BIZ-LUS-001'], businessId: 'TB-BIZ-000001' };
+  MOCK_BUSINESS_PROFILES['TB-BIZ-000002'] = { ...MOCK_BUSINESS_PROFILES['BIZ-KAB-001'], businessId: 'TB-BIZ-000002' };
+  MOCK_BUSINESS_PROFILES['TB-BIZ-000003'] = { ...MOCK_BUSINESS_PROFILES['BIZ-COP-002'], businessId: 'TB-BIZ-000003' };
+  MOCK_BUSINESS_PROFILES['TB-BIZ-000004'] = { ...MOCK_BUSINESS_PROFILES['BIZ-COP-003'], businessId: 'TB-BIZ-000004' };
+  MOCK_BUSINESS_PROFILES['TB-BIZ-000005'] = { ...MOCK_BUSINESS_PROFILES['BIZ-NDO-001'], businessId: 'TB-BIZ-000005' };
+  MOCK_BUSINESS_PROFILES['TB-BIZ-000006'] = { ...MOCK_BUSINESS_PROFILES['BIZ-LIV-001'], businessId: 'TB-BIZ-000006' };
+  MOCK_BUSINESS_PROFILES['TB-BIZ-000007'] = { ...MOCK_BUSINESS_PROFILES['BIZ-CHI-001'], businessId: 'TB-BIZ-000007' };
+  MOCK_BUSINESS_PROFILES['TB-BIZ-000008'] = { ...MOCK_BUSINESS_PROFILES['BIZ-KBW-001'], businessId: 'TB-BIZ-000008' };
+}
 
 /**
  * Validates a Zambian phone number string.

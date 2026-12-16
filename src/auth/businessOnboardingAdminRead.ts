@@ -30,6 +30,7 @@ const KNOWN_STATUSES = new Set<string>([
   'Submitted for Activation',
   'Returned for Correction',
   'Active',
+  'Withdrawn',
 ]);
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -166,6 +167,9 @@ function parseSummary(
     rejectionReason: asTrimmedString(root.rejectionReason),
     approvedAt: asTrimmedString(root.approvedAt),
     approvedByAdminId: asTrimmedString(root.approvedByAdminId),
+    withdrawalReason: asTrimmedString(root.withdrawalReason),
+    withdrawnAt: asTrimmedString(root.withdrawnAt),
+    withdrawnByAdminId: asTrimmedString(root.withdrawnByAdminId),
     correctionNotes: asTrimmedString(root.correctionNotes),
     returnedAt: asTrimmedString(root.returnedAt),
     returnedByAdminId: asTrimmedString(root.returnedByAdminId),
@@ -354,6 +358,9 @@ export function mapLiveOnboardingSummaryToUiApplication(
     rejectionReason: summary.rejectionReason || undefined,
     approvedAt: summary.approvedAt || undefined,
     approvedByAdminId: summary.approvedByAdminId || undefined,
+    withdrawalReason: summary.withdrawalReason || undefined,
+    withdrawnAt: summary.withdrawnAt || undefined,
+    withdrawnByAdminId: summary.withdrawnByAdminId || undefined,
     executiveAssignment: toUiExecutive(summary.executiveAssignment),
     correctionNotes: summary.correctionNotes || undefined,
     returnedAt: summary.returnedAt || undefined,

@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useParams, useNavigate, Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   RotateCw,
@@ -27,6 +27,77 @@ import {
   buildNormalizedWalletImpact,
 } from '../utils/transactionLifecycle';
 import { MOCK_ALL_TRANSACTIONS } from '../data/mockAllTransactionsData';
+import { useAuth } from '../context/AuthContext';
+import {
+  isLiveFirebaseBusinessAdminSession,
+  refuseLiveOwnerMockAllTransactionsRead,
+} from '../auth/liveOwnerSession';
+import { OwnerCashPickupTransactionDetailPanel } from '../components/cash-pickup/OwnerCashPickupTransactionDetailPanel';
+import { AdminCashPickupTransactionDetailPanel } from '../components/cash-pickup/AdminCashPickupTransactionDetailPanel';
+import { OwnerPeerCashFloatTransactionDetailPanel } from '../components/peer-cash-float/OwnerPeerCashFloatTransactionDetailPanel';
+import { AdminPeerCashFloatTransactionDetailPanel } from '../components/peer-cash-float/AdminPeerCashFloatTransactionDetailPanel';
+import { OwnerCashFloatTransactionDetailPanel } from '../components/cash-float/OwnerCashFloatTransactionDetailPanel';
+import { AdminCashFloatTransactionDetailPanel } from '../components/cash-float/AdminCashFloatTransactionDetailPanel';
+import { getBusinessOwnerCashPickupTransaction } from '../services/businessOwnerCashPickupTransactionsService';
+import { getAdminCompletedCashPickupTransaction } from '../services/adminCashPickupTransactionsService';
+import { getBusinessAdminCashPickupTransaction } from '../services/businessAdminCashPickupTransactionsService';
+import { getBusinessOwnerCompletedPeerCashFloat } from '../services/businessOwnerPeerCashFloatTransactionsService';
+import { getAdminCompletedPeerCashFloatTransaction } from '../services/adminPeerCashFloatTransactionsService';
+import { getBusinessAdminCompletedPeerCashFloat } from '../services/businessAdminPeerCashFloatTransactionsService';
+import { getBusinessOwnerCompletedCashFloatTransaction } from '../services/businessOwnerCashFloatTransactionsService';
+import { getAdminCompletedCashFloatTransaction } from '../services/adminCashFloatTransactionsService';
+import { getBusinessAdminCompletedCashFloatTransaction } from '../services/businessAdminCashFloatTransactionsService';
+import {
+  mapBusinessOwnerCashPickupTxnError,
+  resolveOwnerCashPickupTxnRequestId,
+} from '../auth/businessOwnerCashPickupTransactions';
+import {
+  mapBusinessAdminCashPickupTxnError,
+  resolveBaCashPickupTxnRequestId,
+} from '../auth/businessAdminCashPickupTransactions';
+import {
+  isOwnerPeerCashFloatRouteRef,
+  mapBusinessOwnerPeerCashFloatTxnError,
+  resolveOwnerPeerCashFloatRequestId,
+} from '../auth/businessOwnerPeerCashFloatTransactions';
+import {
+  isBaPeerCashFloatRouteRef,
+  mapBusinessAdminPeerCashFloatTxnError,
+  resolveBaPeerCashFloatRequestId,
+} from '../auth/businessAdminPeerCashFloatTransactions';
+import {
+  isAdminPeerCashFloatRouteRef,
+  mapAdminPeerCashFloatTxnError,
+  resolveAdminPeerCashFloatTxnRequestId,
+} from '../auth/adminPeerCashFloatTransactions';
+import {
+  isOwnerCashFloatTxnRouteRef,
+  mapBusinessOwnerCashFloatTxnError,
+  resolveOwnerCashFloatTxnRequestId,
+} from '../auth/businessOwnerCashFloatTransactions';
+import {
+  isBaCashFloatTxnRouteRef,
+  mapBusinessAdminCashFloatTxnError,
+  resolveBaCashFloatTxnRequestId,
+} from '../auth/businessAdminCashFloatTransactions';
+import {
+  isAdminCashFloatTxnRouteRef,
+  mapAdminCashFloatTxnError,
+  resolveAdminCashFloatTxnRequestId,
+} from '../auth/adminCashFloatTransactions';
+import {
+  mapAdminCashPickupTxnError,
+  resolveAdminCashPickupTxnRequestId,
+} from '../auth/adminCashPickupTransactions';
+import type { BusinessOwnerCashPickupTransactionView } from '../types/businessOwnerCashPickupTransactions';
+import type { BusinessAdminCashPickupTransactionView } from '../types/businessAdminCashPickupTransactions';
+import type { AdminCompletedCashPickupTransactionView } from '../types/adminCashPickupTransactions';
+import type { BusinessOwnerCompletedPeerCashFloatView } from '../types/businessOwnerPeerCashFloatTransactions';
+import type { BusinessAdminCompletedPeerCashFloatView } from '../types/businessAdminPeerCashFloatTransactions';
+import type { AdminCompletedPeerCashFloatView } from '../types/adminPeerCashFloatTransactions';
+import type { BusinessOwnerCompletedCashFloatTransactionView } from '../types/businessOwnerCashFloatTransactions';
+import type { BusinessAdminCompletedCashFloatTransactionView } from '../types/businessAdminCashFloatTransactions';
+import type { AdminCompletedCashFloatTransactionView } from '../types/adminCashFloatTransactions';
 
 const getVendorDisplayName = (vendor?: string): string => {
   if (!vendor || vendor === '—') return '—';
@@ -65,9 +136,652 @@ const getVendorDisplayName = (vendor?: string): string => {
 };
 
 export const TransactionDetailPage: React.FC = () => {
+  const { currentUser } = useAuth();
+  const [searchParams] = useSearchParams();
+  const { reference, transactionId } = useParams<{
+    reference?: string;
+    transactionId?: string;
+  }>();
+  const targetRef = transactionId || reference;
+  const liveOwnerCompleted =
+    currentUser?.role === 'business_owner' &&
+    currentUser.authSource === 'firebase';
+  const liveSaCompleted =
+    currentUser?.role === 'super_admin' &&
+    currentUser.authSource === 'firebase';
+
+  if (isLiveFirebaseBusinessAdminSession(currentUser)) {
+    const sourceHint = (searchParams.get('source') || '').trim();
+    if (
+      sourceHint === 'owner_cash_float' ||
+      isBaCashFloatTxnRouteRef(targetRef)
+    ) {
+      return <LiveBaCashFloatTransactionDetailPage />;
+    }
+    if (
+      sourceHint === 'peer_liquidity' ||
+      isBaPeerCashFloatRouteRef(targetRef)
+    ) {
+      return <LiveBaPeerCashFloatTransactionDetailPage />;
+    }
+    return <LiveBaCashPickupTransactionDetailPage />;
+  }
+
+  if (liveSaCompleted) {
+    const sourceHint = (searchParams.get('source') || '').trim();
+    if (
+      sourceHint === 'peer_liquidity' ||
+      isAdminPeerCashFloatRouteRef(targetRef)
+    ) {
+      return <LiveAdminPeerCashFloatTransactionDetailPage />;
+    }
+    if (
+      sourceHint === 'owner_cash_float' ||
+      isAdminCashFloatTxnRouteRef(targetRef)
+    ) {
+      return <LiveAdminCashFloatTransactionDetailPage />;
+    }
+    return <LiveAdminCashPickupTransactionDetailPage />;
+  }
+
+  if (liveOwnerCompleted) {
+    const sourceHint = (searchParams.get('source') || '').trim();
+    if (
+      sourceHint === 'owner_cash_float' ||
+      isOwnerCashFloatTxnRouteRef(targetRef)
+    ) {
+      return <LiveOwnerCashFloatTransactionDetailPage />;
+    }
+    if (
+      sourceHint === 'peer_liquidity' ||
+      isOwnerPeerCashFloatRouteRef(targetRef)
+    ) {
+      return <LiveOwnerPeerCashFloatTransactionDetailPage />;
+    }
+    return <LiveOwnerCashPickupTransactionDetailPage />;
+  }
+
+  return <DemoTransactionDetailPage />;
+};
+
+const LiveBaCashPickupTransactionDetailPage: React.FC = () => {
+  const { reference, transactionId } = useParams<{
+    reference?: string;
+    transactionId?: string;
+  }>();
+  const targetRef = transactionId || reference;
+  const navigate = useNavigate();
+  const [transaction, setTransaction] =
+    useState<BusinessAdminCashPickupTransactionView | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const loadTransaction = useCallback(async () => {
+    const requestId = resolveBaCashPickupTxnRequestId(targetRef);
+    if (!requestId) {
+      setTransaction(null);
+      setError('Cash Pickup transaction was not found.');
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await getBusinessAdminCashPickupTransaction(requestId);
+      setTransaction(res.transaction);
+    } catch (err) {
+      setTransaction(null);
+      setError(mapBusinessAdminCashPickupTxnError(err).message);
+    } finally {
+      setLoading(false);
+      setIsRefreshing(false);
+    }
+  }, [targetRef]);
+
+  useEffect(() => {
+    document.title = 'Completed Cash Pickup Detail | TellerBud';
+    void loadTransaction();
+  }, [loadTransaction]);
+
+  return (
+    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+      <OwnerCashPickupTransactionDetailPanel
+        transaction={transaction}
+        loading={loading}
+        error={error}
+        isRefreshing={isRefreshing}
+        onBack={() => navigate('/business-owner/transactions/all')}
+        onRefresh={() => {
+          setIsRefreshing(true);
+          void loadTransaction();
+        }}
+      />
+    </div>
+  );
+};
+
+const LiveBaPeerCashFloatTransactionDetailPage: React.FC = () => {
+  const { reference, transactionId } = useParams<{
+    reference?: string;
+    transactionId?: string;
+  }>();
+  const targetRef = transactionId || reference;
+  const navigate = useNavigate();
+  const [transaction, setTransaction] =
+    useState<BusinessAdminCompletedPeerCashFloatView | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const loadTransaction = useCallback(async () => {
+    const requestId = resolveBaPeerCashFloatRequestId(targetRef);
+    if (!requestId) {
+      setTransaction(null);
+      setError('Peer Cash/Float transaction was not found.');
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await getBusinessAdminCompletedPeerCashFloat(requestId);
+      setTransaction(res.transaction);
+    } catch (err) {
+      setTransaction(null);
+      setError(mapBusinessAdminPeerCashFloatTxnError(err).message);
+    } finally {
+      setLoading(false);
+      setIsRefreshing(false);
+    }
+  }, [targetRef]);
+
+  useEffect(() => {
+    document.title = 'Completed Agent Liquidity Detail | TellerBud';
+    void loadTransaction();
+  }, [loadTransaction]);
+
+  return (
+    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+      <OwnerPeerCashFloatTransactionDetailPanel
+        transaction={transaction}
+        loading={loading}
+        error={error}
+        isRefreshing={isRefreshing}
+        onBack={() =>
+          navigate('/business-owner/transactions/all?source=peer_liquidity')
+        }
+        onRefresh={() => {
+          setIsRefreshing(true);
+          void loadTransaction();
+        }}
+      />
+    </div>
+  );
+};
+
+const LiveBaCashFloatTransactionDetailPage: React.FC = () => {
+  const { reference, transactionId } = useParams<{
+    reference?: string;
+    transactionId?: string;
+  }>();
+  const targetRef = transactionId || reference;
+  const navigate = useNavigate();
+  const [transaction, setTransaction] =
+    useState<BusinessAdminCompletedCashFloatTransactionView | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const loadTransaction = useCallback(async () => {
+    const requestId = resolveBaCashFloatTxnRequestId(targetRef);
+    if (!requestId) {
+      setTransaction(null);
+      setError('Owner Cash/Float transaction was not found.');
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await getBusinessAdminCompletedCashFloatTransaction(requestId);
+      setTransaction(res.transaction);
+    } catch (err) {
+      setTransaction(null);
+      setError(mapBusinessAdminCashFloatTxnError(err).message);
+    } finally {
+      setLoading(false);
+      setIsRefreshing(false);
+    }
+  }, [targetRef]);
+
+  useEffect(() => {
+    document.title = 'Completed Owner Cash/Float Detail | TellerBud';
+    void loadTransaction();
+  }, [loadTransaction]);
+
+  return (
+    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+      <OwnerCashFloatTransactionDetailPanel
+        transaction={transaction}
+        loading={loading}
+        error={error}
+        isRefreshing={isRefreshing}
+        onBack={() =>
+          navigate('/business-owner/transactions/all?source=owner_cash_float')
+        }
+        onRefresh={() => {
+          setIsRefreshing(true);
+          void loadTransaction();
+        }}
+      />
+    </div>
+  );
+};
+
+const LiveAdminCashPickupTransactionDetailPage: React.FC = () => {
+  const { reference, transactionId } = useParams<{
+    reference?: string;
+    transactionId?: string;
+  }>();
+  const [searchParams] = useSearchParams();
+  const targetRef = transactionId || reference;
+  const businessId = (searchParams.get('businessId') || '').trim();
+  const navigate = useNavigate();
+  const [transaction, setTransaction] =
+    useState<AdminCompletedCashPickupTransactionView | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const loadTransaction = useCallback(async () => {
+    const requestId = resolveAdminCashPickupTxnRequestId(targetRef);
+    if (!businessId) {
+      setTransaction(null);
+      setError('Select a Business before opening Cash Pickup detail.');
+      setLoading(false);
+      return;
+    }
+    if (!requestId) {
+      setTransaction(null);
+      setError('Cash Pickup transaction was not found.');
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await getAdminCompletedCashPickupTransaction({
+        businessId,
+        requestId,
+      });
+      setTransaction(res.transaction);
+    } catch (err) {
+      setTransaction(null);
+      setError(mapAdminCashPickupTxnError(err).message);
+    } finally {
+      setLoading(false);
+      setIsRefreshing(false);
+    }
+  }, [targetRef, businessId]);
+
+  useEffect(() => {
+    document.title = 'Completed Cash Pickup Detail | TellerBud';
+    void loadTransaction();
+  }, [loadTransaction]);
+
+  return (
+    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+      <AdminCashPickupTransactionDetailPanel
+        transaction={transaction}
+        loading={loading}
+        error={error}
+        isRefreshing={isRefreshing}
+        onBack={() => navigate('/super-admin/transactions/all')}
+        onRefresh={() => {
+          setIsRefreshing(true);
+          void loadTransaction();
+        }}
+      />
+    </div>
+  );
+};
+
+const LiveAdminPeerCashFloatTransactionDetailPage: React.FC = () => {
+  const { reference, transactionId } = useParams<{
+    reference?: string;
+    transactionId?: string;
+  }>();
+  const [searchParams] = useSearchParams();
+  const targetRef = transactionId || reference;
+  const businessId = (searchParams.get('businessId') || '').trim();
+  const navigate = useNavigate();
+  const [transaction, setTransaction] =
+    useState<AdminCompletedPeerCashFloatView | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const loadGenerationRef = useRef(0);
+
+  const loadTransaction = useCallback(async () => {
+    const generation = ++loadGenerationRef.current;
+    const requestId = resolveAdminPeerCashFloatTxnRequestId(targetRef);
+    if (!businessId) {
+      setTransaction(null);
+      setError('Select a Business before opening Agent Liquidity detail.');
+      setLoading(false);
+      return;
+    }
+    if (!requestId) {
+      setTransaction(null);
+      setError('Peer Cash/Float transaction was not found.');
+      setLoading(false);
+      return;
+    }
+    setTransaction(null);
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await getAdminCompletedPeerCashFloatTransaction({
+        businessId,
+        requestId,
+      });
+      if (generation !== loadGenerationRef.current) return;
+      setTransaction(res.transaction);
+    } catch (err) {
+      if (generation !== loadGenerationRef.current) return;
+      setTransaction(null);
+      setError(mapAdminPeerCashFloatTxnError(err).message);
+    } finally {
+      if (generation === loadGenerationRef.current) {
+        setLoading(false);
+        setIsRefreshing(false);
+      }
+    }
+  }, [targetRef, businessId]);
+
+  useEffect(() => {
+    document.title = 'Completed Agent Liquidity Detail | TellerBud';
+    void loadTransaction();
+  }, [loadTransaction]);
+
+  return (
+    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+      <AdminPeerCashFloatTransactionDetailPanel
+        transaction={transaction}
+        loading={loading}
+        error={error}
+        isRefreshing={isRefreshing}
+        onBack={() =>
+          navigate('/super-admin/transactions/all?source=peer_liquidity')
+        }
+        onRefresh={() => {
+          setIsRefreshing(true);
+          void loadTransaction();
+        }}
+      />
+    </div>
+  );
+};
+
+const LiveAdminCashFloatTransactionDetailPage: React.FC = () => {
+  const { reference, transactionId } = useParams<{
+    reference?: string;
+    transactionId?: string;
+  }>();
+  const [searchParams] = useSearchParams();
+  const targetRef = transactionId || reference;
+  const businessId = (searchParams.get('businessId') || '').trim();
+  const navigate = useNavigate();
+  const [transaction, setTransaction] =
+    useState<AdminCompletedCashFloatTransactionView | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const loadGenerationRef = useRef(0);
+
+  const loadTransaction = useCallback(async () => {
+    const generation = ++loadGenerationRef.current;
+    const requestId = resolveAdminCashFloatTxnRequestId(targetRef);
+    if (!businessId) {
+      setTransaction(null);
+      setError('Select a Business before opening Owner Cash/Float detail.');
+      setLoading(false);
+      return;
+    }
+    if (!requestId) {
+      setTransaction(null);
+      setError('Owner Cash/Float transaction was not found.');
+      setLoading(false);
+      return;
+    }
+    setTransaction(null);
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await getAdminCompletedCashFloatTransaction({
+        businessId,
+        requestId,
+      });
+      if (generation !== loadGenerationRef.current) return;
+      setTransaction(res.transaction);
+    } catch (err) {
+      if (generation !== loadGenerationRef.current) return;
+      setTransaction(null);
+      setError(mapAdminCashFloatTxnError(err).message);
+    } finally {
+      if (generation === loadGenerationRef.current) {
+        setLoading(false);
+        setIsRefreshing(false);
+      }
+    }
+  }, [targetRef, businessId]);
+
+  useEffect(() => {
+    document.title = 'Completed Owner Cash/Float Detail | TellerBud';
+    void loadTransaction();
+  }, [loadTransaction]);
+
+  return (
+    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+      <AdminCashFloatTransactionDetailPanel
+        transaction={transaction}
+        loading={loading}
+        error={error}
+        isRefreshing={isRefreshing}
+        onBack={() =>
+          navigate('/super-admin/transactions/all?source=owner_cash_float')
+        }
+        onRefresh={() => {
+          setIsRefreshing(true);
+          void loadTransaction();
+        }}
+      />
+    </div>
+  );
+};
+
+const LiveOwnerCashPickupTransactionDetailPage: React.FC = () => {
+  const { reference, transactionId } = useParams<{
+    reference?: string;
+    transactionId?: string;
+  }>();
+  const targetRef = transactionId || reference;
+  const navigate = useNavigate();
+  const [transaction, setTransaction] =
+    useState<BusinessOwnerCashPickupTransactionView | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const loadTransaction = useCallback(async () => {
+    const requestId = resolveOwnerCashPickupTxnRequestId(targetRef);
+    if (!requestId) {
+      setTransaction(null);
+      setError('Cash Pickup transaction was not found.');
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await getBusinessOwnerCashPickupTransaction(requestId);
+      setTransaction(res.transaction);
+    } catch (err) {
+      setTransaction(null);
+      setError(mapBusinessOwnerCashPickupTxnError(err).message);
+    } finally {
+      setLoading(false);
+      setIsRefreshing(false);
+    }
+  }, [targetRef]);
+
+  useEffect(() => {
+    document.title = 'Completed Cash Pickup Detail | TellerBud';
+    void loadTransaction();
+  }, [loadTransaction]);
+
+  return (
+    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+      <OwnerCashPickupTransactionDetailPanel
+        transaction={transaction}
+        loading={loading}
+        error={error}
+        isRefreshing={isRefreshing}
+        onBack={() => navigate('/business-owner/transactions/all')}
+        onRefresh={() => {
+          setIsRefreshing(true);
+          void loadTransaction();
+        }}
+      />
+    </div>
+  );
+};
+
+const LiveOwnerPeerCashFloatTransactionDetailPage: React.FC = () => {
+  const { reference, transactionId } = useParams<{
+    reference?: string;
+    transactionId?: string;
+  }>();
+  const targetRef = transactionId || reference;
+  const navigate = useNavigate();
+  const [transaction, setTransaction] =
+    useState<BusinessOwnerCompletedPeerCashFloatView | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const loadTransaction = useCallback(async () => {
+    const requestId = resolveOwnerPeerCashFloatRequestId(targetRef);
+    if (!requestId) {
+      setTransaction(null);
+      setError('Peer Cash/Float transaction was not found.');
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await getBusinessOwnerCompletedPeerCashFloat(requestId);
+      setTransaction(res.transaction);
+    } catch (err) {
+      setTransaction(null);
+      setError(mapBusinessOwnerPeerCashFloatTxnError(err).message);
+    } finally {
+      setLoading(false);
+      setIsRefreshing(false);
+    }
+  }, [targetRef]);
+
+  useEffect(() => {
+    document.title = 'Completed Agent Liquidity Detail | TellerBud';
+    void loadTransaction();
+  }, [loadTransaction]);
+
+  return (
+    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+      <OwnerPeerCashFloatTransactionDetailPanel
+        transaction={transaction}
+        loading={loading}
+        error={error}
+        isRefreshing={isRefreshing}
+        onBack={() =>
+          navigate('/business-owner/transactions/all?source=peer_liquidity')
+        }
+        onRefresh={() => {
+          setIsRefreshing(true);
+          void loadTransaction();
+        }}
+      />
+    </div>
+  );
+};
+
+const LiveOwnerCashFloatTransactionDetailPage: React.FC = () => {
+  const { reference, transactionId } = useParams<{
+    reference?: string;
+    transactionId?: string;
+  }>();
+  const targetRef = transactionId || reference;
+  const navigate = useNavigate();
+  const [transaction, setTransaction] =
+    useState<BusinessOwnerCompletedCashFloatTransactionView | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const loadTransaction = useCallback(async () => {
+    const requestId = resolveOwnerCashFloatTxnRequestId(targetRef);
+    if (!requestId) {
+      setTransaction(null);
+      setError('Owner Cash/Float transaction was not found.');
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await getBusinessOwnerCompletedCashFloatTransaction(requestId);
+      setTransaction(res.transaction);
+    } catch (err) {
+      setTransaction(null);
+      setError(mapBusinessOwnerCashFloatTxnError(err).message);
+    } finally {
+      setLoading(false);
+      setIsRefreshing(false);
+    }
+  }, [targetRef]);
+
+  useEffect(() => {
+    document.title = 'Completed Owner Cash/Float Detail | TellerBud';
+    void loadTransaction();
+  }, [loadTransaction]);
+
+  return (
+    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+      <OwnerCashFloatTransactionDetailPanel
+        transaction={transaction}
+        loading={loading}
+        error={error}
+        isRefreshing={isRefreshing}
+        onBack={() =>
+          navigate('/business-owner/transactions/all?source=owner_cash_float')
+        }
+        onRefresh={() => {
+          setIsRefreshing(true);
+          void loadTransaction();
+        }}
+      />
+    </div>
+  );
+};
+
+/** Local/demo transaction detail. Live Firebase Owners never mount this tree. */
+const DemoTransactionDetailPage: React.FC = () => {
   const { reference, transactionId } = useParams<{ reference?: string; transactionId?: string }>();
   const targetRef = transactionId || reference;
   const navigate = useNavigate();
+  const { currentUser } = useAuth();
 
   const [transaction, setTransaction] = useState<BusinessTransactionRecord | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -79,9 +793,19 @@ export const TransactionDetailPage: React.FC = () => {
       setIsLoading(true);
       setError(null);
       try {
+        const session = {
+          role: currentUser?.role,
+          authSource: currentUser?.authSource,
+        };
+        if (refuseLiveOwnerMockAllTransactionsRead(session)) {
+          setTransaction(null);
+          setError(`Transaction with reference "${targetRef}" could not be found.`);
+          return;
+        }
         const item = await adminService.getBusinessTransactionByReference(
           targetRef,
-          'BIZ-LUS-001'
+          currentUser?.businessId || 'BIZ-LUS-001',
+          session
         );
         if (item) {
           setTransaction(item);
@@ -157,7 +881,12 @@ export const TransactionDetailPage: React.FC = () => {
     };
 
     fetchTransaction();
-  }, [targetRef]);
+  }, [
+    targetRef,
+    currentUser?.businessId,
+    currentUser?.role,
+    currentUser?.authSource,
+  ]);
 
   if (isLoading) {
     return (

@@ -25,8 +25,55 @@ import { formatZMW, formatZmwListingAmount } from '../config/appConfig';
 import { formatCustomerId } from '../utils/formatters';
 import { StatusChip } from '../components/shared/StatusChip';
 import { LiveRequestDetailsDrawer } from '../components/admin/LiveRequestDetailsDrawer';
+import { OwnerCashPickupMonitor } from '../components/cash-pickup/OwnerCashPickupMonitor';
+import { BusinessAdminCashPickupMonitor } from '../components/cash-pickup/BusinessAdminCashPickupMonitor';
 
 export const LiveOperationsPage: React.FC = () => {
+  const { currentUser } = useAuth();
+  const liveOwnerCashPickup =
+    currentUser?.role === 'business_owner' &&
+    currentUser.authSource === 'firebase';
+  const liveBaCashPickup =
+    currentUser?.role === 'business_admin' &&
+    currentUser.authSource === 'firebase';
+
+  useEffect(() => {
+    document.title =
+      liveOwnerCashPickup || liveBaCashPickup
+        ? 'Assigned Cash Pickup | TellerBud'
+        : 'Live Operations - Customer Requests | TellerBud';
+  }, [liveOwnerCashPickup, liveBaCashPickup]);
+
+  if (liveOwnerCashPickup) {
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
+        <OwnerCashPickupMonitor />
+      </div>
+    );
+  }
+
+  if (liveBaCashPickup) {
+    return <LiveBaCashPickupOperationsPage />;
+  }
+
+  return <DemoLiveOperationsPage />;
+};
+
+/** Live BA Assigned Cash Pickup — supports ?id= / ?ref= deep links from notifications. */
+const LiveBaCashPickupOperationsPage: React.FC = () => {
+  const [searchParams] = useSearchParams();
+  const initialRequestId =
+    searchParams.get('id')?.trim() || searchParams.get('ref')?.trim() || null;
+
+  return (
+    <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
+      <BusinessAdminCashPickupMonitor initialRequestId={initialRequestId} />
+    </div>
+  );
+};
+
+/** Local/demo Live Operations only. Live Firebase Owners never mount this tree. */
+const DemoLiveOperationsPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const tableContainerRef = useRef<HTMLDivElement>(null);
   const { currentUser } = useAuth();
@@ -40,10 +87,6 @@ export const LiveOperationsPage: React.FC = () => {
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [unauthorizedAccessError, setUnauthorizedAccessError] = useState<string | null>(null);
 
-  useEffect(() => {
-    document.title = 'Live Operations - Customer Requests | TellerBud';
-  }, []);
-
   // Search & Filters (Inappropriate filters removed: All Businesses, All Service Times, All Vendors)
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
@@ -56,7 +99,6 @@ export const LiveOperationsPage: React.FC = () => {
   // Selected request for details modal
   const [selectedRequest, setSelectedRequest] = useState<PickupRequest | null>(null);
 
-  // Load live operations from service scoped strictly to authenticated business
   const loadData = async (showRefreshIndicator = false) => {
     if (showRefreshIndicator) {
       setIsRefreshing(true);
@@ -65,11 +107,17 @@ export const LiveOperationsPage: React.FC = () => {
     }
 
     try {
-      // Server-side query: WHERE business_id = :authenticatedBusinessId
-      const data = await adminService.getLivePickupOperations(authenticatedBusinessId);
+      const data = await adminService.getLivePickupOperations(
+        authenticatedBusinessId,
+        {
+          role: currentUser?.role,
+          authSource: currentUser?.authSource,
+        }
+      );
       setRequests(data);
     } catch (error) {
       console.error('Failed to fetch live pickup operations:', error);
+      setRequests([]);
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
@@ -84,26 +132,30 @@ export const LiveOperationsPage: React.FC = () => {
     return () => unsubscribe();
   }, [authenticatedBusinessId]);
 
-  // Protect request-details endpoint: Manually entering another request ID returns unauthorized
   useEffect(() => {
     const idParam = searchParams.get('ref') || searchParams.get('id');
     if (idParam) {
-      adminService.getLiveRequestById(idParam, authenticatedBusinessId).then((result) => {
-        if (result.success && result.data) {
-          setSelectedRequest(result.data);
-          setUnauthorizedAccessError(null);
-        } else if (result.error === 'unauthorized') {
-          setSelectedRequest(null);
-          setUnauthorizedAccessError(
-            `Access Denied: Request ${idParam} belongs to another business and cannot be accessed.`
-          );
-        } else {
-          setSelectedRequest(null);
-          setUnauthorizedAccessError(`Request ${idParam} was not found.`);
-        }
-      });
+      adminService
+        .getLiveRequestById(idParam, authenticatedBusinessId, {
+          role: currentUser?.role,
+          authSource: currentUser?.authSource,
+        })
+        .then((result) => {
+          if (result.success && result.data) {
+            setSelectedRequest(result.data);
+            setUnauthorizedAccessError(null);
+          } else if (result.error === 'unauthorized') {
+            setSelectedRequest(null);
+            setUnauthorizedAccessError(
+              `Access Denied: Request ${idParam} belongs to another business and cannot be accessed.`
+            );
+          } else {
+            setSelectedRequest(null);
+            setUnauthorizedAccessError(`Request ${idParam} was not found.`);
+          }
+        });
     }
-  }, [searchParams, authenticatedBusinessId]);
+  }, [searchParams, authenticatedBusinessId, currentUser?.role, currentUser?.authSource]);
 
   // All active live requests belonging strictly to this business
   const activeRequests = useMemo(() => {

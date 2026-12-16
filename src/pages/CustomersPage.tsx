@@ -8,20 +8,27 @@ import {
   CustomerSortDirection,
   CustomerAccountStatus,
 } from '../types/customer';
-import {
-  MOCK_REGISTERED_CUSTOMERS,
-  getCustomerSummary,
-  filterAndSortCustomers,
-} from '../data/mockCustomerData';
 import { CustomerSummaryCards } from '../components/customers/CustomerSummaryCards';
 import { CustomerFilterBar } from '../components/customers/CustomerFilterBar';
 import { CustomerTable } from '../components/customers/CustomerTable';
 import { CustomerPagination } from '../components/customers/CustomerPagination';
+import { LiveAdminCustomersDirectory } from '../components/customers/LiveAdminCustomersDirectory';
+import { useAuth } from '../context/AuthContext';
+import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
+import { customerDirectoryService } from '../services/customerDirectoryService';
 
-export const CustomersPage: React.FC = () => {
+const EMPTY_SUMMARY: CustomerSummary = {
+  totalCustomers: 0,
+  activeAccounts: 0,
+  activeRequests: 0,
+  pendingWithdrawals: 0,
+  recoverySupport: 0,
+};
+
+const DemoCustomersPage: React.FC = () => {
+  const { currentUser } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // Filters state initialized from URL params if present
   const [filters, setFilters] = useState<CustomerFilters>({
     search: '',
     quickFilter: (searchParams.get('quickFilter') as CustomerQuickFilter) || 'ALL',
@@ -32,39 +39,43 @@ export const CustomersPage: React.FC = () => {
     toDate: searchParams.get('toDate') || '',
   });
 
-  // Sorting state
   const [sortField, setSortField] = useState<CustomerSortField>('registeredDateIso');
   const [sortDirection, setSortDirection] = useState<CustomerSortDirection>('desc');
-
-  // Pagination state
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(10);
-
-  // Data & UI states
   const [loading] = useState<boolean>(false);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [error] = useState<string | null>(null);
 
-  // Summary counts calculated from all registered customers
+  const session = currentUser
+    ? { role: currentUser.role, authSource: currentUser.authSource }
+    : null;
+
   const summary: CustomerSummary = useMemo(() => {
-    return getCustomerSummary(MOCK_REGISTERED_CUSTOMERS);
-  }, []);
+    try {
+      return customerDirectoryService.getCustomerSummary(session);
+    } catch {
+      return EMPTY_SUMMARY;
+    }
+  }, [session?.role, session?.authSource]);
 
-  // Filtered and sorted customers
   const filteredCustomers = useMemo(() => {
-    return filterAndSortCustomers(MOCK_REGISTERED_CUSTOMERS, filters, {
-      field: sortField,
-      direction: sortDirection,
-    });
-  }, [filters, sortField, sortDirection]);
+    try {
+      return customerDirectoryService.searchCustomers(
+        filters,
+        { field: sortField, direction: sortDirection },
+        session
+      );
+    } catch {
+      return [];
+    }
+  }, [filters, sortField, sortDirection, session?.role, session?.authSource]);
 
-  // Paginated slice
   const paginatedCustomers = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
     return filteredCustomers.slice(start, start + pageSize);
   }, [filteredCustomers, currentPage, pageSize]);
 
-  // Check if any filter is active
   const isFiltered = useMemo(() => {
     return (
       filters.quickFilter !== 'ALL' ||
@@ -76,7 +87,6 @@ export const CustomersPage: React.FC = () => {
     );
   }, [filters]);
 
-  // URL search params synchronizer
   const updateUrlParams = useCallback((newFilters: CustomerFilters) => {
     const params = new URLSearchParams();
     if (newFilters.quickFilter !== 'ALL') params.set('quickFilter', newFilters.quickFilter);
@@ -88,7 +98,6 @@ export const CustomersPage: React.FC = () => {
     setSearchParams(params, { replace: true });
   }, [setSearchParams]);
 
-  // Handler for individual filter changes
   const handleFilterChange = <K extends keyof CustomerFilters>(
     key: K,
     value: CustomerFilters[K]
@@ -101,7 +110,6 @@ export const CustomersPage: React.FC = () => {
     setCurrentPage(1);
   };
 
-  // Handler for summary card click
   const handleSelectQuickFilter = (quickFilter: CustomerQuickFilter) => {
     setFilters((prev) => {
       const newFilter = prev.quickFilter === quickFilter && quickFilter !== 'ALL' ? 'ALL' : quickFilter;
@@ -112,7 +120,6 @@ export const CustomersPage: React.FC = () => {
     setCurrentPage(1);
   };
 
-  // Clear all filters
   const handleClearFilters = () => {
     const reset: CustomerFilters = {
       search: '',
@@ -130,7 +137,6 @@ export const CustomersPage: React.FC = () => {
     setCurrentPage(1);
   };
 
-  // Refresh preserves current filters
   const handleRefresh = () => {
     setIsRefreshing(true);
     setTimeout(() => {
@@ -138,7 +144,6 @@ export const CustomersPage: React.FC = () => {
     }, 400);
   };
 
-  // Sorting
   const handleSort = (field: CustomerSortField) => {
     if (sortField === field) {
       setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
@@ -149,7 +154,6 @@ export const CustomersPage: React.FC = () => {
     setCurrentPage(1);
   };
 
-  // Rows per page change
   const handlePageSizeChange = (newSize: number) => {
     setPageSize(newSize);
     setCurrentPage(1);
@@ -157,7 +161,6 @@ export const CustomersPage: React.FC = () => {
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 space-y-4 sm:space-y-5 max-w-7xl mx-auto w-full">
-      {/* 1. Summary Cards (Clickable Quick Filters) */}
       <CustomerSummaryCards
         summary={summary}
         activeFilter={filters.quickFilter}
@@ -165,7 +168,6 @@ export const CustomersPage: React.FC = () => {
         isFiltered={isFiltered}
       />
 
-      {/* 2. Compact Filter Bar with Export */}
       <CustomerFilterBar
         filters={filters}
         onFilterChange={handleFilterChange}
@@ -176,7 +178,6 @@ export const CustomersPage: React.FC = () => {
         customersToExport={filteredCustomers}
       />
 
-      {/* 3. Customer Table & Pagination */}
       <div className="flex flex-col bg-white border border-gray-100 rounded-xl shadow-sm overflow-hidden w-full">
         <CustomerTable
           customers={paginatedCustomers}
@@ -199,4 +200,12 @@ export const CustomersPage: React.FC = () => {
       </div>
     </div>
   );
+};
+
+export const CustomersPage: React.FC = () => {
+  const { currentUser } = useAuth();
+  if (isLiveFirebaseSuperAdminSession(currentUser)) {
+    return <LiveAdminCustomersDirectory />;
+  }
+  return <DemoCustomersPage />;
 };

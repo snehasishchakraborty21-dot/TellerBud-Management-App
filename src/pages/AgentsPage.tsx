@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { isLiveFirebaseBusinessAdminSession } from '../auth/liveOwnerSession';
 import { adminService } from '../services/mockAdminService';
 import {
   AgentRecord,
@@ -13,16 +14,48 @@ import { AgentMetricCards } from '../components/agents/AgentMetricCards';
 import { AgentFilterBar } from '../components/agents/AgentFilterBar';
 import { AgentTable } from '../components/agents/AgentTable';
 import { AgentPagination } from '../components/agents/AgentPagination';
+import { BusinessAdminAgentsMonitor } from '../components/agents/BusinessAdminAgentsMonitor';
+import { OwnerAgentsMonitor } from '../components/agents/OwnerAgentsMonitor';
 
 export const AgentsPage: React.FC = () => {
+  const { currentUser } = useAuth();
+  const liveOwnerAgents =
+    currentUser?.role === 'business_owner' &&
+    currentUser.authSource === 'firebase';
+  const liveBaAgents = isLiveFirebaseBusinessAdminSession(currentUser);
+
+  useEffect(() => {
+    document.title = 'Agents | TellerBud';
+  }, []);
+
+  if (liveOwnerAgents) {
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
+        <OwnerAgentsMonitor />
+      </div>
+    );
+  }
+
+  // Live Firebase BA: BA roster callables only — never mount demo Agents.
+  if (liveBaAgents) {
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
+        <BusinessAdminAgentsMonitor />
+      </div>
+    );
+  }
+
+  return <DemoAgentsPage />;
+};
+
+/** Local/demo Agents roster. Live Firebase Owners never mount this tree. */
+const DemoAgentsPage: React.FC = () => {
   const { currentUser } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const tableContainerRef = useRef<HTMLDivElement>(null);
 
   // Business Owner scoping rule
-  const businessScope =
-    currentUser?.businessName || 'Lusaka Central Express Agency';
   const businessIdScope = currentUser?.businessId || 'BIZ-LUS-001';
 
   // Core Data State
@@ -39,9 +72,9 @@ export const AgentsPage: React.FC = () => {
 
   const [filters, setFilters] = useState<AgentFilters>({
     search: '',
-    availability: (searchParams.get('availability') as any) || 'ALL',
-    assignment: (searchParams.get('assignment') as any) || 'ALL',
-    attendance: (searchParams.get('attendance') as any) || 'ALL',
+    availability: (searchParams.get('availability') as AgentFilters['availability']) || 'ALL',
+    assignment: (searchParams.get('assignment') as AgentFilters['assignment']) || 'ALL',
+    attendance: (searchParams.get('attendance') as AgentFilters['attendance']) || 'ALL',
   });
 
   // Sorting and Pagination State
@@ -56,13 +89,18 @@ export const AgentsPage: React.FC = () => {
       const res = await adminService.getAgents(
         filters,
         { field: sortField, direction: sortDirection },
-        businessIdScope
+        businessIdScope,
+        {
+          role: currentUser?.role,
+          authSource: currentUser?.authSource,
+        }
       );
 
       setAgents(res.items);
       setStatusSummary(res.summary);
     } catch (err) {
       console.error('Failed to load agents data:', err);
+      setAgents([]);
     } finally {
       setLoading(false);
       setIsRefreshing(false);
@@ -187,5 +225,3 @@ export const AgentsPage: React.FC = () => {
     </div>
   );
 };
-
-

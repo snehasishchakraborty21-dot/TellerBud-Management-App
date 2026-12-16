@@ -153,7 +153,7 @@ export function businessOwnerAuthErrorMessage(
 ): string {
   switch (kind) {
     case 'invalid_credentials':
-      return 'Invalid Business Owner ID or passcode.';
+      return 'The email or passcode is incorrect.';
     case 'throttled':
       return 'Too many sign-in attempts. Wait a moment and try again.';
     case 'missing_access':

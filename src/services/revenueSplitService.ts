@@ -3,6 +3,15 @@
  * Manages the distribution of Reservation Charges between TellerBud and Business Owners.
  */
 
+import {
+  refuseLiveSuperAdminMockRevenueSplitRead,
+  refuseLiveSuperAdminMockRevenueSplitWrite,
+} from '../auth/liveSuperAdminSession';
+import {
+  assertConfigurationReadable,
+  type ConfigurationSession,
+} from './configurationUnavailable';
+
 export interface RevenueSplitConfig {
   id: string;
   version: string;
@@ -62,16 +71,27 @@ class RevenueSplitService {
   private history: RevenueSplitConfig[] = [...DEFAULT_SPLIT_HISTORY];
   private listeners: (() => void)[] = [];
 
-  public getHistory(): RevenueSplitConfig[] {
+  public getHistory(session?: ConfigurationSession): RevenueSplitConfig[] {
+    assertConfigurationReadable(
+      refuseLiveSuperAdminMockRevenueSplitRead(session)
+    );
     return [...this.history];
   }
 
-  public getActiveSplit(): RevenueSplitConfig {
+  public getActiveSplit(session?: ConfigurationSession): RevenueSplitConfig {
+    assertConfigurationReadable(
+      refuseLiveSuperAdminMockRevenueSplitRead(session)
+    );
     const active = this.history.find((s) => s.status === 'Active');
     return active || this.history[0];
   }
 
-  public getScheduledSplit(): RevenueSplitConfig | undefined {
+  public getScheduledSplit(
+    session?: ConfigurationSession
+  ): RevenueSplitConfig | undefined {
+    assertConfigurationReadable(
+      refuseLiveSuperAdminMockRevenueSplitRead(session)
+    );
     return this.history.find((s) => s.status === 'Scheduled');
   }
 
@@ -84,7 +104,12 @@ class RevenueSplitService {
     scheduledTime?: string;
     adminName: string;
     adminId: string;
+    session?: ConfigurationSession;
   }): { success: boolean; message: string; config?: RevenueSplitConfig } {
+    const blocked = refuseLiveSuperAdminMockRevenueSplitWrite(params.session);
+    if (blocked) {
+      return { success: false, message: blocked.error };
+    }
     // 1. Validation
     const total = Math.round((params.tellerBudShare + params.businessOwnerShare) * 100) / 100;
     if (total !== 100) {
@@ -187,7 +212,12 @@ class RevenueSplitService {
     reason: string;
     adminName: string;
     adminId: string;
+    session?: ConfigurationSession;
   }): { success: boolean; message: string } {
+    const blocked = refuseLiveSuperAdminMockRevenueSplitWrite(params.session);
+    if (blocked) {
+      return { success: false, message: blocked.error };
+    }
     if (!params.reason || params.reason.trim().length < 10) {
       return { success: false, message: 'Enter a valid cancellation reason (minimum 10 characters).' };
     }
@@ -210,14 +240,18 @@ class RevenueSplitService {
    * Deterministically calculates revenue split allocation for a given reservation fee.
    * Handles rounding to two decimal places and guarantees exact conservation of amount.
    */
-  public calculateSplit(reservationFee: number, split?: RevenueSplitConfig): {
+  public calculateSplit(
+    reservationFee: number,
+    split?: RevenueSplitConfig,
+    session?: ConfigurationSession
+  ): {
     tellerBudAmount: number;
     businessOwnerAmount: number;
     tellerBudPercentage: number;
     businessOwnerPercentage: number;
     version: string;
   } {
-    const active = split || this.getActiveSplit();
+    const active = split || this.getActiveSplit(session);
     const tbPercent = active.tellerBudShare;
     const boPercent = active.businessOwnerShare;
 

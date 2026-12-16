@@ -100,7 +100,7 @@ export async function listMyBusinessOnboardingAssignments(input?: {
 
 /**
  * Executive: `getBusinessOnboardingExecutiveAssignment` — { applicationId }.
- * Response includes top-level correctionNotes: string | null.
+ * Response includes correctionNotes, businessId, and websiteData (Step 1 prefill).
  */
 export async function getBusinessOnboardingExecutiveAssignment(
   applicationId: string

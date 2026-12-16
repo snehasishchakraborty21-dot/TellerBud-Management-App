@@ -6,6 +6,13 @@ import {
   BusinessWalletSortDirection,
   BusinessWalletState,
 } from '../types/businessWallet';
+import {
+  refuseLiveFirebaseMockBusinessWalletRead,
+  refuseLiveFirebaseMockFinancialMutation,
+} from '../auth/liveFinancialSession';
+import type { AuthSource } from '../types/auth';
+
+type SessionAuth = { authSource?: AuthSource } | null | undefined;
 
 export interface BusinessWalletAuditLogEntry {
   id: string;
@@ -20,7 +27,15 @@ export interface BusinessWalletAuditLogEntry {
   reason: string;
 }
 
-export const MOCK_BUSINESS_WALLET_AUDIT_LOGS: BusinessWalletAuditLogEntry[] = [
+/**
+ * `import.meta.env.PROD` is constant-folded by Vite, so production bundles
+ * keep an empty audit log and drop this demo row. Development and Vitest
+ * keep the row. Wallet helpers stay in both builds.
+ */
+export const MOCK_BUSINESS_WALLET_AUDIT_LOGS: BusinessWalletAuditLogEntry[] =
+  import.meta.env.PROD
+    ? []
+    : [
   {
     id: 'WAL-AUD-001',
     walletId: 'TB-BWL-000003',
@@ -35,7 +50,14 @@ export const MOCK_BUSINESS_WALLET_AUDIT_LOGS: BusinessWalletAuditLogEntry[] = [
   },
 ];
 
-export const MOCK_BUSINESS_WALLETS: BusinessGlobalWallet[] = [
+/**
+ * `import.meta.env.PROD` is constant-folded by Vite, so production bundles
+ * keep an empty directory and drop these demo wallets. Development and Vitest
+ * keep all 8 rows. List, detail, update, summary, and filter helpers stay.
+ */
+export const MOCK_BUSINESS_WALLETS: BusinessGlobalWallet[] = import.meta.env.PROD
+  ? []
+  : [
   {
     id: 'bwl-007',
     businessId: 'TB-BIZ-000001',
@@ -174,12 +196,48 @@ export const MOCK_BUSINESS_WALLETS: BusinessGlobalWallet[] = [
   },
 ];
 
+/**
+ * Live-gated Business Global Wallet directory read. Returns [] for Firebase
+ * Management sessions (no seeded businesses / balances / KPI inputs).
+ */
+export function listMockBusinessGlobalWallets(
+  session?: SessionAuth
+): BusinessGlobalWallet[] {
+  if (refuseLiveFirebaseMockBusinessWalletRead(session)) {
+    return [];
+  }
+  return MOCK_BUSINESS_WALLETS.map((w) => ({ ...w }));
+}
+
+/**
+ * Live-gated Business Global Wallet detail lookup. Returns undefined for
+ * Firebase sessions — never substitutes a seeded wallet from a URL id.
+ */
+export function getMockBusinessGlobalWalletById(
+  walletId: string,
+  session?: SessionAuth
+): BusinessGlobalWallet | undefined {
+  if (refuseLiveFirebaseMockBusinessWalletRead(session)) {
+    return undefined;
+  }
+  const clean = walletId.trim();
+  const found = MOCK_BUSINESS_WALLETS.find(
+    (w) => w.walletId === clean || w.id === clean
+  );
+  return found ? { ...found } : undefined;
+}
+
 export function updateBusinessWalletState(
   walletId: string,
   newState: BusinessWalletState,
   adminUser = 'Admin User',
-  reason = ''
+  reason = '',
+  session?: { authSource?: AuthSource } | null
 ): BusinessGlobalWallet | null {
+  if (refuseLiveFirebaseMockFinancialMutation(session)) {
+    return null;
+  }
+
   const wallet = MOCK_BUSINESS_WALLETS.find((w) => w.walletId === walletId || w.id === walletId);
   if (!wallet) return null;
 

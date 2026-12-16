@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
-import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import {
   Coins,
   Users,
@@ -35,6 +35,7 @@ import {
   formatIsoToDdMmYyyy,
 } from '../utils/dateUtils';
 import { useAuth } from '../context/AuthContext';
+import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
 import { AgentRevenueBreakdownTable } from '../components/charges/AgentRevenueBreakdownTable';
 import { ChargesRevenueFilterDateInput } from '../components/charges/ChargesRevenueFilterDateInput';
 
@@ -84,6 +85,66 @@ export const ChargesCommissionsPage: React.FC = () => {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const { currentUser } = useAuth();
+  const liveOwnerPortal =
+    (currentUser?.role === 'business_owner' ||
+      currentUser?.role === 'business_admin') &&
+    currentUser.authSource === 'firebase';
+  const liveSaCharges = isLiveFirebaseSuperAdminSession(currentUser);
+
+  useEffect(() => {
+    if (liveOwnerPortal || liveSaCharges) {
+      document.title = 'Charges & Revenue Unavailable | TellerBud';
+    }
+  }, [liveOwnerPortal, liveSaCharges]);
+
+  if (liveSaCharges) {
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
+          <h1 className="text-base font-bold text-[#102025]">
+            Charges & Revenue unavailable
+          </h1>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            Prototype charges, revenue, commission, KPI, export, and settlement
+            views are not connected to a Firebase Super Admin read contract.
+            Mock totals and CSV/XLSX exports are blocked in live sessions.
+          </p>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            For completed Cash Pickup request facts (including saved
+            reservationFee and agentVisibleShare when returned — not paid
+            earnings), open{' '}
+            <Link
+              to="/super-admin/transactions/all"
+              className="font-semibold text-[#0D93AA] underline"
+            >
+              Completed Cash Pickup
+            </Link>
+            .
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (liveOwnerPortal) {
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-2 max-w-xl">
+          <h1 className="text-base font-bold text-[#102025]">
+            Charges & Revenue unavailable
+          </h1>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            Prototype charges, revenue, commission, and settlement views are not
+            connected to Firebase Management read contracts. Completed Cash
+            Pickup, Completed Agent Liquidity, and Completed Owner Cash/Float are
+            available under Completed Transactions; Agent-Reported Walk-In
+            Activity stays on its own page.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   const isBusinessOwner =
     currentUser?.role === 'business_owner' ||
     (typeof window !== 'undefined' && window.location.pathname.includes('/business-owner'));

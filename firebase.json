@@ -1,6 +1,6 @@
 {
   "hosting": {
-    "site": "tellerbud-65534",
+    "site": "tellerbud-management",
     "public": "dist",
     "ignore": [
       "firebase.json",

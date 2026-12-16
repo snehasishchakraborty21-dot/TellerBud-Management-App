@@ -3,6 +3,11 @@ import { X, CheckCircle2, AlertCircle, Clock, ShieldCheck, ArrowRight, Zap, Buil
 import { GlobalWalletActivity } from '../../types/admin';
 import { MtnLogo, AirtelLogo } from './ProviderLogos';
 import { adminService } from '../../services/adminService';
+import { useAuth } from '../../context/AuthContext';
+import {
+  isLiveFirebaseSession,
+  LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE,
+} from '../../auth/liveFinancialSession';
 
 interface ActivityDetailsModalProps {
   activity: GlobalWalletActivity | null;
@@ -19,8 +24,11 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
   triggerButtonRef,
   onActivityUpdated,
 }) => {
+  const { currentUser } = useAuth();
+  const liveFirebaseSession = isLiveFirebaseSession(currentUser);
   const modalRef = useRef<HTMLDivElement>(null);
   const [isProcessing, setIsProcessing] = React.useState(false);
+  const [liveBlockMessage, setLiveBlockMessage] = React.useState<string | null>(null);
 
   const formatZMW = (val: number | null | undefined) => {
     if (val === null || val === undefined) return '—';
@@ -76,11 +84,21 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
   const isPending = activity.status === 'Pending' || activity.status === 'Processing';
 
   const handleSimulateWebhook = async () => {
+    setLiveBlockMessage(null);
+    if (liveFirebaseSession) {
+      setLiveBlockMessage(LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE);
+      return;
+    }
     setIsProcessing(true);
     try {
-      const res = await adminService.verifyFundingWebhook(activity.reference);
+      const res = await adminService.verifyFundingWebhook(
+        activity.reference,
+        currentUser
+      );
       if (res.success && res.activity && onActivityUpdated) {
         onActivityUpdated(res.activity);
+      } else if (res.error) {
+        setLiveBlockMessage(res.error);
       }
     } catch (err) {
       console.error(err);
@@ -90,11 +108,21 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
   };
 
   const handleSimulatePayout = async () => {
+    setLiveBlockMessage(null);
+    if (liveFirebaseSession) {
+      setLiveBlockMessage(LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE);
+      return;
+    }
     setIsProcessing(true);
     try {
-      const res = await adminService.markWithdrawalAsPaid(activity.reference);
+      const res = await adminService.markWithdrawalAsPaid(
+        activity.reference,
+        currentUser
+      );
       if (res.success && res.activity && onActivityUpdated) {
         onActivityUpdated(res.activity);
+      } else if (res.error) {
+        setLiveBlockMessage(res.error);
       }
     } catch (err) {
       console.error(err);
@@ -321,8 +349,15 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
             </div>
           </div>
 
-          {/* Pending Action Simulations */}
-          {isPending && activity.transactionType === 'Funding' && (
+          {(liveFirebaseSession || liveBlockMessage) && isPending && (
+            <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-950 font-medium leading-relaxed">
+              {liveBlockMessage ||
+                'Simulate Verified Provider Webhook and Mark as Paid are not available in the live portal. These prototype actions only exist in local demo sessions and are not connected to Firebase.'}
+            </div>
+          )}
+
+          {/* Pending Action Simulations — local demo sessions only */}
+          {!liveFirebaseSession && isPending && activity.transactionType === 'Funding' && (
             <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl space-y-2.5">
               <div className="flex items-center gap-2">
                 <Zap className="w-4 h-4 text-amber-700" />
@@ -343,7 +378,7 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
             </div>
           )}
 
-          {isPending && activity.transactionType === 'Withdrawal' && (
+          {!liveFirebaseSession && isPending && activity.transactionType === 'Withdrawal' && (
             <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl space-y-2.5">
               <div className="flex items-center gap-2">
                 <Zap className="w-4 h-4 text-amber-700" />

@@ -1,5 +1,7 @@
 import * as XLSX from 'xlsx';
 import { CashFloatRequest } from '../types/admin';
+import type { AuthenticatedUser } from '../types/auth';
+import { refuseLiveOwnerMockCashFloatRead } from '../auth/liveOwnerSession';
 import { formatZMW, formatWithdrawalDate } from './formatters';
 
 /**
@@ -11,8 +13,12 @@ export function exportCashFloatRequestsToExcel(
   statusTab: string,
   dateFrom?: string,
   dateTo?: string,
-  businessName?: string
+  businessName?: string,
+  session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
 ) {
+  if (refuseLiveOwnerMockCashFloatRead(session)) {
+    return;
+  }
   const fromPart = dateFrom || 'all';
   const toPart = dateTo || 'all';
   const statusPart = (statusTab || 'All').replace(/\s+/g, '_');

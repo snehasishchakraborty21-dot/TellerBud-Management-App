@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import { adminService } from '../services/mockAdminService';
 import { businessService } from '../services/businessService';
+import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
 import { OperationalMetrics } from '../types/admin';
 import { BusinessRecord } from '../types/business';
 import { OperationalMetricsGrid } from '../components/dashboard/OperationalMetrics';
@@ -15,25 +17,44 @@ import {
 } from '../components/dashboard/ActiveBusinessesCard';
 import { MonthlyBusinessTransactionChart } from '../components/dashboard/MonthlyBusinessTransactionChart';
 import { AdminMobileMoneyTransactionMatrix } from '../components/dashboard/AdminMobileMoneyTransactionMatrix';
+import { LiveAdminDashboardSummary } from '../components/dashboard/LiveAdminDashboardSummary';
 
 export const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
+  const { currentUser } = useAuth();
+
+  if (isLiveFirebaseSuperAdminSession(currentUser)) {
+    return <LiveAdminDashboardSummary />;
+  }
+
+  return <DemoDashboardPage />;
+};
+
+const DemoDashboardPage: React.FC = () => {
+  const navigate = useNavigate();
+  const { currentUser } = useAuth();
+
   const [metrics, setMetrics] = useState<OperationalMetrics | null>(null);
-  const [withdrawalItems, setWithdrawalItems] = useState<WithdrawalAttentionItem[]>([]);
+  const [withdrawalItems, setWithdrawalItems] = useState<
+    WithdrawalAttentionItem[]
+  >([]);
   const [businesses, setBusinesses] = useState<BusinessRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  const loadDashboardData = useCallback(async () => {
+  const loadDemoDashboardData = useCallback(async () => {
     try {
       const [metricsData, custWithdrawalsRes] = await Promise.all([
-        adminService.getOperationalMetrics(),
-        adminService.getCustomerWithdrawals({ status: 'Pending Review' }),
+        adminService.getOperationalMetrics(currentUser),
+        adminService.getCustomerWithdrawals(
+          { status: 'Pending Review' },
+          undefined,
+          currentUser
+        ),
       ]);
 
       const bizList = businessService.getBusinesses();
       setBusinesses(bizList);
 
-      // 1. Calculate pending customer withdrawals
       const pendingCustomerWithdrawals = custWithdrawalsRes.items.filter(
         (w) => w.status === 'Pending Review'
       );
@@ -43,7 +64,6 @@ export const DashboardPage: React.FC = () => {
         0
       );
 
-      // 2. Calculate pending business withdrawals (e.g. 2 pending global wallet withdrawal requests)
       const businessPendingCount = 2;
       const businessPendingAmount = 35000.0;
 
@@ -53,7 +73,8 @@ export const DashboardPage: React.FC = () => {
           type: 'Customer Withdrawal',
           count: customerPendingCount,
           amount: customerPendingAmount,
-          targetRoute: '/super-admin/wallets/customer-withdrawals?status=Pending Review',
+          targetRoute:
+            '/super-admin/wallets/customer-withdrawals?status=Pending Review',
         },
         {
           id: 'att-biz-withdrawal',
@@ -71,26 +92,23 @@ export const DashboardPage: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [currentUser]);
 
   useEffect(() => {
-    loadDashboardData();
-    const unsubscribeAdmin = adminService.subscribe(loadDashboardData);
-    const unsubscribeBiz = businessService.subscribe(loadDashboardData);
-
+    void loadDemoDashboardData();
+    const unsubscribeAdmin = adminService.subscribe(loadDemoDashboardData);
+    const unsubscribeBiz = businessService.subscribe(loadDemoDashboardData);
     return () => {
       unsubscribeAdmin();
       unsubscribeBiz();
     };
-  }, [loadDashboardData]);
+  }, [loadDemoDashboardData]);
 
-  // Derived dynamic business summary
   const businessSummary: BusinessSummaryData = useMemo(() => {
     const total = businesses.length;
     const active = businesses.filter((b) => b.status === 'Active').length;
     const pending = businesses.filter((b) => b.status === 'Pending').length;
     const suspended = businesses.filter((b) => b.status === 'Suspended').length;
-
     return { total, active, pending, suspended };
   }, [businesses]);
 
@@ -113,10 +131,8 @@ export const DashboardPage: React.FC = () => {
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
-      {/* 1. Compact Top Operational Metrics Cards */}
       <OperationalMetricsGrid metrics={metrics} />
 
-      {/* 2. Operations Row: Requires Attention (Withdrawals only) & Active Businesses */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         <div className="lg:col-span-6 flex flex-col">
           <RequiresAttentionSection
@@ -131,9 +147,9 @@ export const DashboardPage: React.FC = () => {
             data={businessSummary}
             onSelectStatus={(status) => {
               if (status === 'ALL') {
-                navigate('/super-admin/businesses');
+                navigate('/super-admin/people/businesses');
               } else {
-                navigate('/super-admin/businesses', {
+                navigate('/super-admin/people/businesses', {
                   state: { filters: { status } },
                 });
               }
@@ -142,12 +158,10 @@ export const DashboardPage: React.FC = () => {
         </div>
       </div>
 
-      {/* 3. Monthly Business Transaction Amount Bar Chart (Full Width) */}
       <div className="w-full">
         <MonthlyBusinessTransactionChart initialYear={2026} />
       </div>
 
-      {/* 4. Cross-Business Mobile Money Transactions Year Matrix (Full Width) */}
       <div className="w-full">
         <AdminMobileMoneyTransactionMatrix initialYear={2026} />
       </div>

@@ -1,6 +1,6 @@
 /** Request body for the us-central1 `signInBusinessOwner` callable. */
 export interface SignInBusinessOwnerRequest {
-  businessOwnerId: string;
+  email: string;
   passcode: string;
 }
 

@@ -1,7 +1,10 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useBusinessOwnerDate } from '../context/BusinessOwnerDateContext';
+import {
+  LIVE_BA_MOCK_MOBILE_MONEY_BLOCKED_MESSAGE,
+} from '../auth/liveOwnerSession';
 import { isValidDateString } from '../utils/dateUtils';
 import { adminService } from '../services/adminService';
 import {
@@ -18,6 +21,57 @@ import { MobileMoneyPagination } from '../components/mobile-money/MobileMoneyPag
 import { exportMobileMoneyTransactionsToExcel } from '../utils/mobileMoneyExport';
 
 export const BusinessOwnerMobileMoneyPage: React.FC = () => {
+  const { currentUser } = useAuth();
+  const liveOwnerPortal =
+    (currentUser?.role === 'business_owner' ||
+      currentUser?.role === 'business_admin') &&
+    currentUser.authSource === 'firebase';
+
+  useEffect(() => {
+    if (liveOwnerPortal) {
+      document.title = 'Mobile Money Unavailable | TellerBud';
+    }
+  }, [liveOwnerPortal]);
+
+  if (liveOwnerPortal) {
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
+          <h1 className="text-base font-bold text-[#102025]">
+            Mobile Money Transactions unavailable
+          </h1>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            This live view cannot show Pickup, Liquidity Transfer, fees,
+            commissions, SMS/API confirmation, provider settlement, or
+            synthetic Mobile Money KPIs. Those sources are not covered by the
+            Owner Walk-In activity API.
+          </p>
+          {currentUser?.role === 'business_owner' ? (
+            <p className="text-xs text-gray-600 leading-relaxed">
+              For Agent-reported OTC activity, open{' '}
+              <Link
+                to="/business-owner/walk-in-transactions"
+                className="font-semibold text-[#0D93AA] underline"
+              >
+                Agent-Reported Walk-In Activity
+              </Link>
+              .
+            </p>
+          ) : (
+            <p className="text-xs text-gray-600 leading-relaxed">
+              {LIVE_BA_MOCK_MOBILE_MONEY_BLOCKED_MESSAGE}
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return <DemoBusinessOwnerMobileMoneyPage />;
+};
+
+/** Local/demo Mobile Money. Live Firebase Owner portal sessions never mount this. */
+const DemoBusinessOwnerMobileMoneyPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { currentUser } = useAuth();
@@ -97,14 +151,18 @@ export const BusinessOwnerMobileMoneyPage: React.FC = () => {
   const loadKPIs = useCallback(async () => {
     try {
       setIsKpiLoading(true);
-      const kpiData = await adminService.getMobileMoneyKPIs(businessScope, selectedDate);
+      const kpiData = await adminService.getMobileMoneyKPIs(
+        businessScope,
+        selectedDate,
+        currentUser
+      );
       setKpis(kpiData);
     } catch (err) {
       console.error('Failed to load mobile money period KPIs for business owner:', err);
     } finally {
       setIsKpiLoading(false);
     }
-  }, [businessScope, selectedDate]);
+  }, [businessScope, selectedDate, currentUser]);
 
   // Load table data (scoped strictly to this business and active date range)
   const loadData = useCallback(async () => {
@@ -122,7 +180,8 @@ export const BusinessOwnerMobileMoneyPage: React.FC = () => {
       const res = await adminService.getMobileMoneyTransactions(
         queryFilters,
         { field: sortField, direction: sortDirection },
-        businessScope
+        businessScope,
+        currentUser
       );
 
       setTransactions(res.items);
@@ -132,7 +191,7 @@ export const BusinessOwnerMobileMoneyPage: React.FC = () => {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, [dateFrom, dateTo, sortField, sortDirection, businessScope]);
+  }, [dateFrom, dateTo, sortField, sortDirection, businessScope, currentUser]);
 
   useEffect(() => {
     loadData();
@@ -212,7 +271,16 @@ export const BusinessOwnerMobileMoneyPage: React.FC = () => {
     if (!dateFrom || !dateTo) return;
     try {
       setIsExporting(true);
-      exportMobileMoneyTransactionsToExcel(transactions, dateFrom, dateTo, businessScope);
+      exportMobileMoneyTransactionsToExcel(
+        transactions,
+        dateFrom,
+        dateTo,
+        businessScope,
+        {
+          role: currentUser?.role,
+          authSource: currentUser?.authSource,
+        }
+      );
     } catch (err) {
       console.error('Failed to export transactions to Excel:', err);
     } finally {

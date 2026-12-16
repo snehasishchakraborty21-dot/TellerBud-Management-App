@@ -1,8 +1,13 @@
 import { httpsCallable } from 'firebase/functions';
 import {
+  assertValidBoothArchiveReason,
+  assertValidBoothUpdateFieldLengths,
   mapBusinessBoothsError,
+  ownerBoothUpdateChangesAreEmpty,
+  parseArchiveBusinessBoothResponse,
   parseCreateBusinessBoothResponse,
   parseListBusinessBoothsResponse,
+  parseUpdateBusinessBoothResponse,
 } from '../auth/businessBooths';
 import {
   getFirebaseAuth,
@@ -10,13 +15,18 @@ import {
   isFirebaseClientConfigured,
 } from '../lib/firebase';
 import type {
+  ArchiveBusinessBoothInput,
+  ArchiveBusinessBoothResponse,
   BusinessBoothListItem,
   BusinessBoothsError,
   CreateBusinessBoothInput,
   CreateBusinessBoothResponse,
   ListBusinessBoothsResponse,
+  UpdateBusinessBoothInput,
+  UpdateBusinessBoothResponse,
 } from '../types/businessBooths';
 import {
+  BUSINESS_BOOTH_ID_PATTERN,
   DEFAULT_BUSINESS_BOOTHS_PAGE_SIZE,
   MAX_BUSINESS_BOOTHS_PAGE_SIZE,
 } from '../types/businessBooths';
@@ -129,6 +139,152 @@ export async function createBusinessBooth(
     );
     const result = await callable({ storeId, boothName });
     return parseCreateBusinessBoothResponse(result.data);
+  } catch (err) {
+    throw mapBusinessBoothsError(err);
+  }
+}
+
+/**
+ * Reload one Booth from Owner listBusinessBooths pages for its parent Store.
+ * No dedicated getBusinessBooth callable — never invent a row.
+ */
+export async function reloadBusinessBooth(input: {
+  storeId: string;
+  boothId: string;
+}): Promise<BusinessBoothListItem> {
+  const storeId = input.storeId.trim();
+  const boothId = input.boothId.trim();
+  if (!BUSINESS_STORE_ID_PATTERN.test(storeId)) {
+    throw {
+      kind: 'invalid_argument',
+      message: 'storeId must be a canonical Store ID (TB-STR-######).',
+    } satisfies BusinessBoothsError;
+  }
+  if (!BUSINESS_BOOTH_ID_PATTERN.test(boothId)) {
+    throw {
+      kind: 'invalid_argument',
+      message: 'boothId must be a canonical Booth ID (TB-BTH-######).',
+    } satisfies BusinessBoothsError;
+  }
+  const booths = await listAllBusinessBooths({ storeId });
+  const found = booths.find((row) => row.boothId === boothId);
+  if (!found) {
+    throw {
+      kind: 'not_found',
+      message: 'Booth or parent store was not found.',
+    } satisfies BusinessBoothsError;
+  }
+  return found;
+}
+
+/**
+ * Business Owner: `updateBusinessBooth` — { storeId, boothId, expectedVersion, changes }.
+ * Send only boothName when changed.
+ */
+export async function updateBusinessBooth(
+  input: UpdateBusinessBoothInput
+): Promise<UpdateBusinessBoothResponse> {
+  const storeId = input.storeId.trim();
+  const boothId = input.boothId.trim();
+  if (!BUSINESS_STORE_ID_PATTERN.test(storeId)) {
+    throw {
+      kind: 'invalid_argument',
+      message: 'storeId must be a canonical Store ID (TB-STR-######).',
+    } satisfies BusinessBoothsError;
+  }
+  if (!BUSINESS_BOOTH_ID_PATTERN.test(boothId)) {
+    throw {
+      kind: 'invalid_argument',
+      message: 'boothId must be a canonical Booth ID (TB-BTH-######).',
+    } satisfies BusinessBoothsError;
+  }
+  if (
+    typeof input.expectedVersion !== 'number' ||
+    !Number.isSafeInteger(input.expectedVersion) ||
+    input.expectedVersion < 0
+  ) {
+    throw {
+      kind: 'invalid_argument',
+      message: 'expectedVersion must be a non-negative integer.',
+    } satisfies BusinessBoothsError;
+  }
+  const changes: Record<string, string> = {};
+  if (input.changes.boothName !== undefined) {
+    changes.boothName = input.changes.boothName;
+  }
+  if (ownerBoothUpdateChangesAreEmpty(changes)) {
+    throw {
+      kind: 'invalid_argument',
+      message:
+        'changes must include at least one editable Booth field (boothName).',
+    } satisfies BusinessBoothsError;
+  }
+  assertValidBoothUpdateFieldLengths(changes);
+
+  try {
+    await assertSignedInOwnerSession();
+    const callable = httpsCallable(
+      getFirebaseFunctions(),
+      'updateBusinessBooth'
+    );
+    const result = await callable({
+      storeId,
+      boothId,
+      expectedVersion: input.expectedVersion,
+      changes,
+    });
+    return parseUpdateBusinessBoothResponse(result.data);
+  } catch (err) {
+    throw mapBusinessBoothsError(err);
+  }
+}
+
+/**
+ * Business Owner: `archiveBusinessBooth` — soft archive (not physical delete).
+ * Payload: { storeId, boothId, expectedVersion, reason }.
+ */
+export async function archiveBusinessBooth(
+  input: ArchiveBusinessBoothInput
+): Promise<ArchiveBusinessBoothResponse> {
+  const storeId = input.storeId.trim();
+  const boothId = input.boothId.trim();
+  if (!BUSINESS_STORE_ID_PATTERN.test(storeId)) {
+    throw {
+      kind: 'invalid_argument',
+      message: 'storeId must be a canonical Store ID (TB-STR-######).',
+    } satisfies BusinessBoothsError;
+  }
+  if (!BUSINESS_BOOTH_ID_PATTERN.test(boothId)) {
+    throw {
+      kind: 'invalid_argument',
+      message: 'boothId must be a canonical Booth ID (TB-BTH-######).',
+    } satisfies BusinessBoothsError;
+  }
+  if (
+    typeof input.expectedVersion !== 'number' ||
+    !Number.isSafeInteger(input.expectedVersion) ||
+    input.expectedVersion < 0
+  ) {
+    throw {
+      kind: 'invalid_argument',
+      message: 'expectedVersion must be a non-negative integer.',
+    } satisfies BusinessBoothsError;
+  }
+  const reason = assertValidBoothArchiveReason(input.reason);
+
+  try {
+    await assertSignedInOwnerSession();
+    const callable = httpsCallable(
+      getFirebaseFunctions(),
+      'archiveBusinessBooth'
+    );
+    const result = await callable({
+      storeId,
+      boothId,
+      expectedVersion: input.expectedVersion,
+      reason,
+    });
+    return parseArchiveBusinessBoothResponse(result.data);
   } catch (err) {
     throw mapBusinessBoothsError(err);
   }

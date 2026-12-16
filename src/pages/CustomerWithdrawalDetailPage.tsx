@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, AlertCircle } from 'lucide-react';
+import { Link, useParams, useNavigate } from 'react-router-dom';
+import { ArrowLeft, AlertCircle, Info } from 'lucide-react';
 import { adminService } from '../services/mockAdminService';
 import { CustomerWithdrawal, CustomerWalletPosition, WithdrawalStatus } from '../types/admin';
 import { StatusChip } from '../components/shared/StatusChip';
@@ -16,10 +16,18 @@ import {
 } from '../components/withdrawals/WithdrawalConfirmationModal';
 import { ToastNotification } from '../components/shared/ToastNotification';
 import { SUPER_ADMIN_PROFILE } from '../config/appConfig';
+import { useAuth } from '../context/AuthContext';
+import {
+  isLiveFirebaseSession,
+  LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE,
+  LIVE_PORTAL_MOCK_WITHDRAWAL_READ_BLOCKED_MESSAGE,
+} from '../auth/liveFinancialSession';
 
 export const CustomerWithdrawalDetailPage: React.FC = () => {
   const { reference } = useParams<{ reference: string }>();
   const navigate = useNavigate();
+  const { currentUser } = useAuth();
+  const liveFirebaseSession = isLiveFirebaseSession(currentUser);
 
   const [withdrawal, setWithdrawal] = useState<CustomerWithdrawal | null>(null);
   const [walletPosition, setWalletPosition] = useState<CustomerWalletPosition | null>(null);
@@ -33,6 +41,14 @@ export const CustomerWithdrawalDetailPage: React.FC = () => {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const loadWithdrawalData = useCallback(async () => {
+    if (liveFirebaseSession) {
+      setWithdrawal(null);
+      setWalletPosition(null);
+      setNotFound(false);
+      setLoading(false);
+      return;
+    }
+
     if (!reference) {
       setNotFound(true);
       setLoading(false);
@@ -40,7 +56,10 @@ export const CustomerWithdrawalDetailPage: React.FC = () => {
     }
 
     try {
-      const data = await adminService.getCustomerWithdrawalByReference(reference);
+      const data = await adminService.getCustomerWithdrawalByReference(
+        reference,
+        currentUser
+      );
       if (!data) {
         setNotFound(true);
         setWithdrawal(null);
@@ -48,7 +67,10 @@ export const CustomerWithdrawalDetailPage: React.FC = () => {
       } else {
         setNotFound(false);
         setWithdrawal(data);
-        const wallet = await adminService.getWithdrawalWalletPosition(reference);
+        const wallet = await adminService.getWithdrawalWalletPosition(
+          reference,
+          currentUser
+        );
         setWalletPosition(wallet);
       }
     } catch (err) {
@@ -57,13 +79,20 @@ export const CustomerWithdrawalDetailPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [reference]);
+  }, [reference, liveFirebaseSession, currentUser]);
 
   useEffect(() => {
-    loadWithdrawalData();
+    if (liveFirebaseSession) {
+      document.title = 'Customer Withdrawals Unavailable | TellerBud';
+      setLoading(false);
+      setWithdrawal(null);
+      setWalletPosition(null);
+      return;
+    }
+    void loadWithdrawalData();
     const unsubscribe = adminService.subscribe(loadWithdrawalData);
     return () => unsubscribe();
-  }, [loadWithdrawalData]);
+  }, [liveFirebaseSession, loadWithdrawalData]);
 
   // Handle Back Navigation preserving history and filters
   const handleBack = () => {
@@ -76,6 +105,10 @@ export const CustomerWithdrawalDetailPage: React.FC = () => {
 
   // Open Modal handler
   const handleInitiateAction = (action: ActionModalType) => {
+    if (liveFirebaseSession) {
+      setToastMessage(LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE);
+      return;
+    }
     setModalError(null);
     setActiveModal(action);
   };
@@ -83,6 +116,11 @@ export const CustomerWithdrawalDetailPage: React.FC = () => {
   // Submit Modal Action handler
   const handleConfirmAction = async (reason?: string) => {
     if (!withdrawal || !activeModal || isProcessing) return;
+
+    if (liveFirebaseSession) {
+      setModalError(LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE);
+      return;
+    }
 
     setIsProcessing(true);
     setModalError(null);
@@ -115,12 +153,16 @@ export const CustomerWithdrawalDetailPage: React.FC = () => {
         targetStatus,
         SUPER_ADMIN_PROFILE.name,
         withdrawal.status,
-        reason
+        reason,
+        currentUser
       );
 
       if (response.success) {
         setWithdrawal(response.withdrawal);
-        const updatedWallet = await adminService.getWithdrawalWalletPosition(withdrawal.reference);
+        const updatedWallet = await adminService.getWithdrawalWalletPosition(
+          withdrawal.reference,
+          currentUser
+        );
         setWalletPosition(updatedWallet);
         setActiveModal(null);
         setToastMessage(successToastText);
@@ -134,6 +176,43 @@ export const CustomerWithdrawalDetailPage: React.FC = () => {
       setIsProcessing(false);
     }
   };
+
+  if (liveFirebaseSession) {
+    return (
+      <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
+          <h1 className="text-base font-bold text-[#102025]">
+            Customer withdrawal detail unavailable
+          </h1>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            {LIVE_PORTAL_MOCK_WITHDRAWAL_READ_BLOCKED_MESSAGE}
+          </p>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            A deep link from demo cannot show mock amounts, reserved funds, or
+            payout status here. No mock record is substituted.
+          </p>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            For live customer wallet credit (not payout), open{' '}
+            <Link
+              to="/super-admin/wallets/credit-customer-wallet"
+              className="font-semibold text-[#0D93AA] underline"
+            >
+              Credit Customer Wallet
+            </Link>
+            .
+          </p>
+          <button
+            type="button"
+            onClick={handleBack}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA] cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Back
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (loading) {
     return (
@@ -278,11 +357,22 @@ export const CustomerWithdrawalDetailPage: React.FC = () => {
 
         {/* Right Column (approx 32%) */}
         <div className="lg:col-span-4 sticky top-20">
-          <WithdrawalActionPanel
-            status={withdrawal.status}
-            onInitiateAction={handleInitiateAction}
-            disabled={isProcessing}
-          />
+          {liveFirebaseSession ? (
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-950 flex gap-2.5">
+              <Info className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+              <p className="font-medium leading-relaxed">
+                Approve, Mark Processing, Mark Paid, and Reject are not available in the live
+                portal. These prototype status changes only exist in local demo sessions and are
+                not connected to Firebase.
+              </p>
+            </div>
+          ) : (
+            <WithdrawalActionPanel
+              status={withdrawal.status}
+              onInitiateAction={handleInitiateAction}
+              disabled={isProcessing}
+            />
+          )}
         </div>
       </div>
 

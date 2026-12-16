@@ -1,20 +1,25 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import {
-  MOCK_AUTHORITATIVE_LEDGER,
-  MOCK_LEDGER_KPIS,
+  getMockLedgerKpis,
+  listMockAuthoritativeLedger,
 } from '../data/mockWalletLedgerData';
-import {
-  AuthoritativeLedgerRecord,
-  LedgerSummaryKPIs,
-} from '../types/walletLedger';
+import { LedgerSummaryKPIs } from '../types/walletLedger';
 import { WalletLedgerKPICards } from '../components/wallet-ledger/WalletLedgerKPICards';
 import {
   WalletLedgerFilters,
   WalletLedgerFilterState,
 } from '../components/wallet-ledger/WalletLedgerFilters';
 import { WalletLedgerTable } from '../components/wallet-ledger/WalletLedgerTable';
+import { useAuth } from '../context/AuthContext';
+import {
+  isLiveFirebaseSession,
+  LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE,
+} from '../auth/liveFinancialSession';
 
 export const WalletLedgerPage: React.FC = () => {
+  const { currentUser } = useAuth();
+  const liveFirebaseSession = isLiveFirebaseSession(currentUser);
+
   // Filter state
   const [filters, setFilters] = useState<WalletLedgerFilterState>({
     walletType: 'ALL',
@@ -26,6 +31,15 @@ export const WalletLedgerPage: React.FC = () => {
 
   // Loading / refreshing state
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+
+  const ledgerRecords = useMemo(
+    () => listMockAuthoritativeLedger(currentUser),
+    [currentUser]
+  );
+  const ledgerKpis: LedgerSummaryKPIs = useMemo(
+    () => getMockLedgerKpis(currentUser),
+    [currentUser]
+  );
 
   // Filter handlers
   const handleFilterChange = useCallback(
@@ -54,7 +68,7 @@ export const WalletLedgerPage: React.FC = () => {
 
   // Filtered dataset
   const filteredRecords = useMemo(() => {
-    return MOCK_AUTHORITATIVE_LEDGER.filter((item) => {
+    return ledgerRecords.filter((item) => {
       // 1. Wallet Type
       if (filters.walletType !== 'ALL') {
         if (item.walletType !== filters.walletType) {
@@ -96,11 +110,11 @@ export const WalletLedgerPage: React.FC = () => {
 
       return true;
     });
-  }, [filters]);
+  }, [filters, ledgerRecords]);
 
   // Export filtered records to CSV
   const handleExport = useCallback(() => {
-    if (filteredRecords.length === 0) {
+    if (liveFirebaseSession || filteredRecords.length === 0) {
       return;
     }
 
@@ -151,13 +165,32 @@ export const WalletLedgerPage: React.FC = () => {
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-  }, [filteredRecords]);
+  }, [filteredRecords, liveFirebaseSession]);
+
+  if (liveFirebaseSession) {
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
+          <h1 className="text-base font-bold text-[#102025]">
+            Wallet Ledger unavailable
+          </h1>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            {LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE}
+          </p>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            Mock ledger KPIs, row totals, reconciliation flags, and CSV exports
+            are blocked in live sessions.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="h-full flex flex-col min-h-0 md:overflow-hidden overflow-y-auto p-3 sm:p-4 lg:p-5 gap-3 sm:gap-3.5 max-w-[1600px] w-full mx-auto select-none">
       {/* 1. Five compact KPI Cards (Frozen upper section) */}
       <div className="shrink-0">
-        <WalletLedgerKPICards kpis={MOCK_LEDGER_KPIS} />
+        <WalletLedgerKPICards kpis={ledgerKpis} />
       </div>
 
       {/* 2. Compact Search & Filter Section (Frozen upper section) */}
@@ -176,7 +209,7 @@ export const WalletLedgerPage: React.FC = () => {
       {/* 3. Read-Only Ledger Table (Flex-1 container with sticky thead, scrollable rows, and fixed pagination) */}
       <WalletLedgerTable
         records={filteredRecords}
-        totalEntriesCount={MOCK_LEDGER_KPIS.totalLedgerEntries}
+        totalEntriesCount={ledgerKpis.totalLedgerEntries}
       />
     </div>
   );

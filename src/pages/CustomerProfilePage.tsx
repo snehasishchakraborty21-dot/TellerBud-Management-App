@@ -4,13 +4,7 @@ import { ArrowLeft, CheckCircle2, AlertCircle, X } from 'lucide-react';
 import { CustomerProfileTab, CustomerAuditEvent } from '../types/customerProfile';
 import { PickupRequest } from '../types/admin';
 import { MobileMoneyTransaction } from '../types/mobileMoney';
-import {
-  getCustomerProfileData,
-  getCustomerRequestsList,
-  getCustomerTransactionsList,
-  logCustomerAuditEvent,
-  MOCK_PROFILE_AUDIT_LOG,
-} from '../data/mockCustomerProfileData';
+import { MOCK_PROFILE_AUDIT_LOG } from '../data/mockCustomerProfileData';
 import { CustomerProfileHeader } from '../components/customers/profile/CustomerProfileHeader';
 import { CustomerOverviewTab } from '../components/customers/profile/CustomerOverviewTab';
 import { CustomerRequestsTab } from '../components/customers/profile/CustomerRequestsTab';
@@ -23,10 +17,18 @@ import { RecoverySupportModal } from '../components/customers/profile/RecoverySu
 import { AccountActionModal, AccountActionType } from '../components/customers/profile/AccountActionModal';
 import { LiveRequestDetailsDrawer } from '../components/admin/LiveRequestDetailsDrawer';
 import { MobileMoneyDetailsDrawer } from '../components/mobile-money/MobileMoneyDetailsDrawer';
+import { LiveAdminCustomerDetail } from '../components/customers/LiveAdminCustomerDetail';
+import { useAuth } from '../context/AuthContext';
+import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
+import { customerDirectoryService } from '../services/customerDirectoryService';
 
-export const CustomerProfilePage: React.FC = () => {
+const DemoCustomerProfilePage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { currentUser } = useAuth();
+  const session = currentUser
+    ? { role: currentUser.role, authSource: currentUser.authSource }
+    : null;
 
   // Active navigation tab
   const [activeTab, setActiveTab] = useState<CustomerProfileTab>('overview');
@@ -52,10 +54,15 @@ export const CustomerProfilePage: React.FC = () => {
     type: 'success' | 'info';
   } | null>(null);
 
-  // Customer Profile Base Data
+  // Customer Profile Base Data (demo path only — live SA never mounts this page)
   const profileData = useMemo(() => {
-    return id ? getCustomerProfileData(id) : null;
-  }, [id]);
+    if (!id) return null;
+    try {
+      return customerDirectoryService.getCustomerProfile(id, session);
+    } catch {
+      return null;
+    }
+  }, [id, session?.role, session?.authSource]);
 
   // Local mutable state for customer account status and recovery indicators
   const [customerOverride, setCustomerOverride] = useState<Partial<typeof profileData.customer> | null>(null);
@@ -98,12 +105,23 @@ export const CustomerProfilePage: React.FC = () => {
 
   // Associated Requests & Unified Transactions for this customer
   const customerRequests = useMemo(() => {
-    return getCustomerRequestsList(currentCustomer);
-  }, [currentCustomer]);
+    try {
+      return customerDirectoryService.getCustomerRequests(currentCustomer, session);
+    } catch {
+      return [] as PickupRequest[];
+    }
+  }, [currentCustomer, session?.role, session?.authSource]);
 
   const customerTransactions = useMemo(() => {
-    return getCustomerTransactionsList(currentCustomer);
-  }, [currentCustomer]);
+    try {
+      return customerDirectoryService.getCustomerTransactions(
+        currentCustomer,
+        session
+      );
+    } catch {
+      return [] as MobileMoneyTransaction[];
+    }
+  }, [currentCustomer, session?.role, session?.authSource]);
 
   // Notification trigger helper
   const showToast = (message: string, type: 'success' | 'info' = 'success') => {
@@ -119,13 +137,16 @@ export const CustomerProfilePage: React.FC = () => {
 
   // 1. Protected Identity Access Confirmed
   const handleConfirmIdentityAccess = (reason: string) => {
-    const event = logCustomerAuditEvent({
-      action: 'Protected Identity Unmasked (NRC & Biometric Selfie)',
-      actor: 'Super Admin (Compliance Officer)',
-      reason,
-      customerId: currentCustomer.id,
-      customerName: currentCustomer.name,
-    });
+    const event = customerDirectoryService.logAuditEvent(
+      {
+        action: 'Protected Identity Unmasked (NRC & Biometric Selfie)',
+        actor: 'Super Admin (Compliance Officer)',
+        reason,
+        customerId: currentCustomer.id,
+        customerName: currentCustomer.name,
+      },
+      session
+    );
 
     setAuditEvents((prev) => [event, ...prev]);
     setIsIdentityRevealed(true);
@@ -143,13 +164,16 @@ export const CustomerProfilePage: React.FC = () => {
 
   // 3. Initiate Recovery Support Confirmed
   const handleConfirmRecoverySupport = (reason: string) => {
-    const event = logCustomerAuditEvent({
-      action: 'Customer Recovery Support Initiated',
-      actor: 'Super Admin (Security Operations)',
-      reason,
-      customerId: currentCustomer.id,
-      customerName: currentCustomer.name,
-    });
+    const event = customerDirectoryService.logAuditEvent(
+      {
+        action: 'Customer Recovery Support Initiated',
+        actor: 'Super Admin (Security Operations)',
+        reason,
+        customerId: currentCustomer.id,
+        customerName: currentCustomer.name,
+      },
+      session
+    );
 
     setAuditEvents((prev) => [event, ...prev]);
     setCustomerOverride((prev) => ({
@@ -181,13 +205,16 @@ export const CustomerProfilePage: React.FC = () => {
       actionLabel = 'Customer Identity Tier Approved';
     }
 
-    const event = logCustomerAuditEvent({
-      action: actionLabel,
-      actor: 'Super Admin (Operations Lead)',
-      reason,
-      customerId: currentCustomer.id,
-      customerName: currentCustomer.name,
-    });
+    const event = customerDirectoryService.logAuditEvent(
+      {
+        action: actionLabel,
+        actor: 'Super Admin (Operations Lead)',
+        reason,
+        customerId: currentCustomer.id,
+        customerName: currentCustomer.name,
+      },
+      session
+    );
 
     setAuditEvents((prev) => [event, ...prev]);
     showToast(`${actionLabel} completed for ${currentCustomer.name}.`, 'success');
@@ -335,4 +362,12 @@ export const CustomerProfilePage: React.FC = () => {
       />
     </div>
   );
+};
+
+export const CustomerProfilePage: React.FC = () => {
+  const { currentUser } = useAuth();
+  if (isLiveFirebaseSuperAdminSession(currentUser)) {
+    return <LiveAdminCustomerDetail />;
+  }
+  return <DemoCustomerProfilePage />;
 };

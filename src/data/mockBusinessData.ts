@@ -35,7 +35,14 @@ export function maskZambianPhoneNumber(phone: string): string {
   return `${dialPrefix} ••• ${last4}`;
 }
 
-export const MOCK_BUSINESSES: BusinessRecord[] = [
+/**
+ * `import.meta.env.PROD` is constant-folded by Vite, so production bundles
+ * keep an empty list and drop these demo businesses. Development and Vitest
+ * keep all eight rows. Phone masking and directory helpers stay in both builds.
+ */
+export const MOCK_BUSINESSES: BusinessRecord[] = import.meta.env.PROD
+  ? []
+  : [
   {
     id: 'TB-BIZ-000001',
     name: 'Lusaka Central Express Agency',

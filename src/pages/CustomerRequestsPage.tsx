@@ -27,6 +27,8 @@ import { businessService } from '../services/businessService';
 import { getCustomerRequestsSummary } from '../data/mockCustomerRequestsData';
 import { getZambiaTodayString, formatIsoToDdMmYyyy } from '../utils/dateUtils';
 import { CustomerRequestsDateInput } from '../components/requests/CustomerRequestsDateInput';
+import { useAuth } from '../context/AuthContext';
+import { AdminCashPickupMonitor } from '../components/cash-pickup/AdminCashPickupMonitor';
 
 interface BusinessCustomerRequestsSummary {
   businessId: string;
@@ -52,7 +54,32 @@ type SortField =
 type SortDirection = 'asc' | 'desc';
 
 export const CustomerRequestsPage: React.FC = () => {
+  const { currentUser } = useAuth();
+  const liveAdminCashPickup =
+    currentUser?.role === 'super_admin' &&
+    currentUser.authSource === 'firebase';
+
+  useEffect(() => {
+    document.title = liveAdminCashPickup
+      ? 'Cash Pickup Requests | TellerBud'
+      : 'Customer Requests | TellerBud';
+  }, [liveAdminCashPickup]);
+
+  if (liveAdminCashPickup) {
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
+        <AdminCashPickupMonitor />
+      </div>
+    );
+  }
+
+  return <DemoCustomerRequestsPage />;
+};
+
+/** Local/demo Customer Requests aggregation. Live Firebase SA never mounts this. */
+const DemoCustomerRequestsPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { currentUser } = useAuth();
   const todayStr = useMemo(() => getZambiaTodayString() || '2026-10-05', []);
 
   const [requests, setRequests] = useState<PickupRequest[]>([]);
@@ -124,18 +151,22 @@ export const CustomerRequestsPage: React.FC = () => {
 
     try {
       const [requestsData, bizData] = await Promise.all([
-        adminService.getCustomerRequests(),
+        adminService.getCustomerRequests({
+          role: currentUser?.role,
+          authSource: currentUser?.authSource,
+        }),
         Promise.resolve(businessService.getBusinesses()),
       ]);
       setRequests(requestsData);
       setBusinesses(bizData);
     } catch (error) {
       console.error('Failed to fetch customer requests data:', error);
+      setRequests([]);
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, []);
+  }, [currentUser?.role, currentUser?.authSource]);
 
   useEffect(() => {
     loadData();

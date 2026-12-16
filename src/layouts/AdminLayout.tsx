@@ -1,36 +1,334 @@
-import React, { useState, useEffect } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { AdminSidebar } from '../components/admin/AdminSidebar';
 import { AdminHeader } from '../components/admin/AdminHeader';
 import { getNavigationConfigForRole } from '../config/navigation';
 import { adminService } from '../services/mockAdminService';
 import { AdminNotification } from '../types/admin';
 import { useAuth } from '../context/AuthContext';
+import {
+  isLiveFirebaseBusinessAdminSession,
+  isLiveFirebaseBusinessOwnerSession,
+} from '../auth/liveOwnerSession';
+import {
+  mapBusinessOwnerNotificationsError,
+  mapBusinessOwnerNotificationToUi,
+  ownerNotificationDestination,
+} from '../auth/businessOwnerNotifications';
+import {
+  getBusinessOwnerUnreadNotificationCount,
+  listBusinessOwnerNotificationsPage,
+  markAllBusinessOwnerNotificationsRead,
+  setBusinessOwnerNotificationRead,
+} from '../services/businessOwnerNotificationsService';
+import type { BusinessOwnerNotificationListItem } from '../types/businessOwnerNotifications';
+import {
+  businessAdminNotificationDestinationPath,
+  formatBusinessAdminNotificationTime,
+} from '../auth/businessAdminNotifications';
+import {
+  listBusinessAdminNotifications,
+  markBusinessAdminNotificationRead,
+} from '../services/businessAdminNotificationsService';
 
 import { boNotificationService } from '../services/notificationService';
 import { tellerBudNotificationService } from '../services/tellerBudNotificationService';
 
+function mapOwnerNotificationToHeaderItem(
+  item: BusinessOwnerNotificationListItem
+): AdminNotification {
+  const ui = mapBusinessOwnerNotificationToUi(item);
+  return {
+    id: ui.id,
+    title: ui.title,
+    message: ui.message,
+    read: ui.read,
+    timestamp: ui.timeAgo || ui.createdAt,
+    createdAt: item.createdAt || undefined,
+    category: ui.category,
+    priority: ui.priority,
+    actionUrl: ui.actionUrl,
+    actionRequired: ui.actionRequired,
+    businessId: ui.businessId,
+    businessName: ui.businessName,
+    actionType: ui.actionType,
+  };
+}
+
+function mapBaNotificationToHeaderItem(
+  item: {
+    id: string;
+    title: string;
+    message: string;
+    read: boolean;
+    createdAt: string;
+    destination: Parameters<typeof businessAdminNotificationDestinationPath>[0];
+  }
+): AdminNotification {
+  return {
+    id: item.id,
+    title: item.title,
+    message: item.message,
+    read: item.read,
+    timestamp: formatBusinessAdminNotificationTime(item.createdAt),
+    createdAt: item.createdAt,
+    category: 'Operations',
+    actionUrl:
+      businessAdminNotificationDestinationPath(item.destination) ||
+      '/business-owner/communication/notifications',
+  };
+}
+
 export const AdminLayout: React.FC = () => {
   const location = useLocation();
+  const navigate = useNavigate();
   const { currentUser } = useAuth();
+  const liveBaSession = isLiveFirebaseBusinessAdminSession(currentUser);
+  const liveOwnerSession = isLiveFirebaseBusinessOwnerSession(currentUser);
+  const baHeaderRequestIdRef = useRef(0);
+  const ownerSessionKey = liveOwnerSession
+    ? `${currentUser?.uid || ''}|${currentUser?.businessId || ''}|${currentUser?.authSource || ''}`
+    : '';
+  const ownerSessionKeyRef = useRef(ownerSessionKey);
+  ownerSessionKeyRef.current = ownerSessionKey;
+  const ownerBellRequestIdRef = useRef(0);
+  const ownerPreviewRef = useRef<AdminNotification[]>([]);
+  const ownerMarkAllTokenRef = useRef<string | null>(null);
+  const ownerMarkAllPendingRef = useRef(false);
+  const [ownerPreview, setOwnerPreview] = useState<AdminNotification[]>([]);
+  const [ownerUnreadCount, setOwnerUnreadCount] = useState<number | null>(null);
+  const [ownerListLoading, setOwnerListLoading] = useState(liveOwnerSession);
+  const [ownerCountLoading, setOwnerCountLoading] = useState(liveOwnerSession);
+  const [ownerListError, setOwnerListError] = useState<string | null>(null);
+  const [ownerCountError, setOwnerCountError] = useState<string | null>(null);
+  const [ownerMarkAllToken, setOwnerMarkAllToken] = useState<string | null>(null);
+  const [ownerMarkAllError, setOwnerMarkAllError] = useState<string | null>(null);
+  const [ownerMarkAllPending, setOwnerMarkAllPending] = useState(false);
+  const [ownerDestinationError, setOwnerDestinationError] = useState<string | null>(null);
+  const [ownerRowError, setOwnerRowError] = useState<string | null>(null);
+  ownerPreviewRef.current = ownerPreview;
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [isDesktopCollapsed, setIsDesktopCollapsed] = useState(false);
+  // Live BA: load BA callables only — never seed from mock SA/BO stores.
   const [notifications, setNotifications] = useState<AdminNotification[]>([]);
 
-  const navigationConfig = getNavigationConfigForRole(currentUser?.role);
+  const navigationConfig = getNavigationConfigForRole(
+    currentUser?.role,
+    undefined,
+    currentUser?.authSource
+  );
+
+  const liveSaSession =
+    currentUser?.role === 'super_admin' &&
+    currentUser.authSource === 'firebase';
+
+  const refreshOwnerBell = useCallback(async (sessionAtStart: string) => {
+    const requestId = ++ownerBellRequestIdRef.current;
+    setOwnerListLoading(true);
+    setOwnerCountLoading(true);
+    const [listResult, countResult] = await Promise.allSettled([
+      listBusinessOwnerNotificationsPage({ pageSize: 5 }),
+      getBusinessOwnerUnreadNotificationCount(),
+    ]);
+    if (
+      requestId !== ownerBellRequestIdRef.current ||
+      sessionAtStart !== ownerSessionKeyRef.current
+    ) {
+      return { unreadCount: null as number | null, ignored: true };
+    }
+    let unreadCount: number | null = null;
+    if (listResult.status === 'fulfilled') {
+      const rows = listResult.value.notifications
+        .slice(0, 5)
+        .map(mapOwnerNotificationToHeaderItem);
+      setOwnerPreview(rows);
+      setOwnerListError(null);
+    } else {
+      setOwnerPreview([]);
+      setOwnerListError(
+        mapBusinessOwnerNotificationsError(listResult.reason).message
+      );
+    }
+    if (countResult.status === 'fulfilled') {
+      unreadCount = countResult.value.unreadCount;
+      setOwnerUnreadCount(unreadCount);
+      setOwnerCountError(null);
+    } else {
+      setOwnerUnreadCount(null);
+      setOwnerCountError(
+        mapBusinessOwnerNotificationsError(countResult.reason).message
+      );
+    }
+    setOwnerListLoading(false);
+    setOwnerCountLoading(false);
+    return { unreadCount, ignored: false };
+  }, []);
+
+  useEffect(() => {
+    if (!liveOwnerSession) {
+      setOwnerPreview([]);
+      setOwnerUnreadCount(null);
+      setOwnerListLoading(false);
+      setOwnerCountLoading(false);
+      setOwnerListError(null);
+      setOwnerCountError(null);
+      setOwnerDestinationError(null);
+      setOwnerRowError(null);
+      setOwnerMarkAllError(null);
+      setOwnerMarkAllPending(false);
+      ownerMarkAllPendingRef.current = false;
+      ownerMarkAllTokenRef.current = null;
+      setOwnerMarkAllToken(null);
+      return;
+    }
+    setOwnerPreview([]);
+    setOwnerUnreadCount(null);
+    setOwnerListError(null);
+    setOwnerCountError(null);
+    setOwnerDestinationError(null);
+    setOwnerRowError(null);
+    setOwnerMarkAllError(null);
+    ownerMarkAllTokenRef.current = null;
+    setOwnerMarkAllToken(null);
+    setOwnerListLoading(true);
+    setOwnerCountLoading(true);
+    void refreshOwnerBell(ownerSessionKeyRef.current);
+  }, [liveOwnerSession, ownerSessionKey, refreshOwnerBell]);
+
+  const handleOwnerRow = useCallback(
+    async (id: string) => {
+      if (!liveOwnerSession) return;
+      const sessionAtStart = ownerSessionKeyRef.current;
+      const row = ownerPreviewRef.current.find((item) => item.id === id);
+      setOwnerDestinationError(null);
+      setOwnerRowError(null);
+      try {
+        await setBusinessOwnerNotificationRead({
+          notificationId: id,
+          read: true,
+        });
+        if (sessionAtStart !== ownerSessionKeyRef.current) return;
+        const refreshed = await refreshOwnerBell(sessionAtStart);
+        if (sessionAtStart !== ownerSessionKeyRef.current || refreshed.ignored) {
+          return;
+        }
+        const destination = ownerNotificationDestination(row?.actionUrl);
+        if (!destination) {
+          setOwnerDestinationError(
+            'This notification does not open an Owner page.'
+          );
+          return;
+        }
+        navigate(destination);
+      } catch (err) {
+        if (sessionAtStart !== ownerSessionKeyRef.current) return;
+        setOwnerRowError(mapBusinessOwnerNotificationsError(err).message);
+      }
+    },
+    [liveOwnerSession, navigate, refreshOwnerBell]
+  );
+
+  const handleOwnerMarkAll = useCallback(async () => {
+    if (!liveOwnerSession || ownerMarkAllPendingRef.current) return;
+    ownerMarkAllPendingRef.current = true;
+    setOwnerMarkAllPending(true);
+    setOwnerMarkAllError(null);
+    const sessionAtStart = ownerSessionKeyRef.current;
+    let token = ownerMarkAllTokenRef.current;
+    try {
+      let complete = false;
+      while (!complete) {
+        if (sessionAtStart !== ownerSessionKeyRef.current) return;
+        const batch = await markAllBusinessOwnerNotificationsRead(
+          token ? { continuationToken: token } : {}
+        );
+        if (sessionAtStart !== ownerSessionKeyRef.current) return;
+        if (batch.complete) {
+          complete = true;
+          token = null;
+          ownerMarkAllTokenRef.current = null;
+          setOwnerMarkAllToken(null);
+          break;
+        }
+        token = batch.continuationToken;
+        ownerMarkAllTokenRef.current = token;
+        setOwnerMarkAllToken(token);
+        if (!token) {
+          throw {
+            kind: 'service_unavailable',
+            message:
+              'Mark all stopped because the next batch token was missing.',
+          };
+        }
+      }
+      const refreshed = await refreshOwnerBell(sessionAtStart);
+      if (sessionAtStart !== ownerSessionKeyRef.current || refreshed.ignored) {
+        return;
+      }
+      setOwnerMarkAllError(null);
+    } catch (err) {
+      if (sessionAtStart !== ownerSessionKeyRef.current) return;
+      ownerMarkAllTokenRef.current = token;
+      setOwnerMarkAllToken(token);
+      const refreshed = await refreshOwnerBell(sessionAtStart);
+      if (sessionAtStart !== ownerSessionKeyRef.current || refreshed.ignored) {
+        return;
+      }
+      const mapped = mapBusinessOwnerNotificationsError(err);
+      const remaining =
+        typeof refreshed.unreadCount === 'number'
+          ? ` Unread remaining: ${refreshed.unreadCount}.`
+          : ' The unread total could not be refreshed.';
+      setOwnerMarkAllError(
+        `${mapped.message} Mark all stopped before it finished. Retry continues from the saved batch.${remaining}`
+      );
+    } finally {
+      ownerMarkAllPendingRef.current = false;
+      if (sessionAtStart === ownerSessionKeyRef.current) {
+        setOwnerMarkAllPending(false);
+      }
+    }
+  }, [liveOwnerSession, refreshOwnerBell]);
 
   useEffect(() => {
     async function loadHeaderData() {
       try {
+        if (liveOwnerSession) return;
+        if (liveBaSession) {
+          const requestId = ++baHeaderRequestIdRef.current;
+          const page = await listBusinessAdminNotifications({ pageSize: 5 });
+          if (requestId !== baHeaderRequestIdRef.current) return;
+          setNotifications(
+            page.notifications.map(mapBaNotificationToHeaderItem)
+          );
+          return;
+        }
+        if (liveSaSession) {
+          // No Configuration → Notifications callable for live SA — clear mock badges.
+          setNotifications([]);
+          return;
+        }
         const notifs = await adminService.getNotifications(
-          currentUser?.role === 'business_owner' ? currentUser.businessName : undefined
+          currentUser?.role === 'business_owner'
+            ? currentUser.businessName
+            : undefined,
+          currentUser
+            ? { role: currentUser.role, authSource: currentUser.authSource }
+            : null
         );
         setNotifications(notifs);
       } catch (e) {
         console.error('Failed to load header data:', e);
+        if (liveBaSession || liveSaSession) {
+          setNotifications([]);
+        }
       }
     }
     loadHeaderData();
+
+    if (liveOwnerSession || liveBaSession || liveSaSession) {
+      return;
+    }
 
     const unsubscribeTB = tellerBudNotificationService.subscribe(() => {
       loadHeaderData();
@@ -47,7 +345,7 @@ export const AdminLayout: React.FC = () => {
     }
 
     return () => unsubscribeTB();
-  }, [currentUser]);
+  }, [currentUser, liveBaSession, liveSaSession, liveOwnerSession]);
 
   // Sync document title with current page title
   useEffect(() => {
@@ -66,7 +364,9 @@ export const AdminLayout: React.FC = () => {
       (currentUser?.role === 'business_owner' &&
         (pathname.endsWith('/operations/live') || pathname.endsWith('/live')))
     ) {
-      return 'Live Operations - Customer Requests';
+      return currentUser?.authSource === 'firebase'
+        ? 'Assigned Cash Pickup'
+        : 'Live Operations - Customer Requests';
     }
 
     if (
@@ -231,14 +531,20 @@ export const AdminLayout: React.FC = () => {
       pathname.includes('/mobile-money-transactions/') ||
       pathname.includes('/walk-in-transactions/')
     ) {
-      return 'Mobile Money Transaction Details';
+      return currentUser?.authSource === 'firebase' &&
+        pathname.includes('/walk-in-transactions/')
+        ? 'Walk-In Activity Detail'
+        : 'Mobile Money Transaction Details';
     }
 
     if (
       pathname.endsWith('/mobile-money-transactions') ||
       pathname.endsWith('/walk-in-transactions')
     ) {
-      return 'Mobile Money Transactions';
+      return currentUser?.authSource === 'firebase' &&
+        pathname.endsWith('/walk-in-transactions')
+        ? 'Agent-Reported Walk-In Activity'
+        : 'Mobile Money Transactions';
     }
 
     if (
@@ -464,7 +770,10 @@ export const AdminLayout: React.FC = () => {
       pathname === '/revenue-split-settings' ||
       pathname.endsWith('/configuration/revenue-split')
     ) {
-      return 'Revenue Split Settings';
+      return currentUser?.role === 'super_admin' &&
+        currentUser?.authSource === 'firebase'
+        ? 'Cash Pickup Fee Configuration'
+        : 'Revenue Split Settings';
     }
 
     if (
@@ -503,15 +812,43 @@ export const AdminLayout: React.FC = () => {
   };
 
   const handleMarkNotificationRead = async (id: string) => {
-    await adminService.markNotificationAsRead(id);
+    if (liveOwnerSession) {
+      await handleOwnerRow(id);
+      return;
+    }
+    if (liveBaSession) {
+      try {
+        const result = await markBusinessAdminNotificationRead({
+          notificationId: id,
+        });
+        setNotifications((prev) =>
+          prev.map((n) =>
+            n.id === id ? { ...n, read: true, timestamp: n.timestamp } : n
+          )
+        );
+        void result;
+      } catch (e) {
+        console.error('Failed to mark BA notification read:', e);
+      }
+      return;
+    }
+    await adminService.markNotificationAsRead(id, currentUser);
     setNotifications((prev) =>
       prev.map((n) => (n.id === id ? { ...n, read: true } : n))
     );
   };
 
   const handleMarkAllNotificationsRead = async () => {
+    if (liveOwnerSession) {
+      await handleOwnerMarkAll();
+      return;
+    }
+    if (liveBaSession) return;
     await adminService.markAllNotificationsAsRead(
-      currentUser?.role === 'business_owner' ? currentUser.businessName : undefined
+      currentUser?.role === 'business_owner'
+        ? currentUser.businessName
+        : undefined,
+      currentUser
     );
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
   };
@@ -818,9 +1155,22 @@ export const AdminLayout: React.FC = () => {
           onToggleMobileSidebar={() => setIsMobileOpen((prev) => !prev)}
           onToggleDesktopCollapse={() => setIsDesktopCollapsed((prev) => !prev)}
           isDesktopCollapsed={isDesktopCollapsed}
-          notifications={notifications}
+          notifications={liveOwnerSession ? ownerPreview : notifications}
           onMarkNotificationRead={handleMarkNotificationRead}
           onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
+          suppressNotificationUnreadTotal={liveBaSession}
+          liveBaNotifications={liveBaSession}
+          liveOwnerNotifications={liveOwnerSession}
+          serverUnreadCount={ownerUnreadCount}
+          ownerListLoading={ownerListLoading}
+          ownerCountLoading={ownerCountLoading}
+          ownerListError={ownerListError}
+          ownerCountError={ownerCountError}
+          ownerMarkAllError={ownerMarkAllError}
+          ownerMarkAllPending={ownerMarkAllPending}
+          ownerMarkAllRetry={Boolean(ownerMarkAllToken)}
+          ownerDestinationError={ownerDestinationError}
+          ownerRowError={ownerRowError}
         />
 
         <main

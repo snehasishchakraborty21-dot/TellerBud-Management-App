@@ -13,6 +13,22 @@ interface NotificationPanelProps {
   notifications: AdminNotification[];
   onMarkAsRead: (id: string) => void;
   onMarkAllAsRead: () => void;
+  /** When true, do not show a numeric unread total (no authoritative BA total). */
+  suppressUnreadTotal?: boolean;
+  /** Live BA: skip mock detail modal; row / View All open the BA inbox. */
+  liveBaMode?: boolean;
+  /** Live Owner: server unread total and callable preview. Never the mock modal. */
+  liveOwnerMode?: boolean;
+  serverUnreadCount?: number | null;
+  ownerListLoading?: boolean;
+  ownerCountLoading?: boolean;
+  ownerListError?: string | null;
+  ownerCountError?: string | null;
+  ownerMarkAllError?: string | null;
+  ownerMarkAllPending?: boolean;
+  ownerMarkAllRetry?: boolean;
+  ownerDestinationError?: string | null;
+  ownerRowError?: string | null;
 }
 
 export const NotificationPanel: React.FC<NotificationPanelProps> = ({
@@ -21,6 +37,19 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
   notifications,
   onMarkAsRead,
   onMarkAllAsRead,
+  suppressUnreadTotal = false,
+  liveBaMode = false,
+  liveOwnerMode = false,
+  serverUnreadCount = null,
+  ownerListLoading = false,
+  ownerCountLoading = false,
+  ownerListError = null,
+  ownerCountError = null,
+  ownerMarkAllError = null,
+  ownerMarkAllPending = false,
+  ownerMarkAllRetry = false,
+  ownerDestinationError = null,
+  ownerRowError = null,
 }) => {
   const panelRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
@@ -59,11 +88,37 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
 
   if (!isOpen) return null;
 
-  const unreadCount = notifications.filter((n) => !n.read).length;
+  const previewUnreadCount = notifications.filter((n) => !n.read).length;
+  const unreadCount = liveOwnerMode
+    ? typeof serverUnreadCount === 'number'
+      ? serverUnreadCount
+      : 0
+    : suppressUnreadTotal
+      ? 0
+      : previewUnreadCount;
+  const showMarkAll = liveOwnerMode
+    ? ownerMarkAllPending ||
+      ownerMarkAllRetry ||
+      (typeof serverUnreadCount === 'number' && serverUnreadCount > 0)
+    : unreadCount > 0;
   // Display strictly the five latest notifications
   const latestFive = notifications.slice(0, 5);
 
+  const { currentUser } = useAuth();
+
   const handleItemClick = (item: AdminNotification) => {
+    if (liveOwnerMode) {
+      onMarkAsRead(item.id);
+      return;
+    }
+    if (liveBaMode) {
+      // Mark-read via BA callable; open inbox for destination routing.
+      void onMarkAsRead(item.id);
+      navigate('/business-owner/communication/notifications');
+      onClose();
+      return;
+    }
+
     // Opening/clicking one notification marks it as read
     onMarkAsRead(item.id);
 
@@ -93,10 +148,11 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
     }
   };
 
-  const { currentUser } = useAuth();
-
   const handleViewAll = () => {
-    if (currentUser?.role === 'business_owner') {
+    if (
+      currentUser?.role === 'business_owner' ||
+      currentUser?.role === 'business_admin'
+    ) {
       navigate('/business-owner/communication/notifications');
     } else {
       navigate('/super-admin/configuration/notifications');
@@ -126,20 +182,29 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
         <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 bg-white">
           <div className="flex items-center gap-2">
             <span className="font-bold text-sm text-[#102025]">Notifications</span>
-            {unreadCount > 0 && (
+            {liveOwnerMode && ownerCountLoading && serverUnreadCount === null ? (
+              <span className="px-2 py-0.5 text-[10px] font-bold text-gray-500">
+                Loading unread total…
+              </span>
+            ) : liveOwnerMode && serverUnreadCount === null ? (
+              <span className="px-2 py-0.5 text-[10px] font-bold text-rose-700">
+                Unread total unavailable
+              </span>
+            ) : unreadCount > 0 ? (
               <span className="px-2 py-0.5 text-[10px] font-bold bg-[#0D93AA]/10 text-[#0D93AA] rounded-full">
                 {unreadCount} unread
               </span>
-            )}
+            ) : null}
           </div>
           <div className="flex items-center gap-2">
-            {unreadCount > 0 && (
+            {showMarkAll && (
               <button
                 type="button"
                 onClick={onMarkAllAsRead}
-                className="text-xs text-[#0D93AA] hover:text-[#0B7F93] font-semibold transition-colors cursor-pointer"
+                disabled={ownerMarkAllPending}
+                className="text-xs text-[#0D93AA] hover:text-[#0B7F93] font-semibold transition-colors cursor-pointer disabled:opacity-50"
               >
-                Mark All as Read
+                {ownerMarkAllRetry ? 'Retry mark all' : 'Mark All as Read'}
               </button>
             )}
             <button
@@ -155,7 +220,19 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
 
         {/* Notification List (5 latest items) */}
         <div className="max-h-[360px] overflow-y-auto divide-y divide-gray-50">
-          {latestFive.length === 0 ? (
+          {liveOwnerMode && ownerListError ? (
+            <div className="py-6 px-4 text-center text-xs text-rose-700" role="alert">
+              Could not load notifications. {ownerListError}
+            </div>
+          ) : liveOwnerMode && ownerListLoading && latestFive.length === 0 ? (
+            <div className="py-8 text-center text-xs text-gray-500">
+              Loading notifications…
+            </div>
+          ) : liveOwnerMode && latestFive.length === 0 ? (
+            <div className="py-8 text-center text-xs text-gray-400">
+              No notifications.
+            </div>
+          ) : latestFive.length === 0 ? (
             <div className="py-8 text-center text-xs text-gray-400">
               No active notifications
             </div>
@@ -212,9 +289,20 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
         </div>
 
         {/* Footer: View All Notifications */}
+        {(ownerMarkAllError || ownerDestinationError || ownerRowError || ownerCountError) &&
+          liveOwnerMode && (
+            <div className="px-4 py-2 text-[11px] text-rose-700 border-t border-rose-100" role="alert">
+              {ownerRowError}
+              {ownerDestinationError}
+              {ownerMarkAllError}
+              {ownerCountError ? ` ${ownerCountError}` : ''}
+            </div>
+          )}
         <div className="px-4 py-2.5 bg-gray-50 border-t border-gray-100 flex items-center justify-between">
           <span className="text-[11px] text-gray-500">
-            Showing latest {latestFive.length} of {notifications.length}
+            {liveOwnerMode
+              ? `Latest ${latestFive.length}`
+              : `Showing latest ${latestFive.length} of ${notifications.length}`}
           </span>
           <button
             type="button"

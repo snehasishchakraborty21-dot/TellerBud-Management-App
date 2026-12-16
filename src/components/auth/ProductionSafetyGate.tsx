@@ -8,8 +8,10 @@ import {
 import { LoadingState } from '../common/LoadingState';
 
 /**
- * Blocks mock Admin and Business Owner routes in production builds,
- * including direct URL entry.
+ * Blocks mock Admin URLs and non-portal paths in production builds,
+ * including direct URL entry. Live SA allow-list (onboarding + sa_reads +
+ * Credit Customer Wallet), `/business-owner/*`, Executive, and login remain
+ * allowed; role isolation still applies via ProtectedRoute.
  */
 export const ProductionSafetyGate: React.FC<{ children: React.ReactNode }> = ({
   children,

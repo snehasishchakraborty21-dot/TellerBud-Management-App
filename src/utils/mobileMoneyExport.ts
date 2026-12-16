@@ -1,5 +1,7 @@
 import * as XLSX from 'xlsx';
 import { MobileMoneyTransaction } from '../types/mobileMoney';
+import type { AuthenticatedUser } from '../types/auth';
+import { refuseLiveOwnerMockMobileMoneyRead } from '../auth/liveOwnerSession';
 import { VENDOR_LOGO_MAP } from '../components/walk-in/VendorLogo';
 import { formatZMW } from './financialUtils';
 import { maskZambianPhone } from './customerUtils';
@@ -22,8 +24,12 @@ export function exportMobileMoneyTransactionsToExcel(
   transactions: MobileMoneyTransaction[],
   dateFrom: string, // YYYY-MM-DD
   dateTo: string, // YYYY-MM-DD
-  businessName: string
+  businessName: string,
+  session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
 ) {
+  if (refuseLiveOwnerMockMobileMoneyRead(session)) {
+    return;
+  }
   const filename = `Mobile_Money_Transactions_${dateFrom}_to_${dateTo}.xlsx`;
 
   // Guarantee strict business scoping: do not export any other business data

@@ -1,4 +1,6 @@
 import { AttendanceRecord, EndOfDayRecord } from '../types/attendance';
+import type { AuthenticatedUser } from '../types/auth';
+import { refuseLiveOwnerMockAttendanceRead } from '../auth/liveOwnerSession';
 
 function escapeCsv(value: unknown): string {
   if (value === null || value === undefined) return '';
@@ -28,8 +30,12 @@ function downloadCsv(content: string, filename: string) {
 export function exportAttendanceToCsv(
   records: AttendanceRecord[],
   dateFrom?: string,
-  dateTo?: string
+  dateTo?: string,
+  session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
 ) {
+  if (refuseLiveOwnerMockAttendanceRead(session)) {
+    return;
+  }
   const filename =
     dateFrom && dateTo
       ? `attendance-report-${dateFrom}-to-${dateTo}.csv`
@@ -78,8 +84,12 @@ export function exportAttendanceToCsv(
 export function exportEndOfDayToCsv(
   records: EndOfDayRecord[],
   dateFrom?: string,
-  dateTo?: string
+  dateTo?: string,
+  session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
 ) {
+  if (refuseLiveOwnerMockAttendanceRead(session)) {
+    return;
+  }
   const filename =
     dateFrom && dateTo
       ? `end-of-day-report-${dateFrom}-to-${dateTo}.csv`

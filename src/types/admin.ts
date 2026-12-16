@@ -210,6 +210,10 @@ export type CashFloatStatus =
   | 'Approved'
   | 'Processing'
   | 'Fulfilled'
+  /** Live Owner fulfilment reported; awaiting Agent receipt confirmation. */
+  | 'Fulfilment Reported'
+  /** Live Agent receipt confirmed after Owner fulfilment. */
+  | 'Completed'
   | 'Rejected'
   | 'Cancelled';
 
@@ -220,7 +224,10 @@ export interface CashFloatStatusHistoryItem {
   status: string;
   actor: string;
   timestamp: string;
+  /** Rejection or other decision reason (not a fulfilment manual reference). */
   reason?: string;
+  /** Optional Owner fulfilment manual reference from server data. */
+  manualReference?: string;
 }
 
 export interface CashFloatRequest {
@@ -245,6 +252,16 @@ export interface CashFloatRequest {
   manualReference?: string;
   internalNote?: string;
   fulfilledAt?: string;
+  /**
+   * Live completed only: Agent receipt confirmedAt (ISO).
+   * Display with formatWithdrawalDate (Africa/Lusaka). Not a payment timestamp.
+   */
+  agentReceiptConfirmedAt?: string;
+  /** Live completed only: confirming Agent public id when returned by server. */
+  agentReceiptConfirmedByPublicAgentId?: string;
+  /** Float vendor display (live Owner rows). */
+  vendorName?: string;
+  vendorCode?: string;
   history?: CashFloatStatusHistoryItem[];
 }
 
@@ -262,6 +279,10 @@ export interface CashFloatStatusSummary {
   approved: number;
   processing: number;
   fulfilled: number;
+  /** Live owner_fulfilled count. */
+  fulfilmentReported: number;
+  /** Live completed count. */
+  completed: number;
   rejected: number;
   cancelled: number;
 }

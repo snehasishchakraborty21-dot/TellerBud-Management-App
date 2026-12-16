@@ -10,6 +10,7 @@ import {
   MOCK_BUSINESS_WALLETS,
   calculateBusinessWalletSummary,
   filterAndSortBusinessWallets,
+  listMockBusinessGlobalWallets,
   updateBusinessWalletState,
 } from '../data/mockBusinessWalletData';
 import { BusinessWalletKpiCards } from '../components/business-wallets/BusinessWalletKpiCards';
@@ -22,12 +23,20 @@ import {
   exportBusinessWalletsToCSV,
 } from '../utils/businessWalletExport';
 import { useAuth } from '../context/AuthContext';
+import {
+  isLiveFirebaseSession,
+  LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE,
+  LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE,
+} from '../auth/liveFinancialSession';
 
 export const BusinessGlobalWalletsPage: React.FC = () => {
   const { currentUser } = useAuth();
+  const liveFirebaseSession = isLiveFirebaseSession(currentUser);
 
-  // Local state for wallets registry
-  const [wallets, setWallets] = useState<BusinessGlobalWallet[]>(MOCK_BUSINESS_WALLETS);
+  // Local state for wallets registry (demo only — live sessions never seed)
+  const [wallets, setWallets] = useState<BusinessGlobalWallet[]>(() =>
+    listMockBusinessGlobalWallets(currentUser)
+  );
 
   // Filters state
   const [filters, setFilters] = useState<BusinessWalletFilters>({
@@ -152,29 +161,56 @@ export const BusinessGlobalWalletsPage: React.FC = () => {
     }, 400);
   }, []);
 
-  // Suspend & Reactivate modal openers
-  const handleOpenSuspend = useCallback((wallet: BusinessGlobalWallet) => {
-    setModalState({
-      isOpen: true,
-      wallet,
-      action: 'SUSPEND',
-    });
-  }, []);
+  // Suspend & Reactivate modal openers (prototype/demo only)
+  const handleOpenSuspend = useCallback(
+    (wallet: BusinessGlobalWallet) => {
+      if (liveFirebaseSession) {
+        setToastMessage(LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE);
+        setTimeout(() => setToastMessage(null), 5000);
+        return;
+      }
+      setModalState({
+        isOpen: true,
+        wallet,
+        action: 'SUSPEND',
+      });
+    },
+    [liveFirebaseSession]
+  );
 
-  const handleOpenReactivate = useCallback((wallet: BusinessGlobalWallet) => {
-    setModalState({
-      isOpen: true,
-      wallet,
-      action: 'REACTIVATE',
-    });
-  }, []);
+  const handleOpenReactivate = useCallback(
+    (wallet: BusinessGlobalWallet) => {
+      if (liveFirebaseSession) {
+        setToastMessage(LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE);
+        setTimeout(() => setToastMessage(null), 5000);
+        return;
+      }
+      setModalState({
+        isOpen: true,
+        wallet,
+        action: 'REACTIVATE',
+      });
+    },
+    [liveFirebaseSession]
+  );
 
   // Confirm state change
   const handleConfirmStateChange = useCallback(
     (wallet: BusinessGlobalWallet, action: 'SUSPEND' | 'REACTIVATE', reason: string) => {
+      if (liveFirebaseSession) {
+        setToastMessage(LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE);
+        setTimeout(() => setToastMessage(null), 5000);
+        return;
+      }
       const newState = action === 'SUSPEND' ? 'Suspended' : 'Active';
       const adminName = currentUser?.fullName || 'Authorized Admin';
-      const updated = updateBusinessWalletState(wallet.walletId, newState, adminName, reason);
+      const updated = updateBusinessWalletState(
+        wallet.walletId,
+        newState,
+        adminName,
+        reason,
+        currentUser
+      );
 
       if (updated) {
         setWallets([...MOCK_BUSINESS_WALLETS]);
@@ -185,19 +221,45 @@ export const BusinessGlobalWalletsPage: React.FC = () => {
 
         setToastMessage(msg);
         setTimeout(() => setToastMessage(null), 5000);
+      } else {
+        setToastMessage(LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE);
+        setTimeout(() => setToastMessage(null), 5000);
       }
     },
-    [currentUser]
+    [currentUser, liveFirebaseSession]
   );
 
   // Export handlers
   const handleExportExcel = useCallback(() => {
+    if (liveFirebaseSession) return;
     exportBusinessWalletsToExcel(filteredWallets);
-  }, [filteredWallets]);
+  }, [filteredWallets, liveFirebaseSession]);
 
   const handleExportCSV = useCallback(() => {
+    if (liveFirebaseSession) return;
     exportBusinessWalletsToCSV(filteredWallets);
-  }, [filteredWallets]);
+  }, [filteredWallets, liveFirebaseSession]);
+
+  if (liveFirebaseSession) {
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
+          <h1 className="text-base font-bold text-[#102025]">
+            Business Global Wallets unavailable
+          </h1>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            {LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE}
+          </p>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            Mock directories, KPI totals, balances, suspension actions, and
+            Excel/CSV exports are blocked in live sessions. Shared Wallet
+            Summary on Business Details remains the Super Admin live read for
+            an authorized business.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-[1536px] mx-auto p-4 sm:p-5 space-y-3.5 pb-24">
@@ -245,8 +307,8 @@ export const BusinessGlobalWalletsPage: React.FC = () => {
           onSort={handleSort}
           hasActiveFilters={hasActiveFilters}
           onClearFilters={handleClearFilters}
-          onSuspendWallet={handleOpenSuspend}
-          onReactivateWallet={handleOpenReactivate}
+          onSuspendWallet={liveFirebaseSession ? undefined : handleOpenSuspend}
+          onReactivateWallet={liveFirebaseSession ? undefined : handleOpenReactivate}
         />
 
         {/* 4. Compact Pagination */}

@@ -10,6 +10,10 @@ import { AuthenticatedUser } from '../types/auth';
 import { INITIAL_CHAT_REPORT_CONVERSATIONS } from '../data/mockChatReportData';
 import { INITIAL_STORES, INITIAL_BOOTHS, INITIAL_USERS } from '../data/mockOrganizationData';
 import { organizationService } from './organizationService';
+import {
+  LIVE_OWNER_MOCK_CHAT_REPORT_BLOCKED_MESSAGE,
+  refuseLiveOwnerMockChatReportRead,
+} from '../auth/liveOwnerSession';
 
 const CHAT_STORAGE_KEY = 'tellerbud_chat_report_conversations_v1';
 const AUDIT_STORAGE_KEY = 'tellerbud_chat_report_audits_v1';
@@ -156,6 +160,10 @@ class ChatReportService {
     chatReference?: string;
     filtersUsed?: Record<string, any>;
   }) {
+    const blocked = refuseLiveOwnerMockChatReportRead(params.actor);
+    if (blocked) {
+      throw new Error(blocked.error);
+    }
     const businessId = this.resolveTenantBusinessId(params.actor);
     const auditRecord: ChatReportAudit = {
       id: `AUD-CHAT-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
@@ -207,6 +215,9 @@ class ChatReportService {
     actor: AuthenticatedUser | null,
     filters: ChatReportFilterState
   ): ChatReportConversation[] {
+    if (refuseLiveOwnerMockChatReportRead(actor)) {
+      return [];
+    }
     const businessId = this.resolveTenantBusinessId(actor);
 
     // 1. Tenant & Permission Boundary:
@@ -295,6 +306,14 @@ class ChatReportService {
     actor: AuthenticatedUser | null,
     filters: ChatReportFilterState
   ): ChatReportKPIs {
+    if (refuseLiveOwnerMockChatReportRead(actor)) {
+      return {
+        totalConversations: 0,
+        customerToAgentChats: 0,
+        agentToAgentChats: 0,
+        messagesToday: 0,
+      };
+    }
     const filteredConvs = this.getFilteredConversations(actor, filters);
     const businessId = this.resolveTenantBusinessId(actor);
     const todayCAT = formatCATDateOnly(new Date());
@@ -337,6 +356,10 @@ class ChatReportService {
     chatReference: string,
     actor: AuthenticatedUser | null
   ): ChatReportConversation | null {
+    const blocked = refuseLiveOwnerMockChatReportRead(actor);
+    if (blocked) {
+      throw new Error(blocked.error);
+    }
     const businessId = this.resolveTenantBusinessId(actor);
     const found = this.conversations.find((c) => c.chatReference === chatReference);
 
@@ -370,6 +393,10 @@ class ChatReportService {
    * Exports the filtered Chat Report listing to CSV (without full message transcripts).
    */
   public exportReportCSV(actor: AuthenticatedUser, filters: ChatReportFilterState): string {
+    const blocked = refuseLiveOwnerMockChatReportRead(actor);
+    if (blocked) {
+      throw new Error(blocked.error);
+    }
     const convs = this.getFilteredConversations(actor, filters);
     const businessId = this.resolveTenantBusinessId(actor);
 
@@ -431,6 +458,10 @@ class ChatReportService {
    * Exports an individual conversation transcript to CSV.
    */
   public exportTranscriptCSV(chatReference: string, actor: AuthenticatedUser): string {
+    const blocked = refuseLiveOwnerMockChatReportRead(actor);
+    if (blocked) {
+      throw new Error(LIVE_OWNER_MOCK_CHAT_REPORT_BLOCKED_MESSAGE);
+    }
     const conv = this.getConversationByReference(chatReference, actor);
     if (!conv) {
       throw new Error('Conversation not found or access denied.');
@@ -469,6 +500,9 @@ class ChatReportService {
    * Helper metadata: Stores belonging to Business Owner's business
    */
   public getAvailableStores(actor: AuthenticatedUser | null) {
+    if (refuseLiveOwnerMockChatReportRead(actor)) {
+      return [];
+    }
     const businessId = this.resolveTenantBusinessId(actor);
     return INITIAL_STORES.filter((s) => s.businessId === businessId && s.status === 'Active');
   }
@@ -477,6 +511,9 @@ class ChatReportService {
    * Helper metadata: Booths belonging to Business Owner's business
    */
   public getAvailableBooths(actor: AuthenticatedUser | null, storeId?: string) {
+    if (refuseLiveOwnerMockChatReportRead(actor)) {
+      return [];
+    }
     const businessId = this.resolveTenantBusinessId(actor);
     return INITIAL_BOOTHS.filter((b) => {
       if (b.businessId !== businessId) return false;
@@ -490,6 +527,9 @@ class ChatReportService {
    * Helper metadata: Agents belonging to Business Owner's business
    */
   public getAvailableAgents(actor: AuthenticatedUser | null) {
+    if (refuseLiveOwnerMockChatReportRead(actor)) {
+      return [];
+    }
     const businessId = this.resolveTenantBusinessId(actor);
     return INITIAL_USERS.filter((u) => u.businessId === businessId && u.role === 'agent');
   }

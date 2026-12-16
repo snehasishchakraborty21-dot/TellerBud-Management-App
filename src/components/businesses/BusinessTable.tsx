@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   ArrowUp,
@@ -12,12 +12,22 @@ import {
   X,
   ShieldAlert,
   RotateCcw,
+  Loader2,
 } from 'lucide-react';
+import {
+  ADMIN_BUSINESS_SUSPEND_CONFIRMATION,
+  isValidAdminBusinessStatusReason,
+} from '../../auth/adminBusinesses';
+import {
+  releaseStatusActionInFlight,
+  tryBeginStatusActionInFlight,
+} from '../../auth/adminBusinessStatusActionGate';
 import {
   BusinessRecord,
   BusinessSortField,
   BusinessSortDirection,
 } from '../../types/business';
+import type { AdminBusinessStatusActionResult } from '../../types/adminBusinesses';
 import { formatZMW } from '../../config/appConfig';
 
 interface BusinessTableProps {
@@ -28,11 +38,28 @@ interface BusinessTableProps {
   sortDirection: BusinessSortDirection;
   onSort: (field: BusinessSortField) => void;
   onViewDetails: (business: BusinessRecord, e?: React.MouseEvent) => void;
-  onSuspendBusiness: (business: BusinessRecord) => void;
-  onReactivateBusiness: (business: BusinessRecord) => void;
+  onSuspendBusiness: (
+    business: BusinessRecord,
+    reason: string
+  ) => void | Promise<AdminBusinessStatusActionResult | void>;
+  onReactivateBusiness: (
+    business: BusinessRecord,
+    reason: string
+  ) => void | Promise<AdminBusinessStatusActionResult | void>;
   onRetry: () => void;
   hasActiveFilters: boolean;
   onResetFilters?: () => void;
+  /** Live Firebase Super Admin directory: gap placeholders; status actions use API. */
+  liveDirectory?: boolean;
+  /** When false, View Details is unavailable. */
+  viewDetailsEnabled?: boolean;
+  viewDetailsUnavailableTitle?: string;
+  /** Write succeeded but list refresh failed — refresh-only retry. */
+  refreshFailedAfterWrite?: boolean;
+  onRetryRefreshAfterWrite?: () => void;
+  isRetryRefreshing?: boolean;
+  /** Discard open Suspend/Reactivate dialogs when the auth session changes. */
+  sessionKey?: string;
 }
 
 export const BusinessTable: React.FC<BusinessTableProps> = ({
@@ -48,10 +75,58 @@ export const BusinessTable: React.FC<BusinessTableProps> = ({
   onRetry,
   hasActiveFilters,
   onResetFilters,
+  liveDirectory = false,
+  viewDetailsEnabled = true,
+  viewDetailsUnavailableTitle = 'Business detail API is not available yet',
+  refreshFailedAfterWrite = false,
+  onRetryRefreshAfterWrite,
+  isRetryRefreshing = false,
+  sessionKey = '',
 }) => {
   // Modal state
   const [suspendingBusiness, setSuspendingBusiness] = useState<BusinessRecord | null>(null);
   const [reactivatingBusiness, setReactivatingBusiness] = useState<BusinessRecord | null>(null);
+  const [statusReason, setStatusReason] = useState('');
+  const [statusActionPending, setStatusActionPending] = useState(false);
+  /** Synchronous guard — React state alone cannot block double-clicks in one tick. */
+  const statusActionInFlightRef = useRef(false);
+  const [statusActionError, setStatusActionError] = useState<string | null>(null);
+  const [statusActionNotice, setStatusActionNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    releaseStatusActionInFlight(statusActionInFlightRef);
+    setSuspendingBusiness(null);
+    setReactivatingBusiness(null);
+    setStatusReason('');
+    setStatusActionPending(false);
+    setStatusActionError(null);
+    setStatusActionNotice(null);
+  }, [sessionKey]);
+
+  const openSuspendDialog = (business: BusinessRecord) => {
+    setReactivatingBusiness(null);
+    setSuspendingBusiness(business);
+    setStatusReason('');
+    setStatusActionError(null);
+    setStatusActionNotice(null);
+  };
+
+  const openReactivateDialog = (business: BusinessRecord) => {
+    setSuspendingBusiness(null);
+    setReactivatingBusiness(business);
+    setStatusReason('');
+    setStatusActionError(null);
+    setStatusActionNotice(null);
+  };
+
+  const closeStatusDialogs = () => {
+    if (statusActionPending) return;
+    setSuspendingBusiness(null);
+    setReactivatingBusiness(null);
+    setStatusReason('');
+    setStatusActionError(null);
+    setStatusActionNotice(null);
+  };
 
   const renderSortIcon = (field: BusinessSortField) => {
     if (sortField !== field) {
@@ -97,17 +172,111 @@ export const BusinessTable: React.FC<BusinessTableProps> = ({
     }
   };
 
-  const handleConfirmSuspend = () => {
-    if (suspendingBusiness) {
-      onSuspendBusiness(suspendingBusiness);
+  const handleConfirmSuspend = async () => {
+    if (!suspendingBusiness || statusActionPending) return;
+    const reason = liveDirectory
+      ? statusReason
+      : 'Administrative suspension requested from All Businesses page.';
+    if (liveDirectory && !isValidAdminBusinessStatusReason(reason)) {
+      setStatusActionError('Enter a reason between 1 and 500 characters.');
+      return;
+    }
+    if (!tryBeginStatusActionInFlight(statusActionInFlightRef)) return;
+    setStatusActionPending(true);
+    setStatusActionError(null);
+    setStatusActionNotice(null);
+    try {
+      const result = await onSuspendBusiness(suspendingBusiness, reason);
+      if (result && result.ok === false) {
+        if (result.stale || result.needsRefresh) {
+          setStatusActionNotice(
+            result.stale
+              ? 'Business status changed. The list was refreshed — open Suspend again to confirm with the current status.'
+              : result.error.message ||
+                'Refresh the directory and confirm before suspending again.'
+          );
+          setSuspendingBusiness(null);
+          setStatusReason('');
+        } else {
+          setStatusActionError(result.error.message);
+        }
+        return;
+      }
       setSuspendingBusiness(null);
+      setStatusReason('');
+      if (result && result.ok && result.refreshFailed) {
+        setStatusActionNotice(
+          'Status updated, but refreshing the directory failed. Use Retry refresh.'
+        );
+      } else if (result && result.ok && (result.reconciled || !result.updated)) {
+        setStatusActionNotice(
+          result.reconciled
+            ? 'Status change confirmed after refresh — business was already suspended.'
+            : 'Business was already suspended (retry accepted).'
+        );
+      }
+    } catch (err) {
+      setStatusActionError(
+        err instanceof Error ? err.message : 'Unable to suspend this business.'
+      );
+    } finally {
+      releaseStatusActionInFlight(statusActionInFlightRef);
+      setStatusActionPending(false);
     }
   };
 
-  const handleConfirmReactivate = () => {
-    if (reactivatingBusiness) {
-      onReactivateBusiness(reactivatingBusiness);
+  const handleConfirmReactivate = async () => {
+    if (!reactivatingBusiness || statusActionPending) return;
+    const reason = liveDirectory
+      ? statusReason
+      : 'Administrative reactivation requested from All Businesses page.';
+    if (liveDirectory && !isValidAdminBusinessStatusReason(reason)) {
+      setStatusActionError('Enter a reason between 1 and 500 characters.');
+      return;
+    }
+    if (!tryBeginStatusActionInFlight(statusActionInFlightRef)) return;
+    setStatusActionPending(true);
+    setStatusActionError(null);
+    setStatusActionNotice(null);
+    try {
+      const result = await onReactivateBusiness(reactivatingBusiness, reason);
+      if (result && result.ok === false) {
+        if (result.stale || result.needsRefresh) {
+          setStatusActionNotice(
+            result.stale
+              ? 'Business status changed. The list was refreshed — open Reactivate again to confirm with the current status.'
+              : result.error.message ||
+                'Refresh the directory and confirm before reactivating again.'
+          );
+          setReactivatingBusiness(null);
+          setStatusReason('');
+        } else {
+          setStatusActionError(result.error.message);
+        }
+        return;
+      }
       setReactivatingBusiness(null);
+      setStatusReason('');
+      if (result && result.ok && result.refreshFailed) {
+        setStatusActionNotice(
+          'Status updated, but refreshing the directory failed. Use Retry refresh.'
+        );
+      } else if (result && result.ok && (result.reconciled || !result.updated)) {
+        setStatusActionNotice(
+          result.reconciled
+            ? 'Status change confirmed after refresh — business was already active.'
+            : 'Business was already active (retry accepted).'
+        );
+      }
+    } catch (err) {
+      setStatusActionError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to reactivate this business.'
+      );
+    } finally {
+      releaseStatusActionInFlight(statusActionInFlightRef);
+      setStatusActionPending(false);
     }
   };
 
@@ -278,14 +447,23 @@ export const BusinessTable: React.FC<BusinessTableProps> = ({
                           {business.logoInitials}
                         </div>
                         <div className="min-w-0 text-left">
-                          <button
-                            type="button"
-                            onClick={(e) => onViewDetails(business, e)}
-                            className="font-bold text-[#102025] hover:text-[#0D93AA] transition-colors text-xs sm:text-[13px] text-left cursor-pointer line-clamp-2 block"
-                            title={business.name}
-                          >
-                            {business.name}
-                          </button>
+                          {viewDetailsEnabled ? (
+                            <button
+                              type="button"
+                              onClick={(e) => onViewDetails(business, e)}
+                              className="font-bold text-[#102025] hover:text-[#0D93AA] transition-colors text-xs sm:text-[13px] text-left cursor-pointer line-clamp-2 block"
+                              title={business.name}
+                            >
+                              {business.name}
+                            </button>
+                          ) : (
+                            <span
+                              className="font-bold text-[#102025] text-xs sm:text-[13px] text-left line-clamp-2 block"
+                              title={`${business.name} — ${viewDetailsUnavailableTitle}`}
+                            >
+                              {business.name}
+                            </span>
+                          )}
                           <div className="text-[10.5px] font-mono text-gray-400 mt-0.5 whitespace-nowrap text-left">
                             {business.id}
                           </div>
@@ -300,7 +478,11 @@ export const BusinessTable: React.FC<BusinessTableProps> = ({
                           {business.ownerName}
                         </div>
                         <div className="text-[11px] font-mono text-gray-500 mt-0.5 whitespace-nowrap text-left">
-                          {business.ownerPhone}
+                          {liveDirectory || business.isLiveDirectoryRow
+                            ? business.ownerPhone && business.ownerPhone.trim()
+                              ? business.ownerPhone
+                              : 'Unavailable'
+                            : business.ownerPhone}
                         </div>
                       </div>
                     </td>
@@ -308,30 +490,48 @@ export const BusinessTable: React.FC<BusinessTableProps> = ({
                     {/* 3. City: One clean line only with database city field */}
                     <td className="py-3 px-3.5 text-left align-middle whitespace-nowrap">
                       <span className="font-medium text-gray-800 text-xs text-left block">
-                        {business.city && business.city.trim() ? business.city.trim() : 'Not Provided'}
+                        {liveDirectory || business.isLiveDirectoryRow
+                          ? business.city && business.city.trim()
+                            ? business.city.trim()
+                            : 'Unavailable'
+                          : business.city && business.city.trim()
+                            ? business.city.trim()
+                            : 'Not Provided'}
                       </span>
                     </td>
 
                     {/* 4. Agents */}
                     <td className="py-3 px-3.5 text-left align-middle font-mono font-bold text-gray-800 text-xs sm:text-[13px] whitespace-nowrap">
-                      <span className="text-left block">{business.associatedAgents}</span>
+                      <span className="text-left block">
+                        {liveDirectory || business.isLiveDirectoryRow
+                          ? 'Unavailable'
+                          : business.associatedAgents}
+                      </span>
                     </td>
 
                     {/* 5. Wallet Balance */}
                     <td className="py-3 px-3.5 text-left align-middle whitespace-nowrap">
                       <div className="text-left">
-                        <span className="font-mono font-bold text-gray-900 text-xs sm:text-[13px] text-left block">
-                          {formatZMW(business.sharedWalletBalance)}
-                        </span>
-                        {business.walletState === 'Low Balance' && (
-                          <span className="inline-block mt-0.5 text-[9.5px] font-semibold text-amber-700 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200 whitespace-nowrap text-left">
-                            Low Balance
+                        {liveDirectory || business.isLiveDirectoryRow ? (
+                          <span className="font-medium text-gray-500 text-xs sm:text-[13px] text-left block">
+                            Unavailable
                           </span>
-                        )}
-                        {business.walletState === 'Suspended' && (
-                          <span className="inline-block mt-0.5 text-[9.5px] font-semibold text-red-700 bg-red-50 px-1.5 py-0.2 rounded border border-red-200 whitespace-nowrap text-left">
-                            Suspended
-                          </span>
+                        ) : (
+                          <>
+                            <span className="font-mono font-bold text-gray-900 text-xs sm:text-[13px] text-left block">
+                              {formatZMW(business.sharedWalletBalance)}
+                            </span>
+                            {business.walletState === 'Low Balance' && (
+                              <span className="inline-block mt-0.5 text-[9.5px] font-semibold text-amber-700 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200 whitespace-nowrap text-left">
+                                Low Balance
+                              </span>
+                            )}
+                            {business.walletState === 'Suspended' && (
+                              <span className="inline-block mt-0.5 text-[9.5px] font-semibold text-red-700 bg-red-50 px-1.5 py-0.2 rounded border border-red-200 whitespace-nowrap text-left">
+                                Suspended
+                              </span>
+                            )}
+                          </>
                         )}
                       </div>
                     </td>
@@ -355,9 +555,21 @@ export const BusinessTable: React.FC<BusinessTableProps> = ({
                         <button
                           type="button"
                           id={`btn-view-${business.id}`}
-                          onClick={(e) => onViewDetails(business, e)}
-                          title="View Business"
-                          className="w-7 h-7 rounded-lg text-[#0D93AA] hover:text-[#0B7C90] hover:bg-[#0D93AA]/10 flex items-center justify-center border border-transparent hover:border-[#0D93AA]/20 transition-all cursor-pointer"
+                          onClick={(e) => {
+                            if (!viewDetailsEnabled) return;
+                            onViewDetails(business, e);
+                          }}
+                          disabled={!viewDetailsEnabled}
+                          title={
+                            viewDetailsEnabled
+                              ? 'View Business'
+                              : viewDetailsUnavailableTitle
+                          }
+                          className={`w-7 h-7 rounded-lg flex items-center justify-center border border-transparent transition-all ${
+                            viewDetailsEnabled
+                              ? 'text-[#0D93AA] hover:text-[#0B7C90] hover:bg-[#0D93AA]/10 hover:border-[#0D93AA]/20 cursor-pointer'
+                              : 'text-gray-300 bg-gray-50 border-gray-100 cursor-not-allowed opacity-60'
+                          }`}
                           aria-label="View Business"
                         >
                           <Eye size={14} />
@@ -368,9 +580,10 @@ export const BusinessTable: React.FC<BusinessTableProps> = ({
                           <button
                             type="button"
                             id={`btn-suspend-${business.id}`}
-                            onClick={() => setSuspendingBusiness(business)}
+                            onClick={() => openSuspendDialog(business)}
+                            disabled={statusActionPending}
                             title="Suspend Business"
-                            className="w-7 h-7 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 flex items-center justify-center border border-transparent hover:border-red-200 transition-all cursor-pointer"
+                            className="w-7 h-7 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 flex items-center justify-center border border-transparent hover:border-red-200 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                             aria-label="Suspend Business"
                           >
                             <PauseCircle size={14} />
@@ -382,9 +595,10 @@ export const BusinessTable: React.FC<BusinessTableProps> = ({
                           <button
                             type="button"
                             id={`btn-reactivate-${business.id}`}
-                            onClick={() => setReactivatingBusiness(business)}
+                            onClick={() => openReactivateDialog(business)}
+                            disabled={statusActionPending}
                             title="Reactivate Business"
-                            className="w-7 h-7 rounded-lg text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 flex items-center justify-center border border-transparent hover:border-emerald-200 transition-all cursor-pointer"
+                            className="w-7 h-7 rounded-lg text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 flex items-center justify-center border border-transparent hover:border-emerald-200 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                             aria-label="Reactivate Business"
                           >
                             <PlayCircle size={14} />
@@ -399,6 +613,39 @@ export const BusinessTable: React.FC<BusinessTableProps> = ({
           </table>
         </div>
       </div>
+
+      {statusActionNotice || refreshFailedAfterWrite ? (
+        <div className="fixed bottom-4 right-4 z-40 max-w-sm bg-white border border-amber-200 shadow-lg rounded-xl p-3 text-xs text-amber-900 space-y-2">
+          <p>
+            {statusActionNotice ||
+              'Status was updated, but refreshing the directory failed.'}
+          </p>
+          {refreshFailedAfterWrite && onRetryRefreshAfterWrite ? (
+            <button
+              type="button"
+              onClick={onRetryRefreshAfterWrite}
+              disabled={isRetryRefreshing}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50 font-semibold hover:bg-amber-100 disabled:opacity-50 cursor-pointer"
+            >
+              {isRetryRefreshing ? (
+                <Loader2 size={12} className="animate-spin" />
+              ) : (
+                <RefreshCw size={12} />
+              )}
+              Retry refresh
+            </button>
+          ) : null}
+          {statusActionNotice ? (
+            <button
+              type="button"
+              onClick={() => setStatusActionNotice(null)}
+              className="text-amber-700 font-semibold underline cursor-pointer"
+            >
+              Dismiss
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* Suspend Confirmation Dialog */}
       {suspendingBusiness && (
@@ -418,26 +665,72 @@ export const BusinessTable: React.FC<BusinessTableProps> = ({
                   Suspend Business?
                 </h3>
                 <p className="text-xs text-gray-600 mt-1.5 leading-relaxed">
-                  Are you sure you want to suspend <span className="font-semibold text-gray-900">{suspendingBusiness.name}</span>? The business and its users will temporarily lose access to operational services. Existing records and financial history will remain preserved.
+                  Suspend{' '}
+                  <span className="font-semibold text-gray-900">
+                    {suspendingBusiness.name}
+                  </span>{' '}
+                  ({suspendingBusiness.id})? Existing records and financial
+                  history remain preserved.
+                </p>
+                <p className="text-xs text-gray-600 mt-2 leading-relaxed">
+                  {ADMIN_BUSINESS_SUSPEND_CONFIRMATION}
                 </p>
               </div>
             </div>
 
+            {liveDirectory ? (
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1.5">
+                  Administrative Reason (Required)
+                </label>
+                <textarea
+                  value={statusReason}
+                  onChange={(e) => setStatusReason(e.target.value)}
+                  placeholder="Enter regulatory, operational or support justification..."
+                  rows={3}
+                  maxLength={500}
+                  disabled={statusActionPending}
+                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0D93AA]/30 focus:border-[#0D93AA] disabled:opacity-60"
+                />
+                <p className="text-[10px] text-slate-400 mt-1">
+                  {statusReason.trim().replace(/\s+/g, ' ').length}/500
+                </p>
+              </div>
+            ) : null}
+
+            {statusActionError ? (
+              <p className="text-xs text-red-700 bg-red-50 border border-red-100 rounded-lg px-2.5 py-2">
+                {statusActionError}
+              </p>
+            ) : null}
+
             <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-gray-100">
               <button
                 type="button"
-                onClick={() => setSuspendingBusiness(null)}
-                className="px-4 py-2 text-xs font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors cursor-pointer"
+                onClick={closeStatusDialogs}
+                disabled={statusActionPending}
+                className="px-4 py-2 text-xs font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 id="btn-confirm-suspend-business"
-                onClick={handleConfirmSuspend}
-                className="px-4 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg shadow-2xs transition-colors cursor-pointer"
+                onClick={() => void handleConfirmSuspend()}
+                disabled={
+                  statusActionPending ||
+                  (liveDirectory && !isValidAdminBusinessStatusReason(statusReason))
+                }
+                className="px-4 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg shadow-2xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
               >
-                Suspend Business
+                {statusActionPending ? (
+                  <>
+                    <Loader2 size={13} className="animate-spin" />
+                    Suspending…
+                  </>
+                ) : (
+                  'Suspend Business'
+                )}
               </button>
             </div>
           </div>
@@ -462,26 +755,69 @@ export const BusinessTable: React.FC<BusinessTableProps> = ({
                   Reactivate Business?
                 </h3>
                 <p className="text-xs text-gray-600 mt-1.5 leading-relaxed">
-                  Are you sure you want to reactivate <span className="font-semibold text-gray-900">{reactivatingBusiness.name}</span>? The business and its authorised users will regain access to operational services.
+                  Reactivate{' '}
+                  <span className="font-semibold text-gray-900">
+                    {reactivatingBusiness.name}
+                  </span>{' '}
+                  ({reactivatingBusiness.id})? The business and its authorised
+                  users will regain access to operational services.
                 </p>
               </div>
             </div>
 
+            {liveDirectory ? (
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1.5">
+                  Administrative Reason (Required)
+                </label>
+                <textarea
+                  value={statusReason}
+                  onChange={(e) => setStatusReason(e.target.value)}
+                  placeholder="Enter reactivation justification..."
+                  rows={3}
+                  maxLength={500}
+                  disabled={statusActionPending}
+                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0D93AA]/30 focus:border-[#0D93AA] disabled:opacity-60"
+                />
+                <p className="text-[10px] text-slate-400 mt-1">
+                  {statusReason.trim().replace(/\s+/g, ' ').length}/500
+                </p>
+              </div>
+            ) : null}
+
+            {statusActionError ? (
+              <p className="text-xs text-red-700 bg-red-50 border border-red-100 rounded-lg px-2.5 py-2">
+                {statusActionError}
+              </p>
+            ) : null}
+
             <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-gray-100">
               <button
                 type="button"
-                onClick={() => setReactivatingBusiness(null)}
-                className="px-4 py-2 text-xs font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors cursor-pointer"
+                onClick={closeStatusDialogs}
+                disabled={statusActionPending}
+                className="px-4 py-2 text-xs font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 id="btn-confirm-reactivate-business"
-                onClick={handleConfirmReactivate}
-                className="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-2xs transition-colors cursor-pointer"
+                onClick={() => void handleConfirmReactivate()}
+                disabled={
+                  statusActionPending ||
+                  (liveDirectory && !isValidAdminBusinessStatusReason(statusReason))
+                }
+                className="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-2xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
               >
-                Reactivate Business
+                {statusActionPending ? (
+                  <>
+                    <Loader2 size={13} className="animate-spin" />
+                    Reactivating…
+                  </>
+                ) : (
+                  'Reactivate Business'
+                )}
               </button>
             </div>
           </div>

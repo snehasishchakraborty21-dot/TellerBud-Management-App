@@ -1,5 +1,35 @@
 import { IAdminService } from './adminService';
 import {
+  refuseLiveFirebaseMockBusinessWalletRead,
+  refuseLiveFirebaseMockFinancialMutation,
+  refuseLiveFirebaseMockReconciliationRead,
+  refuseLiveFirebaseMockWithdrawalRead,
+} from '../auth/liveFinancialSession';
+import {
+  isLiveFirebaseBusinessAdminSession,
+  refuseLiveOwnerMockAgentsRead,
+  refuseLiveOwnerMockAgentLiquidityRead,
+  refuseLiveOwnerMockAllTransactionsRead,
+  refuseLiveOwnerMockAttendanceRead,
+  refuseLiveOwnerMockBusinessProfileRead,
+  refuseLiveBaMockNotificationsRead,
+  refuseLiveOwnerMockCashFloatRead,
+  refuseLiveOwnerMockChargesRead,
+  refuseLiveOwnerMockLiveOpsRead,
+  refuseLiveOwnerMockMobileMoneyRead,
+  refuseLiveOwnerMockMutation,
+  refuseLiveOwnerMockWalkInRead,
+} from '../auth/liveOwnerSession';
+import {
+  refuseLiveSuperAdminMockAgentLiquidityRead,
+  refuseLiveSuperAdminMockAllTransactionsRead,
+  refuseLiveSuperAdminMockChargesRead,
+  refuseLiveSuperAdminMockCustomerRequestsRead,
+  refuseLiveSuperAdminMockMobileMoneyRead,
+  refuseLiveSuperAdminMockWalkInRead,
+} from '../auth/liveSuperAdminSession';
+import type { AuthenticatedUser, AuthSource } from '../types/auth';
+import {
   OperationalMetrics,
   RequiresAttentionItem,
   PickupRequest,
@@ -233,7 +263,41 @@ class MockAdminService implements IAdminService {
     });
   }
 
-  async getOperationalMetrics(): Promise<OperationalMetrics> {
+  async getOperationalMetrics(
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
+  ): Promise<OperationalMetrics> {
+    if (isLiveFirebaseBusinessAdminSession(session)) {
+      // Live BA: no operational metrics callable — never seed dashboard counts.
+      return {
+        activePickupRequests: 0,
+        matchingCount: 0,
+        pendingWithdrawals: 0,
+        businessOwnerCashFloat: 0,
+        agentsOnline: 0,
+        apiFundingExceptions: 0,
+      };
+    }
+    const liveWithdrawalBlocked = !!refuseLiveFirebaseMockWithdrawalRead(session);
+    const liveReconciliationBlocked =
+      !!refuseLiveFirebaseMockReconciliationRead(session);
+
+    if (liveWithdrawalBlocked || liveReconciliationBlocked) {
+      const pendingCashFloatCount = this.cashFloatRequests.filter(
+        (r) => r.status === 'Pending Review'
+      ).length;
+      const pendingWithdrawalsCount = liveWithdrawalBlocked
+        ? 0
+        : this.withdrawals.filter((w) => w.status === 'Pending Review').length;
+      return {
+        ...MOCK_OPERATIONAL_METRICS,
+        pendingWithdrawals: pendingWithdrawalsCount,
+        businessOwnerCashFloat: pendingCashFloatCount,
+        apiFundingExceptions: liveReconciliationBlocked
+          ? 0
+          : MOCK_OPERATIONAL_METRICS.apiFundingExceptions,
+      };
+    }
+
     const pendingWithdrawalsCount = this.withdrawals.filter(
       (w) => w.status === 'Pending Review'
     ).length;
@@ -249,39 +313,73 @@ class MockAdminService implements IAdminService {
     };
   }
 
-  async getRequiresAttentionItems(): Promise<RequiresAttentionItem[]> {
-    const pendingWithdrawalsCount = this.withdrawals.filter(
-      (w) => w.status === 'Pending Review'
-    ).length;
+  async getRequiresAttentionItems(
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
+  ): Promise<RequiresAttentionItem[]> {
+    if (isLiveFirebaseBusinessAdminSession(session)) {
+      return [];
+    }
+    const liveWithdrawalBlocked = !!refuseLiveFirebaseMockWithdrawalRead(session);
+    const liveReconciliationBlocked =
+      !!refuseLiveFirebaseMockReconciliationRead(session);
+    const pendingWithdrawalsCount = liveWithdrawalBlocked
+      ? 0
+      : this.withdrawals.filter((w) => w.status === 'Pending Review').length;
 
-    const pendingLiquidityCount = this.agentLiquidityRequests.filter(
-      (r) => r.status === 'Matching' || r.status === 'Agent Matched'
-    ).length;
+    const liveAgentLiquidityBlocked =
+      !!refuseLiveOwnerMockAgentLiquidityRead(session) ||
+      !!refuseLiveSuperAdminMockAgentLiquidityRead(session);
+    const pendingLiquidityCount = liveAgentLiquidityBlocked
+      ? 0
+      : this.agentLiquidityRequests.filter(
+          (r) => r.status === 'Matching' || r.status === 'Agent Matched'
+        ).length;
 
     return MOCK_REQUIRES_ATTENTION.map((item) => {
       if (item.id === 'att-1' || item.type === 'withdrawal_review') {
         return {
           ...item,
           count: pendingWithdrawalsCount,
-          label: `${pendingWithdrawalsCount} Customer withdrawal${
-            pendingWithdrawalsCount === 1 ? '' : 's'
-          } awaiting review`,
+          label: liveWithdrawalBlocked
+            ? 'Customer withdrawal attention unavailable in live portal'
+            : `${pendingWithdrawalsCount} Customer withdrawal${
+                pendingWithdrawalsCount === 1 ? '' : 's'
+              } awaiting review`,
         };
       }
       if (item.id === 'att-2' || item.type === 'agent_liquidity') {
         return {
           ...item,
           count: pendingLiquidityCount,
-          label: `${pendingLiquidityCount} Agent-to-Agent liquidity request${
-            pendingLiquidityCount === 1 ? '' : 's'
-          } pending`,
+          label: liveAgentLiquidityBlocked
+            ? 'Agent-to-Agent liquidity operations unavailable in live portal'
+            : `${pendingLiquidityCount} Agent-to-Agent liquidity request${
+                pendingLiquidityCount === 1 ? '' : 's'
+              } pending`,
+        };
+      }
+      if (
+        liveReconciliationBlocked &&
+        (item.id === 'att-3' || item.type === 'api_funding_exception')
+      ) {
+        return {
+          ...item,
+          count: 0,
+          label:
+            'API funding exception attention unavailable in live portal',
         };
       }
       return item;
     });
   }
 
-  async getLivePickupOperations(businessId?: string): Promise<PickupRequest[]> {
+  async getLivePickupOperations(
+    businessId?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
+  ): Promise<PickupRequest[]> {
+    if (refuseLiveOwnerMockLiveOpsRead(session)) {
+      return [];
+    }
     if (businessId) {
       return this.pickupRequests.filter((r) => r.businessId === businessId);
     }
@@ -295,6 +393,7 @@ class MockAdminService implements IAdminService {
     search?: string;
     page?: number;
     pageSize?: number;
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null;
   }): Promise<{
     items: PickupRequest[];
     total: number;
@@ -306,6 +405,19 @@ class MockAdminService implements IAdminService {
       pendingConfirmation: number;
     };
   }> {
+    if (refuseLiveOwnerMockLiveOpsRead(params.session)) {
+      return {
+        items: [],
+        total: 0,
+        summary: {
+          totalLive: 0,
+          findingAgent: 0,
+          agentConfirmed: 0,
+          activeService: 0,
+          pendingConfirmation: 0,
+        },
+      };
+    }
     if (!params.businessId) {
       throw new Error('Unauthorized: businessId is required for business isolation');
     }
@@ -364,8 +476,12 @@ class MockAdminService implements IAdminService {
 
   async getLiveRequestById(
     requestId: string,
-    authenticatedBusinessId: string
+    authenticatedBusinessId: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
   ): Promise<{ success: boolean; data?: PickupRequest; error?: 'unauthorized' | 'not_found' }> {
+    if (refuseLiveOwnerMockLiveOpsRead(session)) {
+      return { success: false, error: 'not_found' };
+    }
     const record = this.pickupRequests.find(
       (r) => r.id.toLowerCase() === requestId.toLowerCase()
     );
@@ -379,16 +495,25 @@ class MockAdminService implements IAdminService {
     return { success: true, data: record };
   }
 
-  async getCustomerRequests(): Promise<PickupRequest[]> {
+  async getCustomerRequests(
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
+  ): Promise<PickupRequest[]> {
+    if (refuseLiveSuperAdminMockCustomerRequestsRead(session)) {
+      return [];
+    }
     // Merges current live requests (ensuring synchronization) with historical records
     return getAllCustomerRequests(this.pickupRequests);
   }
 
   async getCustomerRequestByReference(
     reference: string,
-    authenticatedBusinessId?: string
+    authenticatedBusinessId?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
   ): Promise<PickupRequest | null> {
-    const all = await this.getCustomerRequests();
+    if (refuseLiveSuperAdminMockCustomerRequestsRead(session)) {
+      return null;
+    }
+    const all = await this.getCustomerRequests(session);
     const found = all.find((r) => r.id === reference) || null;
     if (found && authenticatedBusinessId && found.businessId && found.businessId !== authenticatedBusinessId) {
       // Row-level security: prevent accessing other business records
@@ -397,11 +522,29 @@ class MockAdminService implements IAdminService {
     return found;
   }
 
-  async getAgentAvailability(): Promise<AgentAvailabilitySummary> {
+  async getAgentAvailability(
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
+  ): Promise<AgentAvailabilitySummary> {
+    if (
+      refuseLiveOwnerMockLiveOpsRead(session) ||
+      refuseLiveOwnerMockAgentsRead(session)
+    ) {
+      return {
+        online: 0,
+        assigned: 0,
+        available: 0,
+        offline: 0,
+      };
+    }
     return { ...MOCK_AGENT_AVAILABILITY };
   }
 
-  async getRecentFinancialActivity(): Promise<FinancialActivityRecord[]> {
+  async getRecentFinancialActivity(
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
+  ): Promise<FinancialActivityRecord[]> {
+    if (refuseLiveOwnerMockAllTransactionsRead(session)) {
+      return [];
+    }
     return MOCK_RECENT_FINANCIAL_ACTIVITY.map((rec) => {
       const match = this.withdrawals.find((w) => w.reference === rec.reference);
       if (match) {
@@ -414,42 +557,89 @@ class MockAdminService implements IAdminService {
     });
   }
 
-  async getNotifications(businessName?: string): Promise<AdminNotification[]> {
-    if (businessName) {
-      return boNotificationService.getAdminNotifications();
+  async getNotifications(
+    businessName?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
+  ): Promise<AdminNotification[]> {
+    if (refuseLiveBaMockNotificationsRead(session)) {
+      return [];
     }
-    return tellerBudNotificationService.getAdminNotifications();
+    if (businessName) {
+      return boNotificationService.getAdminNotifications(session);
+    }
+    return tellerBudNotificationService.getAdminNotifications(session);
   }
 
   async getUserProfile(): Promise<AdminUserProfile> {
     return { ...SUPER_ADMIN_PROFILE };
   }
 
-  async markNotificationAsRead(id: string): Promise<void> {
+  async markNotificationAsRead(
+    id: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
+  ): Promise<void> {
+    if (refuseLiveBaMockNotificationsRead(session)) {
+      return;
+    }
     this.notifications = this.notifications.map((n) =>
       n.id === id ? { ...n, read: true } : n
     );
-    boNotificationService.markAsRead(id);
-    tellerBudNotificationService.markAsRead(id);
+    boNotificationService.markAsRead(id, session);
+    tellerBudNotificationService.markAsRead(id, 'Sililo Lubinda', session);
   }
 
-  async markAllNotificationsAsRead(businessName?: string): Promise<void> {
+  async markAllNotificationsAsRead(
+    businessName?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
+  ): Promise<void> {
+    if (refuseLiveBaMockNotificationsRead(session)) {
+      return;
+    }
     if (businessName) {
-      boNotificationService.markAllAsRead();
+      boNotificationService.markAllAsRead(undefined, session);
     } else {
       this.notifications = this.notifications.map((n) => ({ ...n, read: true }));
-      tellerBudNotificationService.markAllAsRead();
+      tellerBudNotificationService.markAllAsRead('Sililo Lubinda', session);
     }
   }
 
-  async getWithdrawalStatusSummary(): Promise<WithdrawalStatusSummary> {
+  async getWithdrawalStatusSummary(
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
+  ): Promise<WithdrawalStatusSummary> {
+    if (refuseLiveFirebaseMockWithdrawalRead(session)) {
+      return {
+        all: 0,
+        pendingReview: 0,
+        approved: 0,
+        processing: 0,
+        paid: 0,
+        rejected: 0,
+        cancelled: 0,
+      };
+    }
     return deriveWithdrawalStatusSummary(this.withdrawals);
   }
 
   async getCustomerWithdrawals(
     filters?: Partial<WithdrawalFilters>,
-    sort?: { field: WithdrawalSortField; direction: WithdrawalSortDirection }
+    sort?: { field: WithdrawalSortField; direction: WithdrawalSortDirection },
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
   ): Promise<{ items: CustomerWithdrawal[]; total: number; summary: WithdrawalStatusSummary }> {
+    if (refuseLiveFirebaseMockWithdrawalRead(session)) {
+      return {
+        items: [],
+        total: 0,
+        summary: {
+          all: 0,
+          pendingReview: 0,
+          approved: 0,
+          processing: 0,
+          paid: 0,
+          rejected: 0,
+          cancelled: 0,
+        },
+      };
+    }
     let result = [...this.withdrawals];
 
     if (filters) {
@@ -520,7 +710,13 @@ class MockAdminService implements IAdminService {
     };
   }
 
-  async getCustomerWithdrawalByReference(reference: string): Promise<CustomerWithdrawal | null> {
+  async getCustomerWithdrawalByReference(
+    reference: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
+  ): Promise<CustomerWithdrawal | null> {
+    if (refuseLiveFirebaseMockWithdrawalRead(session)) {
+      return null;
+    }
     const cleanRef = reference.trim().toLowerCase();
     const cleanDigits = reference.replace(/\D/g, '');
     const item = this.withdrawals.find(
@@ -532,8 +728,14 @@ class MockAdminService implements IAdminService {
     return item ? { ...item } : null;
   }
 
-  async getWithdrawalWalletPosition(reference: string): Promise<CustomerWalletPosition | null> {
-    const wdr = await this.getCustomerWithdrawalByReference(reference);
+  async getWithdrawalWalletPosition(
+    reference: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
+  ): Promise<CustomerWalletPosition | null> {
+    if (refuseLiveFirebaseMockWithdrawalRead(session)) {
+      return null;
+    }
+    const wdr = await this.getCustomerWithdrawalByReference(reference, session);
     if (!wdr) return null;
     return calculateWalletPosition(wdr);
   }
@@ -543,8 +745,14 @@ class MockAdminService implements IAdminService {
     newStatus: WithdrawalStatus,
     actor: string,
     expectedCurrentStatus?: WithdrawalStatus,
-    reason?: string
+    reason?: string,
+    session?: { authSource?: AuthSource } | null
   ): Promise<{ success: boolean; withdrawal: CustomerWithdrawal; error?: string }> {
+    const liveBlock = refuseLiveFirebaseMockFinancialMutation(session);
+    if (liveBlock) {
+      return { success: false, withdrawal: null as any, error: liveBlock.error };
+    }
+
     // Artificial latency for realistic async feeling
     await new Promise((res) => setTimeout(res, 400));
 
@@ -664,8 +872,26 @@ class MockAdminService implements IAdminService {
   async getCashFloatRequests(
     filters?: Partial<CashFloatFilters>,
     sort?: { field: CashFloatSortField; direction: CashFloatSortDirection },
-    businessName?: string
+    businessName?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
   ): Promise<{ items: CashFloatRequest[]; total: number; summary: CashFloatStatusSummary }> {
+    if (refuseLiveOwnerMockCashFloatRead(session)) {
+      return {
+        items: [],
+        total: 0,
+        summary: {
+          all: 0,
+          pendingReview: 0,
+          approved: 0,
+          processing: 0,
+          fulfilled: 0,
+          fulfilmentReported: 0,
+          completed: 0,
+          rejected: 0,
+          cancelled: 0,
+        },
+      };
+    }
     let result = [...this.cashFloatRequests];
 
     if (businessName) {
@@ -742,7 +968,13 @@ class MockAdminService implements IAdminService {
     };
   }
 
-  async getCashFloatRequestByReference(reference: string): Promise<CashFloatRequest | null> {
+  async getCashFloatRequestByReference(
+    reference: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
+  ): Promise<CashFloatRequest | null> {
+    if (refuseLiveOwnerMockCashFloatRead(session)) {
+      return null;
+    }
     const found = this.cashFloatRequests.find(
       (r) =>
         r.reference.toLowerCase() === reference.toLowerCase() ||
@@ -751,7 +983,23 @@ class MockAdminService implements IAdminService {
     return found ? { ...found } : null;
   }
 
-  async getCashFloatStatusSummary(businessName?: string): Promise<CashFloatStatusSummary> {
+  async getCashFloatStatusSummary(
+    businessName?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
+  ): Promise<CashFloatStatusSummary> {
+    if (refuseLiveOwnerMockCashFloatRead(session)) {
+      return {
+        all: 0,
+        pendingReview: 0,
+        approved: 0,
+        processing: 0,
+        fulfilled: 0,
+        fulfilmentReported: 0,
+        completed: 0,
+        rejected: 0,
+        cancelled: 0,
+      };
+    }
     const scoped = businessName
       ? this.cashFloatRequests.filter(
           (r) => r.businessName.toLowerCase() === businessName.toLowerCase()
@@ -768,8 +1016,22 @@ class MockAdminService implements IAdminService {
       reason?: string;
       manualReference?: string;
       internalNote?: string;
-    }
+    },
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
   ): Promise<{ success: boolean; request: CashFloatRequest; error?: string }> {
+    const cashFloatReadBlock = refuseLiveOwnerMockCashFloatRead(session);
+    if (cashFloatReadBlock) {
+      return {
+        success: false,
+        request: null as any,
+        error: cashFloatReadBlock.error,
+      };
+    }
+    const liveBlock = refuseLiveFirebaseMockFinancialMutation(session);
+    if (liveBlock) {
+      return { success: false, request: null as any, error: liveBlock.error };
+    }
+
     const index = this.cashFloatRequests.findIndex(
       (r) =>
         r.reference.toLowerCase() === reference.toLowerCase() ||
@@ -892,12 +1154,32 @@ class MockAdminService implements IAdminService {
       field: 'requestedAt',
       direction: 'desc',
     },
-    businessName?: string
+    businessName?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
   ): Promise<{
     items: AgentToAgentRequest[];
     total: number;
     summary: AgentToAgentStatusSummary;
   }> {
+    if (
+      refuseLiveOwnerMockAgentLiquidityRead(session) ||
+      refuseLiveSuperAdminMockAgentLiquidityRead(session)
+    ) {
+      return {
+        items: [],
+        total: 0,
+        summary: {
+          all: 0,
+          matching: 0,
+          agentMatched: 0,
+          inProgress: 0,
+          completed: 0,
+          noAgentAvailable: 0,
+          expired: 0,
+          cancelled: 0,
+        },
+      };
+    }
     let result = [...this.agentLiquidityRequests];
 
     // Scoping to business if Business Owner
@@ -1000,8 +1282,15 @@ class MockAdminService implements IAdminService {
 
   async getAgentLiquidityRequestByReference(
     reference: string,
-    businessScope?: string
+    businessScope?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
   ): Promise<AgentToAgentRequest | null> {
+    if (
+      refuseLiveOwnerMockAgentLiquidityRead(session) ||
+      refuseLiveSuperAdminMockAgentLiquidityRead(session)
+    ) {
+      return null;
+    }
     const term = reference.trim().toLowerCase();
     const found = this.agentLiquidityRequests.find(
       (r) =>
@@ -1024,7 +1313,25 @@ class MockAdminService implements IAdminService {
     return { ...found };
   }
 
-  async getAgentLiquidityStatusSummary(businessName?: string): Promise<AgentToAgentStatusSummary> {
+  async getAgentLiquidityStatusSummary(
+    businessName?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
+  ): Promise<AgentToAgentStatusSummary> {
+    if (
+      refuseLiveOwnerMockAgentLiquidityRead(session) ||
+      refuseLiveSuperAdminMockAgentLiquidityRead(session)
+    ) {
+      return {
+        all: 0,
+        matching: 0,
+        agentMatched: 0,
+        inProgress: 0,
+        completed: 0,
+        noAgentAvailable: 0,
+        expired: 0,
+        cancelled: 0,
+      };
+    }
     const scoped = businessName
       ? this.agentLiquidityRequests.filter(
           (r) =>
@@ -1046,12 +1353,30 @@ class MockAdminService implements IAdminService {
       field: 'transactionTime',
       direction: 'desc',
     },
-    businessIdOrName?: string
+    businessIdOrName?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
   ): Promise<{
     items: WalkInTransaction[];
     total: number;
     summary: WalkInStatusSummary;
   }> {
+    if (
+      refuseLiveOwnerMockWalkInRead(session) ||
+      refuseLiveSuperAdminMockWalkInRead(session)
+    ) {
+      return {
+        items: [],
+        total: 0,
+        summary: {
+          all: 0,
+          completed: 0,
+          processing: 0,
+          pending: 0,
+          failed: 0,
+          cancelled: 0,
+        },
+      };
+    }
     let result = [...this.walkInTransactions];
 
     // Scoping to business if Business Owner (matching by businessId or businessName)
@@ -1151,8 +1476,16 @@ class MockAdminService implements IAdminService {
   }
 
   async getWalkInTransactionByReference(
-    reference: string
+    reference: string,
+    _businessScope?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
   ): Promise<WalkInTransaction | null> {
+    if (
+      refuseLiveOwnerMockWalkInRead(session) ||
+      refuseLiveSuperAdminMockWalkInRead(session)
+    ) {
+      return null;
+    }
     const cleanRef = reference.trim().toLowerCase();
     const found = this.walkInTransactions.find(
       (t) => t.reference.toLowerCase() === cleanRef || t.id.toLowerCase() === cleanRef
@@ -1160,7 +1493,23 @@ class MockAdminService implements IAdminService {
     return found ? { ...found } : null;
   }
 
-  async getWalkInStatusSummary(businessIdOrName?: string): Promise<WalkInStatusSummary> {
+  async getWalkInStatusSummary(
+    businessIdOrName?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
+  ): Promise<WalkInStatusSummary> {
+    if (
+      refuseLiveOwnerMockWalkInRead(session) ||
+      refuseLiveSuperAdminMockWalkInRead(session)
+    ) {
+      return {
+        all: 0,
+        completed: 0,
+        processing: 0,
+        pending: 0,
+        failed: 0,
+        cancelled: 0,
+      };
+    }
     const scoped = businessIdOrName
       ? this.walkInTransactions.filter(
           (t) =>
@@ -1181,12 +1530,33 @@ class MockAdminService implements IAdminService {
       field: 'postedAt',
       direction: 'desc',
     },
-    businessScope?: string
+    businessScope?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
   ): Promise<{
     items: MobileMoneyTransaction[];
     total: number;
     summary: MobileMoneySummary;
   }> {
+    if (
+      refuseLiveOwnerMockMobileMoneyRead(session) ||
+      refuseLiveSuperAdminMockMobileMoneyRead(session)
+    ) {
+      return {
+        items: [],
+        total: 0,
+        summary: {
+          totalTransactions: 0,
+          totalAmount: 0,
+          serviceEarnings: 0,
+          total: 0,
+          pickup: 0,
+          walkIn: 0,
+          completed: 0,
+          pendingConfirmation: 0,
+          cancelledFailed: 0,
+        },
+      };
+    }
     return queryMobileMoneyTransactions(
       this.mobileMoneyTransactions,
       filters,
@@ -1195,14 +1565,36 @@ class MockAdminService implements IAdminService {
     );
   }
 
-  async getMobileMoneyKPIs(businessScope?: string, targetDate?: string): Promise<MobileMoneyKPIPeriods> {
+  async getMobileMoneyKPIs(
+    businessScope?: string,
+    targetDate?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
+  ): Promise<MobileMoneyKPIPeriods> {
+    if (
+      refuseLiveOwnerMockMobileMoneyRead(session) ||
+      refuseLiveSuperAdminMockMobileMoneyRead(session)
+    ) {
+      return {
+        todayCount: 0,
+        weekToDateCount: 0,
+        monthToDateCount: 0,
+        yearToDateCount: 0,
+      };
+    }
     return calculateMobileMoneyPeriodKPIs(this.mobileMoneyTransactions, businessScope, targetDate);
   }
 
   async getMobileMoneyTransactionByReference(
     reference: string,
-    businessScope?: string
+    businessScope?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
   ): Promise<MobileMoneyTransaction | null> {
+    if (
+      refuseLiveOwnerMockMobileMoneyRead(session) ||
+      refuseLiveSuperAdminMockMobileMoneyRead(session)
+    ) {
+      return null;
+    }
     const cleanRef = reference.trim().toLowerCase();
     const found = this.mobileMoneyTransactions.find(
       (t) =>
@@ -1235,8 +1627,22 @@ class MockAdminService implements IAdminService {
   async getAgents(
     filters?: Partial<AgentFilters>,
     sort?: { field: AgentSortField; direction: AgentSortDirection },
-    businessIdOrName?: string
+    businessIdOrName?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
   ): Promise<{ items: AgentRecord[]; total: number; summary: AgentStatusSummary }> {
+    if (refuseLiveOwnerMockAgentsRead(session)) {
+      return {
+        items: [],
+        total: 0,
+        summary: {
+          all: 0,
+          online: 0,
+          available: 0,
+          assigned: 0,
+          offline: 0,
+        },
+      };
+    }
     let result = [...this.agents];
 
     // 1. Mandatory Business ID Scoping Rule
@@ -1302,8 +1708,12 @@ class MockAdminService implements IAdminService {
 
   async getAgentById(
     id: string,
-    businessIdOrName?: string
+    businessIdOrName?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
   ): Promise<AgentRecord | null> {
+    if (refuseLiveOwnerMockAgentsRead(session)) {
+      return null;
+    }
     const cleanId = id.trim().toLowerCase();
     const found = this.agents.find(
       (a) => a.id.toLowerCase() === cleanId
@@ -1326,8 +1736,18 @@ class MockAdminService implements IAdminService {
   }
 
   async getAgentStatusSummary(
-    businessIdOrName?: string
+    businessIdOrName?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
   ): Promise<AgentStatusSummary> {
+    if (refuseLiveOwnerMockAgentsRead(session)) {
+      return {
+        all: 0,
+        online: 0,
+        available: 0,
+        assigned: 0,
+        offline: 0,
+      };
+    }
     const scoped = businessIdOrName
       ? this.agents.filter(
           (a) =>
@@ -1347,8 +1767,22 @@ class MockAdminService implements IAdminService {
 
   async getAttendanceRecords(
     filters?: Partial<AttendanceFilters>,
-    businessId?: string
+    businessId?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
   ): Promise<{ items: AttendanceRecord[]; total: number; metrics: AttendanceMetrics }> {
+    if (refuseLiveOwnerMockAttendanceRead(session)) {
+      return {
+        items: [],
+        total: 0,
+        metrics: {
+          totalAgents: 0,
+          checkedIn: 0,
+          checkedOut: 0,
+          notCheckedIn: 0,
+          noAttendanceRecord: 0,
+        },
+      };
+    }
     const fromDate = filters?.dateFrom;
     const toDate = filters?.dateTo;
     const defaultFilters: AttendanceFilters = {
@@ -1371,8 +1805,12 @@ class MockAdminService implements IAdminService {
 
   async getAttendanceRecordById(
     id: string,
-    businessId?: string
+    businessId?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
   ): Promise<AttendanceRecord | null> {
+    if (refuseLiveOwnerMockAttendanceRead(session)) {
+      return null;
+    }
     const found = this.attendanceRecords.find((r) => r.id === id || r.agentId === id);
     if (!found) return null;
     if (businessId && found.businessId !== businessId) return null;
@@ -1382,15 +1820,31 @@ class MockAdminService implements IAdminService {
   async getAttendanceMetrics(
     businessId?: string,
     dateFrom?: string,
-    dateTo?: string
+    dateTo?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
   ): Promise<AttendanceMetrics> {
+    if (refuseLiveOwnerMockAttendanceRead(session)) {
+      return {
+        totalAgents: 0,
+        checkedIn: 0,
+        checkedOut: 0,
+        notCheckedIn: 0,
+        noAttendanceRecord: 0,
+      };
+    }
     return deriveAttendanceMetrics(this.attendanceRecords, businessId, dateFrom, dateTo);
   }
 
   async checkInAgent(
     agentId: string,
-    checkInTime: string = '09:00 AM'
-  ): Promise<{ success: boolean; record?: AttendanceRecord }> {
+    checkInTime: string = '09:00 AM',
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
+  ): Promise<{ success: boolean; record?: AttendanceRecord; error?: string }> {
+    const liveBlock = refuseLiveOwnerMockMutation(session);
+    if (liveBlock) {
+      return { success: false, error: liveBlock.error };
+    }
+
     const recordIndex = this.attendanceRecords.findIndex(
       (r) => (r.agentId === agentId || r.id === agentId) && r.date === TODAY_DATE
     );
@@ -1430,8 +1884,22 @@ class MockAdminService implements IAdminService {
 
   async getEndOfDayRecords(
     filters?: Partial<EndOfDayFilters>,
-    businessId?: string
+    businessId?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
   ): Promise<{ items: EndOfDayRecord[]; total: number; metrics: EndOfDayMetrics }> {
+    if (refuseLiveOwnerMockAttendanceRead(session)) {
+      return {
+        items: [],
+        total: 0,
+        metrics: {
+          totalAgents: 0,
+          pendingSubmission: 0,
+          pendingReview: 0,
+          reconciled: 0,
+          exceptions: 0,
+        },
+      };
+    }
     const fromDate = filters?.dateFrom;
     const toDate = filters?.dateTo;
     const defaultFilters: EndOfDayFilters = {
@@ -1454,8 +1922,12 @@ class MockAdminService implements IAdminService {
 
   async getEndOfDayRecordByReference(
     reference: string,
-    businessId?: string
+    businessId?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
   ): Promise<EndOfDayRecord | null> {
+    if (refuseLiveOwnerMockAttendanceRead(session)) {
+      return null;
+    }
     const found = this.eodRecords.find(
       (r) => r.reference.toLowerCase() === reference.toLowerCase() || r.id === reference
     );
@@ -1467,13 +1939,29 @@ class MockAdminService implements IAdminService {
   async getEndOfDayMetrics(
     businessId?: string,
     dateFrom?: string,
-    dateTo?: string
+    dateTo?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
   ): Promise<EndOfDayMetrics> {
+    if (refuseLiveOwnerMockAttendanceRead(session)) {
+      return {
+        totalAgents: 0,
+        pendingSubmission: 0,
+        pendingReview: 0,
+        reconciled: 0,
+        exceptions: 0,
+      };
+    }
     return deriveEndOfDayMetrics(this.eodRecords, businessId, dateFrom, dateTo);
   }
 
-  async getBusinessProfile(businessId?: string): Promise<BusinessProfile | null> {
-    const targetId = businessId || 'BIZ-LUS-001';
+  async getBusinessProfile(
+    businessId?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
+  ): Promise<BusinessProfile | null> {
+    if (refuseLiveOwnerMockBusinessProfileRead(session)) {
+      return null;
+    }
+    const targetId = (businessId || '').trim() || 'BIZ-LUS-001';
     // Do not substitute another agency's demo profile for an unknown live TB-BIZ id.
     const profile =
       this.businessProfiles[targetId] ||
@@ -1500,10 +1988,26 @@ class MockAdminService implements IAdminService {
 
   async updateBusinessProfile(
     businessId: string,
-    updates: EditableBusinessProfileFields
+    updates: EditableBusinessProfileFields,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
   ): Promise<{ success: boolean; profile?: BusinessProfile; error?: string }> {
-    const targetId = businessId || 'BIZ-LUS-001';
-    const current = this.businessProfiles[targetId] || this.businessProfiles['BIZ-LUS-001'];
+    const liveProfileBlock = refuseLiveOwnerMockBusinessProfileRead(session);
+    if (liveProfileBlock) {
+      return { success: false, error: liveProfileBlock.error };
+    }
+    const liveMutationBlock = refuseLiveOwnerMockMutation(session);
+    if (liveMutationBlock) {
+      return liveMutationBlock;
+    }
+    const targetId = (businessId || '').trim();
+    if (!targetId) {
+      return {
+        success: false,
+        error: 'Business profile not found.',
+      };
+    }
+    // Never invent BIZ-LUS-001 for a missing/unknown id on update.
+    const current = this.businessProfiles[targetId];
     if (!current) {
       return { success: false, error: 'Business profile not found.' };
     }
@@ -1532,11 +2036,23 @@ class MockAdminService implements IAdminService {
   private globalWalletActivities: GlobalWalletActivity[] = [...MOCK_GLOBAL_WALLET_ACTIVITIES];
   private globalWalletLedger: GlobalWalletLedgerRecord[] = [...MOCK_GLOBAL_WALLET_LEDGER_RECORDS];
 
-  async getBusinessWallet(businessId?: string): Promise<BusinessWallet> {
+  async getBusinessWallet(
+    businessId?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
+  ): Promise<BusinessWallet | null> {
+    if (refuseLiveFirebaseMockBusinessWalletRead(session)) {
+      return null;
+    }
     return { ...this.businessWallet };
   }
 
-  async getBusinessWalletLedger(businessId?: string): Promise<BusinessWalletLedgerEntry[]> {
+  async getBusinessWalletLedger(
+    businessId?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
+  ): Promise<BusinessWalletLedgerEntry[]> {
+    if (refuseLiveFirebaseMockBusinessWalletRead(session)) {
+      return [];
+    }
     return this.globalWalletLedger.map((rec) => ({
       id: rec.id,
       reference: rec.reference,
@@ -1568,18 +2084,34 @@ class MockAdminService implements IAdminService {
     }));
   }
 
-  async getGlobalWalletLedgerRecords(businessId?: string): Promise<GlobalWalletLedgerRecord[]> {
+  async getGlobalWalletLedgerRecords(
+    businessId?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
+  ): Promise<GlobalWalletLedgerRecord[]> {
+    if (refuseLiveFirebaseMockBusinessWalletRead(session)) {
+      return [];
+    }
     return [...this.globalWalletLedger];
   }
 
-  async getGlobalWalletActivities(businessId?: string): Promise<GlobalWalletActivity[]> {
+  async getGlobalWalletActivities(
+    businessId?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
+  ): Promise<GlobalWalletActivity[]> {
+    if (refuseLiveFirebaseMockBusinessWalletRead(session)) {
+      return [];
+    }
     return [...this.globalWalletActivities];
   }
 
   async getGlobalWalletActivityById(
     idOrRef: string,
-    businessId?: string
+    businessId?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
   ): Promise<GlobalWalletActivity | null> {
+    if (refuseLiveFirebaseMockBusinessWalletRead(session)) {
+      return null;
+    }
     const clean = idOrRef.trim().toLowerCase();
     const found = this.globalWalletActivities.find(
       (a) => a.id.toLowerCase() === clean || a.reference.toLowerCase() === clean
@@ -1593,7 +2125,11 @@ class MockAdminService implements IAdminService {
     amount: number;
     actorName?: string;
     businessId?: string;
+    session?: { authSource?: AuthSource } | null;
   }): Promise<{ success: boolean; error?: string; activity?: GlobalWalletActivity }> {
+    const liveBlock = refuseLiveFirebaseMockFinancialMutation(params.session);
+    if (liveBlock) return liveBlock;
+
     if (params.amount <= 0) {
       return { success: false, error: 'Amount must be greater than zero.' };
     }
@@ -1653,12 +2189,18 @@ class MockAdminService implements IAdminService {
     return { success: true, activity: newActivity };
   }
 
-  async verifyFundingWebhook(reference: string): Promise<{
+  async verifyFundingWebhook(
+    reference: string,
+    session?: { authSource?: AuthSource } | null
+  ): Promise<{
     success: boolean;
     error?: string;
     wallet?: BusinessWallet;
     activity?: GlobalWalletActivity;
   }> {
+    const liveBlock = refuseLiveFirebaseMockFinancialMutation(session);
+    if (liveBlock) return liveBlock;
+
     const activity = this.globalWalletActivities.find((a) => a.reference === reference);
     if (!activity) {
       return { success: false, error: 'Activity record not found.' };
@@ -1770,6 +2312,7 @@ class MockAdminService implements IAdminService {
     reference: string;
     actorName?: string;
     businessId?: string;
+    session?: { authSource?: AuthSource } | null;
   }): Promise<{ success: boolean; error?: string; wallet?: BusinessWallet; activity?: GlobalWalletActivity }> {
     const submitRes = await this.submitGlobalWalletFunding({
       provider: params.provider,
@@ -1777,12 +2320,13 @@ class MockAdminService implements IAdminService {
       amount: params.amount,
       actorName: params.actorName,
       businessId: params.businessId,
+      session: params.session,
     });
     if (!submitRes.success || !submitRes.activity) {
       return { success: false, error: submitRes.error };
     }
     // Instant confirmation
-    return this.verifyFundingWebhook(submitRes.activity.reference);
+    return this.verifyFundingWebhook(submitRes.activity.reference, params.session);
   }
 
   async submitGlobalWalletWithdrawal(params: {
@@ -1791,7 +2335,11 @@ class MockAdminService implements IAdminService {
     amount: number;
     actorName?: string;
     businessId?: string;
+    session?: { authSource?: AuthSource } | null;
   }): Promise<{ success: boolean; error?: string; activity?: GlobalWalletActivity }> {
+    const liveBlock = refuseLiveFirebaseMockFinancialMutation(params.session);
+    if (liveBlock) return liveBlock;
+
     if (params.amount <= 0) {
       return { success: false, error: 'Amount must be greater than zero.' };
     }
@@ -1864,12 +2412,18 @@ class MockAdminService implements IAdminService {
     return { success: true, activity: newActivity };
   }
 
-  async markWithdrawalAsPaid(reference: string): Promise<{
+  async markWithdrawalAsPaid(
+    reference: string,
+    session?: { authSource?: AuthSource } | null
+  ): Promise<{
     success: boolean;
     error?: string;
     wallet?: BusinessWallet;
     activity?: GlobalWalletActivity;
   }> {
+    const liveBlock = refuseLiveFirebaseMockFinancialMutation(session);
+    if (liveBlock) return liveBlock;
+
     const activity = this.globalWalletActivities.find((a) => a.reference === reference);
     if (!activity) {
       return { success: false, error: 'Withdrawal record not found.' };
@@ -1998,6 +2552,7 @@ class MockAdminService implements IAdminService {
     amount: number;
     actorName?: string;
     businessId?: string;
+    session?: { authSource?: AuthSource } | null;
   }): Promise<{ success: boolean; error?: string; withdrawalReference?: string }> {
     const submitRes = await this.submitGlobalWalletWithdrawal(params);
     if (!submitRes.success || !submitRes.activity) {
@@ -2018,13 +2573,32 @@ class MockAdminService implements IAdminService {
 
   async getBusinessTransactions(
     filters?: Partial<BusinessTransactionFilters>,
-    businessId?: string
+    businessId?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
   ): Promise<{
     items: BusinessTransactionRecord[];
     total: number;
     summary: BusinessTransactionStatusCounts;
     totalValue: number;
   }> {
+    if (
+      refuseLiveOwnerMockAllTransactionsRead(session) ||
+      refuseLiveSuperAdminMockAllTransactionsRead(session)
+    ) {
+      return {
+        items: [],
+        total: 0,
+        summary: {
+          all: 0,
+          completed: 0,
+          processing: 0,
+          pending: 0,
+          failed: 0,
+          cancelled: 0,
+        },
+        totalValue: 0,
+      };
+    }
     const targetBusiness = (businessId || 'BIZ-LUS-001').toLowerCase();
     
     // Base transactions strictly belonging to this business
@@ -2102,8 +2676,15 @@ class MockAdminService implements IAdminService {
 
   async getBusinessTransactionByReference(
     reference: string,
-    businessId?: string
+    businessId?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
   ): Promise<BusinessTransactionRecord | null> {
+    if (
+      refuseLiveOwnerMockAllTransactionsRead(session) ||
+      refuseLiveSuperAdminMockAllTransactionsRead(session)
+    ) {
+      return null;
+    }
     const cleanRef = reference.trim().toLowerCase();
     const targetBusiness = (businessId || 'BIZ-LUS-001').toLowerCase();
 
@@ -2118,13 +2699,37 @@ class MockAdminService implements IAdminService {
 
   async getChargesAndCommissions(
     filters?: Partial<ChargeCommissionFilters>,
-    businessId?: string
+    businessId?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
   ): Promise<{
     items: ChargeCommissionRecord[];
     total: number;
     summary: ChargeCommissionSummary;
     tabCounts: ChargeCommissionTabCounts;
   }> {
+    if (
+      refuseLiveOwnerMockAllTransactionsRead(session) ||
+      refuseLiveOwnerMockChargesRead(session) ||
+      refuseLiveSuperAdminMockChargesRead(session)
+    ) {
+      return {
+        items: [],
+        total: 0,
+        summary: {
+          totalCharges: 0,
+          totalCommissions: 0,
+          netWalletImpact: 0,
+          currentWalletBalance: 0,
+        },
+        tabCounts: {
+          all: 0,
+          charges: 0,
+          commissions: 0,
+          pending: 0,
+          completed: 0,
+        },
+      };
+    }
     const targetBusiness = (businessId || 'BIZ-LUS-001').toLowerCase();
 
     // Base records scoped strictly to business
@@ -2217,8 +2822,16 @@ class MockAdminService implements IAdminService {
 
   async getChargeOrCommissionByReference(
     reference: string,
-    businessId?: string
+    businessId?: string,
+    session?: Pick<AuthenticatedUser, 'role' | 'authSource'> | null
   ): Promise<ChargeCommissionRecord | null> {
+    if (
+      refuseLiveOwnerMockAllTransactionsRead(session) ||
+      refuseLiveOwnerMockChargesRead(session) ||
+      refuseLiveSuperAdminMockChargesRead(session)
+    ) {
+      return null;
+    }
     const cleanRef = reference.trim().toLowerCase();
     const targetBusiness = (businessId || 'BIZ-LUS-001').toLowerCase();
 

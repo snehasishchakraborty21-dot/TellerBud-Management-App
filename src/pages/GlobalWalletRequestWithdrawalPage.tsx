@@ -18,13 +18,20 @@ import { GlobalWalletActivity, BusinessWallet } from '../types/admin';
 import { adminService } from '../services/adminService';
 import { useAuth } from '../context/AuthContext';
 import { formatZMW } from '../utils/formatters';
+import {
+  isLiveFirebaseSession,
+  LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE,
+  LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE,
+} from '../auth/liveFinancialSession';
 
 export const GlobalWalletRequestWithdrawalPage: React.FC = () => {
   const navigate = useNavigate();
   const { currentUser } = useAuth();
+  const liveFirebaseSession = isLiveFirebaseSession(currentUser);
+  const [liveBlockMessage, setLiveBlockMessage] = useState<string | null>(null);
 
   const [wallet, setWallet] = useState<BusinessWallet | null>(null);
-  const [isLoadingWallet, setIsLoadingWallet] = useState(true);
+  const [isLoadingWallet, setIsLoadingWallet] = useState(!liveFirebaseSession);
 
   // Form State
   const [provider, setProvider] = useState<'MTN Mobile Money' | 'Airtel Money'>('MTN Mobile Money');
@@ -39,13 +46,18 @@ export const GlobalWalletRequestWithdrawalPage: React.FC = () => {
 
   const phoneInputRef = useRef<HTMLInputElement>(null);
 
-  // Load wallet data
+  // Load wallet data (demo only)
   useEffect(() => {
+    if (liveFirebaseSession) {
+      setWallet(null);
+      setIsLoadingWallet(false);
+      return;
+    }
     let isMounted = true;
     const loadWalletData = async () => {
       try {
         const businessId = currentUser?.businessId || 'BIZ-LUS-001';
-        const w = await adminService.getBusinessWallet(businessId);
+        const w = await adminService.getBusinessWallet(businessId, currentUser);
         if (isMounted) {
           setWallet(w);
           setIsLoadingWallet(false);
@@ -64,12 +76,39 @@ export const GlobalWalletRequestWithdrawalPage: React.FC = () => {
       isMounted = false;
       unsubscribe();
     };
-  }, [currentUser]);
+  }, [currentUser, liveFirebaseSession]);
 
-  // Focus on phone input on mount
+  // Focus on phone input on mount (demo form only)
   useEffect(() => {
+    if (liveFirebaseSession) return;
     phoneInputRef.current?.focus();
-  }, []);
+  }, [liveFirebaseSession]);
+
+  if (liveFirebaseSession) {
+    return (
+      <div className="w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
+          <h1 className="text-base font-bold text-[#102025]">
+            Global Wallet withdrawal unavailable
+          </h1>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            {LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE}
+          </p>
+          <p className="text-xs text-gray-600 leading-relaxed">
+            {LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE} No mock balance or
+            success payout record is shown for a blocked action.
+          </p>
+          <Link
+            to="/business-owner/wallets/global-wallet"
+            className="inline-flex items-center gap-2 text-xs font-semibold text-[#0D93AA]"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Back to Global Wallet
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   const availableBalance = wallet?.currentBalance ?? 164350.0;
   const amountVal = parseFloat(amountStr) || 0;
@@ -100,7 +139,13 @@ export const GlobalWalletRequestWithdrawalPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormSubmitted(true);
+    setLiveBlockMessage(null);
     if (!canProceed) return;
+
+    if (liveFirebaseSession) {
+      setLiveBlockMessage(LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE);
+      return;
+    }
 
     setIsSubmitting(true);
     try {
@@ -109,10 +154,13 @@ export const GlobalWalletRequestWithdrawalPage: React.FC = () => {
         destinationNumber: `+260${phoneDigits}`,
         amount: amountVal,
         actorName: currentUser?.fullName || 'Chileshe Mwamba',
+        session: currentUser,
       });
 
       if (res.success && res.activity) {
         setSubmittedActivity(res.activity);
+      } else if (res.error) {
+        setLiveBlockMessage(res.error);
       }
     } catch (err) {
       console.error('Failed to submit withdrawal request:', err);
@@ -123,11 +171,21 @@ export const GlobalWalletRequestWithdrawalPage: React.FC = () => {
 
   const handleSimulatePayout = async () => {
     if (!submittedActivity) return;
+    setLiveBlockMessage(null);
+    if (liveFirebaseSession) {
+      setLiveBlockMessage(LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE);
+      return;
+    }
     setIsSimulatingPayout(true);
     try {
-      const res = await adminService.markWithdrawalAsPaid(submittedActivity.reference);
+      const res = await adminService.markWithdrawalAsPaid(
+        submittedActivity.reference,
+        currentUser
+      );
       if (res.success && res.activity) {
         setSubmittedActivity(res.activity);
+      } else if (res.error) {
+        setLiveBlockMessage(res.error);
       }
     } catch (err) {
       console.error('Failed to simulate payout:', err);
@@ -165,8 +223,22 @@ export const GlobalWalletRequestWithdrawalPage: React.FC = () => {
         </div>
       </div>
 
+      {(liveFirebaseSession || liveBlockMessage) && (
+        <div className="flex items-start gap-2.5 p-4 rounded-xl border border-amber-200 bg-amber-50 text-amber-950 text-sm">
+          <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+          <p className="font-medium leading-relaxed">
+            {liveBlockMessage ||
+              'Request Withdrawal and Mark as Paid are not available in the live portal. These prototype actions only exist in local demo sessions and are not connected to Firebase.'}
+          </p>
+        </div>
+      )}
+
       {/* 2. Main Page Content: Submission Confirmed State OR Full Form */}
-      {submittedActivity ? (
+      {liveFirebaseSession ? (
+        <div className="w-full max-w-4xl mx-auto bg-white border border-slate-200 rounded-2xl shadow-sm p-8 text-sm text-slate-600">
+          Withdrawal submission stays disabled until a live Global Wallet payout callable exists.
+        </div>
+      ) : submittedActivity ? (
         /* CONFIRMATION / PAYOUT SIMULATION STATE */
         <div className="w-full max-w-4xl mx-auto bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden p-6 sm:p-8 space-y-6">
           {/* Status Header Banner */}

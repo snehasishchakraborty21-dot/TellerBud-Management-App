@@ -41,6 +41,8 @@ export interface Store {
   physicalAddress?: string;
   location?: string;
   status: StoreStatus;
+  /** Live Firebase optimistic concurrency version when known. */
+  version?: number;
   createdAt: string;
   createdBy: string;
   updatedAt: string;
@@ -54,6 +56,8 @@ export interface Booth {
   boothName: string;
   boothNumber: string;
   status: BoothStatus;
+  /** Live Firebase optimistic concurrency version when known. */
+  version?: number;
   createdAt: string;
   createdBy: string;
   updatedAt: string;
@@ -73,6 +77,13 @@ export interface OrgUser {
   status: OrgUserStatus;
   storeId?: string;
   boothId?: string;
+  /** Live staff assignment concurrency token (Firebase Owner path). */
+  assignmentVersion?: number;
+  /** Live Agent profile concurrency token (Firebase Owner path). */
+  profileVersion?: number | null;
+  /** Live Agent Auth provisioning flag (Firebase Owner path). */
+  authProvisioned?: boolean;
+  passcodeSet?: boolean;
   lastActiveAt?: string;
   createdAt: string;
   createdBy: string;
@@ -141,6 +152,8 @@ export interface Device {
   decommissionReason?: string;
   decommissionedAt?: string;
   decommissionedBy?: string;
+  /** Live Super Admin decommission actor id (Firebase). */
+  decommissionedByAdminId?: string;
   // Maintenance context
   currentMaintenanceRecordId?: string;
   maintenanceReason?: string;

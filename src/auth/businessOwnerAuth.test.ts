@@ -90,6 +90,7 @@ describe('mapBusinessOwnerAuthError', () => {
   it('maps invalid credentials and throttling codes', () => {
     expect(mapBusinessOwnerAuthError({ code: 'functions/unauthenticated' })).toMatchObject({
       kind: 'invalid_credentials',
+      message: 'The email or passcode is incorrect.',
     });
     expect(
       mapBusinessOwnerAuthError({ code: 'functions/resource-exhausted' })
@@ -107,7 +108,7 @@ describe('mapBusinessOwnerAuthError', () => {
       code: 'functions/invalid-argument',
       message: 'bad passcode secret-value customToken=abc',
     });
-    expect(mapped.message).toBe('Invalid Business Owner ID or passcode.');
+    expect(mapped.message).toBe('The email or passcode is incorrect.');
     expect(mapped.message.toLowerCase()).not.toContain('customtoken');
     expect(mapped.message.toLowerCase()).not.toContain('secret-value');
     expect(mapped.message).not.toContain('abc');

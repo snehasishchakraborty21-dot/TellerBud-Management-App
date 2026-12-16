@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ShieldCheck,
   Building2,
+  UserCog,
   Tablet,
   ArrowRight,
   ArrowLeft,
@@ -25,13 +26,35 @@ import {
 import {
   getPostAuthLandingPath,
   isBusinessOwnerPortalEnabled,
+  isDemoUiEnabled,
 } from '../config/productionSafety';
+import { isFirebaseClientConfigured } from '../lib/firebase';
+import {
+  clearBusinessAdminPasscodeSignOut,
+  isValidBusinessAdminLoginPasscode,
+  isValidBusinessAdminLoginPhone,
+  peekBusinessAdminPasscodeSignOut,
+} from '../auth/businessAdminAuth';
 
 function portalQueryForRole(role: UserRole): string {
   if (role === 'super_admin') return 'admin';
   if (role === 'business_owner') return 'business-owner';
+  if (role === 'business_admin') return 'business-admin';
   if (role === 'executive') return 'executive';
   return 'admin';
+}
+
+/** Live Owner: email + 6-digit passcode. Demo Owner (no Firebase): public ID. */
+function isLiveOwnerEmailPasscodePortal(role: UserRole | null): boolean {
+  return role === 'business_owner' && isFirebaseClientConfigured();
+}
+
+function isBusinessIdPasscodePortal(
+  role: UserRole | null
+): role is 'business_owner' | 'business_admin' {
+  if (role === 'business_admin') return true;
+  // Demo-only Owner still uses TB-BOO public ID when Firebase is not configured.
+  return role === 'business_owner' && !isFirebaseClientConfigured();
 }
 
 export const LoginPage: React.FC = () => {
@@ -59,6 +82,7 @@ export const LoginPage: React.FC = () => {
   const [awaitingEmailVerification, setAwaitingEmailVerification] =
     useState<boolean>(false);
   const [inboxMessage, setInboxMessage] = useState<string | null>(null);
+  const [baPasscodeNotice, setBaPasscodeNotice] = useState<string | null>(null);
   const [isResendingVerification, setIsResendingVerification] =
     useState<boolean>(false);
   const [executivePhone, setExecutivePhone] = useState<string>('+260');
@@ -74,6 +98,36 @@ export const LoginPage: React.FC = () => {
     resetExecutivePhoneSignIn();
   };
 
+  // One-time BA passcode-change notice after sign-out (never from URL query).
+  // If the shared Staff Directory guard already sent the session to another
+  // portal, follow the armed handoff back to Business Admin sign-in.
+  useEffect(() => {
+    const state = location.state as { baPasscodeNotice?: unknown } | null;
+    const stateNotice =
+      state && typeof state.baPasscodeNotice === 'string'
+        ? state.baPasscodeNotice.trim()
+        : '';
+    const handoffNotice = peekBusinessAdminPasscodeSignOut()?.trim() ?? '';
+    const notice = stateNotice || handoffNotice;
+    if (!notice) return;
+    setBaPasscodeNotice(notice);
+    const portal = new URLSearchParams(location.search).get('portal');
+    if (portal !== 'business-admin') {
+      navigate(
+        { pathname: '/login', search: '?portal=business-admin' },
+        { replace: true, state: { baPasscodeNotice: notice } }
+      );
+      return;
+    }
+    clearBusinessAdminPasscodeSignOut();
+    if (stateNotice) {
+      navigate(
+        { pathname: location.pathname, search: location.search },
+        { replace: true, state: {} }
+      );
+    }
+  }, [location.state, location.pathname, location.search, navigate]);
+
   // Sync URL search params with portal role
   useEffect(() => {
     const portalParam = searchParams.get('portal');
@@ -83,19 +137,25 @@ export const LoginPage: React.FC = () => {
       setSelectedLoginRole('super_admin');
     } else if (portalParam === 'business-owner' && businessOwnerEnabled) {
       setSelectedLoginRole('business_owner');
-    } else if (portalParam === 'business-owner' && !businessOwnerEnabled) {
-      // Production: Business Owner portal disabled — force Admin sign-in.
+    } else if (portalParam === 'business-admin' && businessOwnerEnabled) {
+      setSelectedLoginRole('business_admin');
+    } else if (
+      (portalParam === 'business-owner' || portalParam === 'business-admin') &&
+      !businessOwnerEnabled
+    ) {
+      // Portal flag off: do not force Owner — fall back to Admin sign-in.
       setSelectedLoginRole('super_admin');
       setSearchParams({ portal: 'admin' }, { replace: true });
       return;
     } else if (!businessOwnerEnabled) {
-      // Production: skip portal picker — Admin default (Executive via ?portal=executive).
+      // Portal flag off: Admin default (Executive via ?portal=executive).
       setSelectedLoginRole('super_admin');
       if (portalParam !== 'admin') {
         setSearchParams({ portal: 'admin' }, { replace: true });
         return;
       }
     } else {
+      // Default /login: portal picker (Admin + Business Owner; BA / Executive remain).
       setSelectedLoginRole(null);
     }
     setEmail('');
@@ -108,12 +168,25 @@ export const LoginPage: React.FC = () => {
     resetExecutivePhoneSignIn();
   }, [searchParams, setSelectedLoginRole, setSearchParams, businessOwnerEnabled, resetExecutivePhoneSignIn]);
 
-  // Validation for email (Admin) or Business Owner ID
+  // Validation for email (Admin / live Owner) or Business Admin / demo Owner ID
   const isInputValid = (val: string): boolean => {
-    if (selectedLoginRole === 'business_owner') {
+    if (selectedLoginRole === 'business_admin') {
+      return isValidBusinessAdminLoginPhone(val);
+    }
+    if (isBusinessIdPasscodePortal(selectedLoginRole)) {
       return val.trim().length >= 3;
     }
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val.trim());
+  };
+
+  const isPasscodeValid = (val: string): boolean => {
+    if (isLiveOwnerEmailPasscodePortal(selectedLoginRole)) {
+      return /^\d{6}$/.test(val);
+    }
+    if (selectedLoginRole === 'business_admin') {
+      return isValidBusinessAdminLoginPasscode(val);
+    }
+    return val.trim().length > 0;
   };
 
   const executivePhoneNormalized = normalizeExecutivePhoneE164(executivePhone);
@@ -124,7 +197,7 @@ export const LoginPage: React.FC = () => {
     selectedLoginRole !== null &&
     selectedLoginRole !== 'executive' &&
     isInputValid(email) &&
-    password.trim().length > 0;
+    isPasscodeValid(password);
 
   const handleSelectPortal = (role: UserRole) => {
     setEmail('');
@@ -259,22 +332,15 @@ export const LoginPage: React.FC = () => {
 
     const result = await login(email, password, selectedLoginRole);
 
-    if (selectedLoginRole === 'business_owner') {
-      // Never keep the Owner passcode in the form after a submit attempt.
+    if (isBusinessIdPasscodePortal(selectedLoginRole)) {
+      // Never keep Owner / BA passcode in the form after a submit attempt.
       setPassword('');
     }
 
+    // Email/password submit never applies to Executive (isFormValid excludes it;
+    // Executive uses verifyExecutivePhoneCode). selectedLoginRole is narrowed here.
     if (result.success) {
       setAwaitingEmailVerification(false);
-      if (selectedLoginRole === 'executive') {
-        navigate(
-          resolveExecutivePostLoginPath(
-            (location.state as { from?: unknown } | null)?.from
-          ),
-          { replace: true }
-        );
-        return;
-      }
       navigate(getPostAuthLandingPath(selectedLoginRole), { replace: true });
       return;
     }
@@ -296,9 +362,11 @@ export const LoginPage: React.FC = () => {
       result.error ||
         (selectedLoginRole === 'super_admin'
           ? 'Invalid administrator email or password.'
-          : selectedLoginRole === 'executive'
-            ? 'This account is not authorised for the Executive tablet portal.'
-            : 'Invalid Business Owner ID or passcode.')
+          : selectedLoginRole === 'business_admin'
+            ? 'Invalid Business Admin phone or passcode.'
+            : isLiveOwnerEmailPasscodePortal(selectedLoginRole)
+              ? 'The email or passcode is incorrect.'
+              : 'Invalid Business Owner ID or passcode.')
     );
   };
 
@@ -393,7 +461,7 @@ export const LoginPage: React.FC = () => {
               <div
                 className={`grid grid-cols-1 gap-5 md:gap-6 w-full items-stretch ${
                   businessOwnerEnabled
-                    ? 'md:grid-cols-3'
+                    ? 'md:grid-cols-2 xl:grid-cols-4'
                     : 'md:grid-cols-2 max-w-3xl mx-auto'
                 }`}
               >
@@ -478,7 +546,7 @@ export const LoginPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Card 3: Business Owner (development only) */}
+                {/* Card 3: Business Owner */}
                 {businessOwnerEnabled && (
                 <div
                   id="portal-card-business-owner"
@@ -524,10 +592,48 @@ export const LoginPage: React.FC = () => {
                 </div>
                 )}
 
+                {/* Card 4: Business Admin */}
+                {businessOwnerEnabled && (
+                <div
+                  id="portal-card-business-admin"
+                  role="button"
+                  tabIndex={0}
+                  aria-label="Business Admin: Day-to-day business operations. Click to open Business Admin Sign-In."
+                  onClick={() => handleSelectPortal('business_admin')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleSelectPortal('business_admin');
+                    }
+                  }}
+                  className="group relative w-full h-full min-h-[180px] sm:min-h-[195px] md:min-h-[205px] bg-white border border-gray-200/90 hover:border-[#0D93AA] rounded-2xl p-6 sm:p-7 flex flex-col justify-between shadow-xs hover:shadow-lg hover:-translate-y-1 transition-all duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D93AA] focus-visible:ring-offset-2"
+                >
+                  <div>
+                    <div className="w-11 h-11 rounded-xl bg-cyan-50/90 border border-cyan-100 text-[#0D93AA] flex items-center justify-center mb-3.5 transition-colors group-hover:bg-[#0D93AA] group-hover:text-white group-hover:border-[#0D93AA]">
+                      <UserCog className="w-5.5 h-5.5 transition-colors" />
+                    </div>
+                    <h2 className="text-base sm:text-lg font-bold text-[#102025] tracking-tight group-hover:text-[#0D93AA] transition-colors">
+                      Business Admin
+                    </h2>
+                    <p className="text-xs sm:text-sm text-gray-600 mt-1 leading-relaxed">
+                      Day-to-day business operations for provisioned Admins
+                    </p>
+                  </div>
+                  <div className="pt-3.5 mt-4 flex items-center justify-between border-t border-gray-100">
+                    <span className="text-xs font-semibold text-gray-500 group-hover:text-[#0D93AA] transition-colors">
+                      Continue to Admin Portal
+                    </span>
+                    <div className="w-7 h-7 rounded-lg bg-gray-50 group-hover:bg-cyan-50 text-gray-400 group-hover:text-[#0D93AA] flex items-center justify-center transition-all group-hover:translate-x-0.5">
+                      <ArrowRight className="w-4 h-4" />
+                    </div>
+                  </div>
+                </div>
+                )}
+
               </div>
 
-              {/* Website Registration Entry Point (development only) */}
-              {businessOwnerEnabled && (
+              {/* Website registration entry — demo / local only (blocked in production hosting). */}
+              {isDemoUiEnabled() && (
               <div className="mt-5 text-center">
                 <button
                   type="button"
@@ -552,7 +658,9 @@ export const LoginPage: React.FC = () => {
                 ? 'TellerBud Admin Sign-In'
                 : selectedLoginRole === 'executive'
                   ? 'TellerBud Executive Sign-In'
-                  : 'Business Owner Sign-In'
+                  : selectedLoginRole === 'business_admin'
+                    ? 'Business Admin Sign-In'
+                    : 'Business Owner Sign-In'
             }
             className="w-full max-w-md mx-auto px-4 py-4 sm:py-6 animate-in fade-in duration-200 shrink-0"
           >
@@ -601,6 +709,11 @@ export const LoginPage: React.FC = () => {
                       <Tablet className="w-3 h-3 text-[#0D93AA]" />
                       <span>Executive Portal</span>
                     </>
+                  ) : selectedLoginRole === 'business_admin' ? (
+                    <>
+                      <UserCog className="w-3 h-3 text-[#0D93AA]" />
+                      <span>Business Admin Portal</span>
+                    </>
                   ) : (
                     <>
                       <Building2 className="w-3 h-3 text-[#0D93AA]" />
@@ -617,16 +730,33 @@ export const LoginPage: React.FC = () => {
                     ? 'TellerBud Admin Sign-In'
                     : selectedLoginRole === 'executive'
                       ? 'TellerBud Executive Sign-In'
-                      : 'Business Owner Sign-In'}
+                      : selectedLoginRole === 'business_admin'
+                        ? 'Business Admin Sign-In'
+                        : 'Business Owner Sign-In'}
                 </h2>
                 <p className="text-xs text-gray-600 mt-1 leading-relaxed">
                   {selectedLoginRole === 'super_admin'
                     ? 'Enter administrator credentials to access platform operations.'
                     : selectedLoginRole === 'executive'
                       ? 'Sign in with your provisioned Executive Firebase phone identity. Access requires tellerbudRole executive.'
-                      : 'Enter your Business Owner ID and passcode to manage business, agents and transactions.'}
+                      : selectedLoginRole === 'business_admin'
+                        ? 'Enter your Zambia phone number and the passcode created by your Business Owner. Access requires a confirmed Business Admin session.'
+                        : isLiveOwnerEmailPasscodePortal(selectedLoginRole)
+                          ? 'Enter your application email and six-digit passcode to manage business, agents and transactions.'
+                          : 'Enter your Business Owner ID and passcode to manage business, agents and transactions.'}
                 </p>
               </div>
+
+              {/* One-time BA passcode notice after self-service change */}
+              {baPasscodeNotice && selectedLoginRole === 'business_admin' && (
+                <div
+                  role="status"
+                  className="mb-4 p-3 bg-cyan-50 border border-cyan-100 rounded-xl flex items-start gap-2.5 text-xs font-medium text-[#0B7F93]"
+                >
+                  <Lock className="w-4 h-4 text-[#0D93AA] shrink-0 mt-0.5" />
+                  <span>{baPasscodeNotice}</span>
+                </div>
+              )}
 
               {/* Error Alert */}
               {errorMessage && (
@@ -847,25 +977,43 @@ export const LoginPage: React.FC = () => {
                     htmlFor="login-email"
                     className="block text-[10.5px] font-bold text-gray-700 uppercase tracking-wider mb-1"
                   >
-                    {selectedLoginRole === 'business_owner'
-                      ? 'Business Owner ID'
-                      : 'Email Address'}
+                    {isLiveOwnerEmailPasscodePortal(selectedLoginRole)
+                      ? 'Email Address'
+                      : selectedLoginRole === 'business_owner'
+                        ? 'Business Owner ID'
+                        : selectedLoginRole === 'business_admin'
+                          ? 'Phone Number'
+                          : 'Email Address'}
                   </label>
                   <div className="relative">
                     <Mail className="w-4 h-4 text-gray-400 absolute left-3.5 top-3 pointer-events-none" />
                     <input
                       id="login-email"
-                      type={selectedLoginRole === 'business_owner' ? 'text' : 'email'}
+                      type={
+                        selectedLoginRole === 'business_admin'
+                          ? 'tel'
+                          : isBusinessIdPasscodePortal(selectedLoginRole)
+                            ? 'text'
+                            : 'email'
+                      }
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder={
-                        selectedLoginRole === 'business_owner'
-                          ? 'TB-BOO-000001'
-                          : 'name@domain.com'
+                        isLiveOwnerEmailPasscodePortal(selectedLoginRole)
+                          ? 'owner@business.com'
+                          : selectedLoginRole === 'business_owner'
+                            ? 'TB-BOO-000001'
+                            : selectedLoginRole === 'business_admin'
+                              ? '+260XXXXXXXXX'
+                              : 'name@domain.com'
                       }
                       required
                       autoComplete={
-                        selectedLoginRole === 'business_owner' ? 'username' : 'email'
+                        selectedLoginRole === 'business_admin'
+                          ? 'tel'
+                          : isBusinessIdPasscodePortal(selectedLoginRole)
+                            ? 'username'
+                            : 'email'
                       }
                       className="w-full pl-10 pr-3.5 py-2 bg-gray-50/70 border border-gray-200 rounded-xl text-sm text-[#102025] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D93AA]/30 focus:border-[#0D93AA] transition-all font-medium placeholder:text-gray-400"
                     />
@@ -878,7 +1026,10 @@ export const LoginPage: React.FC = () => {
                     htmlFor="login-password"
                     className="block text-[10.5px] font-bold text-gray-700 uppercase tracking-wider mb-1"
                   >
-                    {selectedLoginRole === 'business_owner' ? 'Passcode' : 'Password'}
+                    {isBusinessIdPasscodePortal(selectedLoginRole) ||
+                    isLiveOwnerEmailPasscodePortal(selectedLoginRole)
+                      ? 'Passcode'
+                      : 'Password'}
                   </label>
                   <div className="relative">
                     <Lock className="w-4 h-4 text-gray-400 absolute left-3.5 top-3 pointer-events-none" />
@@ -886,8 +1037,31 @@ export const LoginPage: React.FC = () => {
                       id="login-password"
                       type={showPassword ? 'text' : 'password'}
                       value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••"
+                      onChange={(e) =>
+                        setPassword(
+                          isLiveOwnerEmailPasscodePortal(selectedLoginRole)
+                            ? e.target.value.replace(/\D/g, '').slice(0, 6)
+                            : e.target.value
+                        )
+                      }
+                      placeholder={
+                        isLiveOwnerEmailPasscodePortal(selectedLoginRole)
+                          ? '••••••'
+                          : '••••••••'
+                      }
+                      inputMode={
+                        isLiveOwnerEmailPasscodePortal(selectedLoginRole) ||
+                        selectedLoginRole === 'business_admin'
+                          ? 'numeric'
+                          : undefined
+                      }
+                      maxLength={
+                        isLiveOwnerEmailPasscodePortal(selectedLoginRole)
+                          ? 6
+                          : selectedLoginRole === 'business_admin'
+                            ? 12
+                            : undefined
+                      }
                       required
                       autoComplete="current-password"
                       className="w-full pl-10 pr-10 py-2 bg-gray-50/70 border border-gray-200 rounded-xl text-sm text-[#102025] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D93AA]/30 focus:border-[#0D93AA] transition-all font-medium placeholder:text-gray-400"
@@ -946,7 +1120,9 @@ export const LoginPage: React.FC = () => {
                         Sign In as{' '}
                         {selectedLoginRole === 'super_admin'
                           ? 'TellerBud Admin'
-                          : 'Business Owner'}
+                          : selectedLoginRole === 'business_admin'
+                            ? 'Business Admin'
+                            : 'Business Owner'}
                       </span>
                     )}
                   </button>

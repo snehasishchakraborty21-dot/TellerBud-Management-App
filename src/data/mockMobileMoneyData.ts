@@ -1129,6 +1129,7 @@ const normalizedDatedTransactions: MobileMoneyTransaction[] = DATED_MOBILE_MONEY
 
 // Helper function to generate realistic, deterministic historical transactions for 2026
 function generateHistorical2026Transactions(): MobileMoneyTransaction[] {
+  if (MOCK_BUSINESSES.length === 0) return [];
   const generated: MobileMoneyTransaction[] = [];
   const agents = [
     { id: 'TB-AGT-1024', name: 'Kelvin Phiri', phone: '+260 97 234 5678' },

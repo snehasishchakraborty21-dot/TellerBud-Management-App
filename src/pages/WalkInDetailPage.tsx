@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useParams, useNavigate, Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Calendar,
@@ -18,6 +18,22 @@ import { WalkInTransaction } from '../types/admin';
 import { WalkInStatusBadge } from '../components/walk-in/WalkInStatusBadge';
 import { WalkInTypeBadge } from '../components/walk-in/WalkInTypeBadge';
 import { formatZMW } from '../config/appConfig';
+import { OwnerWalkInDetailPanel } from '../components/walk-in/OwnerWalkInDetailPanel';
+import { BusinessAdminWalkInDetailPanel } from '../components/walk-in/BusinessAdminWalkInDetailPanel';
+import { WalkInActivityDetailPanel } from '../components/walk-in/WalkInActivityDetailPanel';
+import { getBusinessOwnerWalkInRecord } from '../services/businessOwnerWalkInService';
+import { mapBusinessOwnerWalkInError } from '../auth/businessOwnerWalkIn';
+import { getBusinessAdminWalkInRecord } from '../services/businessAdminWalkInService';
+import { mapBusinessAdminWalkInError } from '../auth/businessAdminWalkIn';
+import {
+  LIVE_ADMIN_WALK_IN_SCOPE_LABEL,
+  mapAdminWalkInError,
+} from '../auth/adminWalkIn';
+import { getAdminWalkInRecord } from '../services/adminWalkInService';
+import type { BusinessOwnerWalkInRecordView } from '../types/businessOwnerWalkIn';
+import type { BusinessAdminWalkInRecordView } from '../types/businessAdminWalkIn';
+import type { AdminWalkInRecordView } from '../types/adminWalkIn';
+import { isLiveFirebaseBusinessAdminSession } from '../auth/liveOwnerSession';
 
 const getVendorDisplayName = (vendor?: string): string => {
   if (!vendor || vendor === '—') return '—';
@@ -56,6 +72,211 @@ const getVendorDisplayName = (vendor?: string): string => {
 };
 
 export const WalkInDetailPage: React.FC = () => {
+  const { currentUser } = useAuth();
+  const liveOwnerWalkIn =
+    currentUser?.role === 'business_owner' &&
+    currentUser.authSource === 'firebase';
+  const liveSaWalkIn =
+    currentUser?.role === 'super_admin' &&
+    currentUser.authSource === 'firebase';
+
+  if (isLiveFirebaseBusinessAdminSession(currentUser)) {
+    return <LiveBaWalkInDetailPage />;
+  }
+
+  if (liveOwnerWalkIn) {
+    return <LiveOwnerWalkInDetailPage />;
+  }
+
+  if (liveSaWalkIn) {
+    return <LiveAdminWalkInDetailPage />;
+  }
+
+  return <DemoWalkInDetailPage />;
+};
+
+/** Live Business Admin: getBusinessAdminWalkInRecord only — never Owner/SA/demo. */
+const LiveBaWalkInDetailPage: React.FC = () => {
+  const { reference } = useParams<{ reference: string }>();
+  const navigate = useNavigate();
+  const [record, setRecord] = useState<BusinessAdminWalkInRecordView | null>(
+    null
+  );
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const detailRequestIdRef = useRef(0);
+
+  const loadRecord = useCallback(async () => {
+    const requestId = ++detailRequestIdRef.current;
+    if (!reference) {
+      setRecord(null);
+      setError('Walk-In activity was not found for this Business Admin.');
+      setLoading(false);
+      setIsRefreshing(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await getBusinessAdminWalkInRecord(reference);
+      if (requestId !== detailRequestIdRef.current) return;
+      setRecord(res.record);
+    } catch (err) {
+      if (requestId !== detailRequestIdRef.current) return;
+      // Missing/foreign/stale: never substitute a demo row.
+      setRecord(null);
+      setError(mapBusinessAdminWalkInError(err).message);
+    } finally {
+      if (requestId === detailRequestIdRef.current) {
+        setLoading(false);
+        setIsRefreshing(false);
+      }
+    }
+  }, [reference]);
+
+  useEffect(() => {
+    document.title = 'Walk-In Activity Detail | TellerBud';
+    detailRequestIdRef.current += 1;
+    setRecord(null);
+    void loadRecord();
+  }, [loadRecord]);
+
+  return (
+    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+      <BusinessAdminWalkInDetailPanel
+        record={record}
+        loading={loading}
+        error={error}
+        isRefreshing={isRefreshing}
+        onBack={() => navigate('/business-owner/walk-in-transactions')}
+        onRefresh={() => {
+          setIsRefreshing(true);
+          void loadRecord();
+        }}
+      />
+    </div>
+  );
+};
+
+const LiveOwnerWalkInDetailPage: React.FC = () => {
+  const { reference } = useParams<{ reference: string }>();
+  const navigate = useNavigate();
+  const [record, setRecord] = useState<BusinessOwnerWalkInRecordView | null>(
+    null
+  );
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const loadRecord = useCallback(async () => {
+    if (!reference) {
+      setRecord(null);
+      setError('Walk-In activity was not found for this Business Owner.');
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await getBusinessOwnerWalkInRecord(reference);
+      setRecord(res.record);
+    } catch (err) {
+      setRecord(null);
+      setError(mapBusinessOwnerWalkInError(err).message);
+    } finally {
+      setLoading(false);
+      setIsRefreshing(false);
+    }
+  }, [reference]);
+
+  useEffect(() => {
+    document.title = 'Walk-In Activity Detail | TellerBud';
+    void loadRecord();
+  }, [loadRecord]);
+
+  return (
+    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+      <OwnerWalkInDetailPanel
+        record={record}
+        loading={loading}
+        error={error}
+        isRefreshing={isRefreshing}
+        onBack={() => navigate('/business-owner/walk-in-transactions')}
+        onRefresh={() => {
+          setIsRefreshing(true);
+          void loadRecord();
+        }}
+      />
+    </div>
+  );
+};
+
+const LiveAdminWalkInDetailPage: React.FC = () => {
+  const { reference } = useParams<{ reference: string }>();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const businessId = (searchParams.get('businessId') || '').trim();
+  const [record, setRecord] = useState<AdminWalkInRecordView | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const loadRecord = useCallback(async () => {
+    if (!reference || !businessId) {
+      setRecord(null);
+      setError(
+        !businessId
+          ? 'Select a Business before opening Walk-In detail.'
+          : 'Walk-In activity was not found.'
+      );
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await getAdminWalkInRecord({
+        businessId,
+        walkInId: reference,
+      });
+      setRecord(res.record);
+    } catch (err) {
+      setRecord(null);
+      setError(mapAdminWalkInError(err).message);
+    } finally {
+      setLoading(false);
+      setIsRefreshing(false);
+    }
+  }, [reference, businessId]);
+
+  useEffect(() => {
+    document.title = 'Walk-In Activity Detail | TellerBud';
+    void loadRecord();
+  }, [loadRecord]);
+
+  return (
+    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+      <WalkInActivityDetailPanel
+        record={record}
+        loading={loading}
+        error={error}
+        isRefreshing={isRefreshing}
+        scopeLabel={LIVE_ADMIN_WALK_IN_SCOPE_LABEL}
+        labelUnavailableNames
+        unavailableFallback="This Walk-In record was not found for the selected Business, or cannot be shown from the allowlisted Super Admin read."
+        onBack={() => navigate('/super-admin/walk-in-transactions')}
+        onRefresh={() => {
+          setIsRefreshing(true);
+          void loadRecord();
+        }}
+      />
+    </div>
+  );
+};
+
+/** Local/demo Walk-In detail. Live Firebase Owner/SA never mount this tree. */
+const DemoWalkInDetailPage: React.FC = () => {
   const { reference } = useParams<{ reference: string }>();
   const navigate = useNavigate();
   const { currentUser } = useAuth();
@@ -71,7 +292,7 @@ export const WalkInDetailPage: React.FC = () => {
 
     setIsLoading(true);
     adminService
-      .getWalkInTransactionByReference(reference)
+      .getWalkInTransactionByReference(reference, undefined, currentUser)
       .then((tx) => {
         // Enforce business owner data scope check
         if (

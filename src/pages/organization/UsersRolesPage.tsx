@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   UserCog,
   Plus,
@@ -26,20 +26,250 @@ import {
   Mail,
   User as UserIcon,
   Trash2,
+  RefreshCw,
 } from 'lucide-react';
+import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { isLiveFirebaseBusinessAdminSession } from '../../auth/liveOwnerSession';
+import { BusinessAdminStaffMonitor } from '../../components/organization/BusinessAdminStaffMonitor';
+import { BusinessAdminStaffDetailPanel } from '../../components/organization/BusinessAdminStaffDetailPanel';
 import { organizationService } from '../../services/organizationService';
-import { OrgUser, StoreWithStats, BoothWithDetails, OrgUserStatus } from '../../types/organization';
+import {
+  assignBusinessStaffToBooth,
+  createBusinessStaff,
+  listAllBusinessStaff,
+  provisionBusinessAdminAuth,
+  provisionBusinessAgentAuth,
+  unassignBusinessStaffFromBooth,
+} from '../../services/businessStaffService';
+import { listAllBusinessStores } from '../../services/businessStoresService';
+import { listAllBusinessBooths } from '../../services/businessBoothsService';
+import {
+  canOwnerEditAgentStaff,
+  canOwnerEditBusinessAdminStaff,
+  canOwnerResetAgentPasscode,
+  canOwnerResetBusinessAdminPasscode,
+  mapBusinessStaffError,
+  mapProvisionAgentAuthError,
+  mapProvisionBusinessAdminAuthError,
+  ownerAgentStatusAction,
+  ownerBusinessAdminStatusAction,
+  validateStaffPasscodeForRole,
+} from '../../auth/businessStaff';
+import { normalizeBusinessAdminLoginPhone } from '../../auth/businessAdminAuth';
+import {
+  OrgUser,
+  StoreWithStats,
+  BoothWithDetails,
+  OrgUserStatus,
+  StoreStatus,
+  BoothStatus,
+} from '../../types/organization';
+import type {
+  BusinessStaffListItem,
+  MutateStaffAssignmentResponse,
+  StaffAssignmentCountsDelta,
+} from '../../types/businessStaff';
+import {
+  AGENT_PASSCODE_DIGIT_COUNT,
+  MAX_BUSINESS_ADMIN_PASSCODE_DIGITS,
+  MIN_BUSINESS_ADMIN_PASSCODE_DIGITS,
+} from '../../types/businessStaff';
+import type { BusinessStoreListItem } from '../../types/businessStores';
+import type { BusinessBoothListItem } from '../../types/businessBooths';
 import { UserRole } from '../../types/auth';
+import { OwnerEditAgentModal } from '../../components/organization/OwnerEditAgentModal';
+import { OwnerAgentStatusModal } from '../../components/organization/OwnerAgentStatusModal';
+import { OwnerResetAgentPasscodeModal } from '../../components/organization/OwnerResetAgentPasscodeModal';
+import { OwnerEditBusinessAdminModal } from '../../components/organization/OwnerEditBusinessAdminModal';
+import { OwnerBusinessAdminStatusModal } from '../../components/organization/OwnerBusinessAdminStatusModal';
+import { OwnerResetBusinessAdminPasscodeModal } from '../../components/organization/OwnerResetBusinessAdminPasscodeModal';
+
+function mapLiveStaffToOrgUser(
+  staff: BusinessStaffListItem,
+  businessId: string
+): OrgUser {
+  return {
+    id: staff.staffId,
+    businessId,
+    firstName: staff.firstName,
+    lastName: staff.lastName,
+    username: staff.username,
+    email: staff.email,
+    phone: staff.phone || undefined,
+    role: staff.role as UserRole,
+    passcodeHash: '',
+    status: (staff.status as OrgUserStatus) || 'Active',
+    storeId: staff.storeId || undefined,
+    boothId: staff.boothId || undefined,
+    assignmentVersion: staff.assignmentVersion,
+    profileVersion: staff.profileVersion,
+    authProvisioned: staff.authProvisioned,
+    passcodeSet: staff.passcodeSet,
+    createdAt: staff.createdAt || '',
+    createdBy: '',
+    updatedAt: staff.createdAt || '',
+    updatedBy: '',
+  };
+}
+
+/** Convert roster OrgUser into Owner mutate modal staff DTO. */
+function orgUserToStaffItem(u: OrgUser): BusinessStaffListItem {
+  return {
+    staffId: u.id,
+    firstName: u.firstName,
+    lastName: u.lastName,
+    username: u.username,
+    email: u.email,
+    phone: u.phone || null,
+    role: u.role,
+    status: u.status,
+    storeId: u.storeId || null,
+    boothId: u.boothId || null,
+    assignmentVersion: u.assignmentVersion ?? 0,
+    profileVersion:
+      u.profileVersion === undefined ? null : u.profileVersion,
+    passcodeSet: u.passcodeSet === true,
+    authProvisioned: u.authProvisioned === true,
+    createdAt: u.createdAt || null,
+  };
+}
+
+function mapLiveStoreForStaffPage(
+  store: BusinessStoreListItem,
+  businessId: string
+): StoreWithStats {
+  return {
+    id: store.storeId,
+    businessId,
+    storeName: store.storeName,
+    storeNumber: store.storeNumber,
+    storeCode: store.storeCode,
+    cityId: store.cityId || undefined,
+    cityName: store.cityName || undefined,
+    province: store.province || undefined,
+    physicalAddress: store.physicalAddress || undefined,
+    status: (store.status as StoreStatus) || 'Active',
+    createdAt: store.createdAt || '',
+    createdBy: '',
+    updatedAt: store.createdAt || '',
+    updatedBy: '',
+    boothCount: store.boothCount,
+    assignedStaffCount: store.assignedStaffCount,
+    assignedDeviceCount: store.assignedDeviceCount,
+  };
+}
+
+function mapLiveBoothForStaffPage(
+  booth: BusinessBoothListItem,
+  businessId: string
+): BoothWithDetails {
+  return {
+    id: booth.boothId,
+    businessId,
+    storeId: booth.storeId,
+    boothName: booth.boothName,
+    boothNumber: booth.boothNumber,
+    status: (booth.status as BoothStatus) || 'Active',
+    createdAt: booth.createdAt || '',
+    createdBy: '',
+    updatedAt: booth.createdAt || '',
+    updatedBy: '',
+    storeName: booth.storeName || '',
+    assignedStaffNames: booth.assignedStaffNames,
+    assignedStaffIds: booth.assignedStaffIds,
+    assignedDeviceNames: booth.assignedDeviceNames,
+    assignedDeviceIds: booth.assignedDeviceIds,
+  };
+}
+
+const EMPTY_CREATE_FORM = {
+  firstName: '',
+  lastName: '',
+  username: '',
+  email: '',
+  phone: '',
+  role: 'agent' as 'business_admin' | 'agent',
+  passcode: '',
+  storeId: '',
+  boothId: '',
+  status: 'Active' as OrgUserStatus,
+};
 
 export const UsersRolesPage: React.FC = () => {
   const { currentUser } = useAuth();
+  const { staffId } = useParams<{ staffId?: string }>();
+  const navigate = useNavigate();
+
+  // Live Firebase BA: BA staff callables only — never mount demo users.
+  if (isLiveFirebaseBusinessAdminSession(currentUser)) {
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
+        {staffId ? (
+          <BusinessAdminStaffDetailPanel
+            staffId={staffId}
+            onBack={() => navigate('/business-owner/organization/users')}
+          />
+        ) : (
+          <BusinessAdminStaffMonitor />
+        )}
+      </div>
+    );
+  }
+
+  return <UsersRolesPageBody />;
+};
+
+const UsersRolesPageBody: React.FC = () => {
+  const { currentUser } = useAuth();
   const isBusinessOwner = currentUser?.role === 'business_owner';
   const isBusinessAdmin = currentUser?.role === 'business_admin';
+  const liveOwnerStaff =
+    currentUser?.role === 'business_owner' &&
+    currentUser.authSource === 'firebase';
+  const sessionKey = `${currentUser?.uid || ''}|${currentUser?.businessId || ''}|${currentUser?.authSource || ''}`;
+  const sessionKeyRef = useRef(sessionKey);
+  sessionKeyRef.current = sessionKey;
+  const liveStaffRequestIdRef = useRef(0);
+  const liveCatalogRequestIdRef = useRef(0);
 
   const [users, setUsers] = useState<OrgUser[]>([]);
   const [stores, setStores] = useState<StoreWithStats[]>([]);
   const [booths, setBooths] = useState<BoothWithDetails[]>([]);
+  const [isLoadingStaff, setIsLoadingStaff] = useState(false);
+  const [staffLoadError, setStaffLoadError] = useState<string | null>(null);
+  const [refreshFailedAfterCreate, setRefreshFailedAfterCreate] =
+    useState(false);
+  const [refreshFailedAfterAssignment, setRefreshFailedAfterAssignment] =
+    useState(false);
+  const [refreshFailedAfterProvision, setRefreshFailedAfterProvision] =
+    useState(false);
+  const [isRetryRefreshingStaff, setIsRetryRefreshingStaff] = useState(false);
+  const [showProvisionModal, setShowProvisionModal] = useState(false);
+  const [provisionTargetUser, setProvisionTargetUser] =
+    useState<OrgUser | null>(null);
+  const [provisionFormError, setProvisionFormError] = useState<string | null>(
+    null
+  );
+  const [isSubmittingProvision, setIsSubmittingProvision] = useState(false);
+  const [isSubmittingCreate, setIsSubmittingCreate] = useState(false);
+  const [createFormError, setCreateFormError] = useState<string | null>(null);
+  const [createPhoneError, setCreatePhoneError] = useState<string | null>(null);
+  const [isSubmittingAssign, setIsSubmittingAssign] = useState(false);
+  const [assignFormError, setAssignFormError] = useState<string | null>(null);
+  const [expectedAssignmentVersion, setExpectedAssignmentVersion] =
+    useState(0);
+  const [isLoadingAssignCatalog, setIsLoadingAssignCatalog] = useState(false);
+  const [showUnassignModal, setShowUnassignModal] = useState(false);
+  const [unassignTargetUser, setUnassignTargetUser] = useState<OrgUser | null>(
+    null
+  );
+  const [unassignReason, setUnassignReason] = useState('');
+  const [unassignFormError, setUnassignFormError] = useState<string | null>(
+    null
+  );
+  const [isSubmittingUnassign, setIsSubmittingUnassign] = useState(false);
+  const [expectedUnassignVersion, setExpectedUnassignVersion] = useState(0);
 
   // Roles & Permissions Info Modal
   const [showRolesInfoModal, setShowRolesInfoModal] = useState(false);
@@ -51,22 +281,26 @@ export const UsersRolesPage: React.FC = () => {
 
   // Modals state
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [createForm, setCreateForm] = useState({
-    firstName: '',
-    lastName: '',
-    username: '',
-    email: '',
-    phone: '',
-    role: 'agent' as 'business_admin' | 'agent',
-    passcode: '',
-    storeId: '',
-    boothId: '',
-    status: 'Active' as OrgUserStatus,
-  });
+  const [createForm, setCreateForm] = useState({ ...EMPTY_CREATE_FORM });
   const [showPasscodeText, setShowPasscodeText] = useState(false);
 
   // View User Modal
   const [viewTargetUser, setViewTargetUser] = useState<OrgUser | null>(null);
+
+  // Live Owner Agent mutate modals (Firebase callables only)
+  const [ownerEditAgent, setOwnerEditAgent] = useState<OrgUser | null>(null);
+  const [ownerStatusAgent, setOwnerStatusAgent] = useState<OrgUser | null>(
+    null
+  );
+  const [ownerPasscodeAgent, setOwnerPasscodeAgent] = useState<OrgUser | null>(
+    null
+  );
+  const [ownerEditBusinessAdmin, setOwnerEditBusinessAdmin] =
+    useState<OrgUser | null>(null);
+  const [ownerStatusBusinessAdmin, setOwnerStatusBusinessAdmin] =
+    useState<OrgUser | null>(null);
+  const [ownerPasscodeBusinessAdmin, setOwnerPasscodeBusinessAdmin] =
+    useState<OrgUser | null>(null);
 
   // Edit User Modal
   const [showEditModal, setShowEditModal] = useState(false);
@@ -118,20 +352,174 @@ export const UsersRolesPage: React.FC = () => {
 
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
-  const loadData = () => {
+  const clearCreatePasscode = useCallback(() => {
+    setCreateForm((prev) => ({ ...prev, passcode: '' }));
+    setShowPasscodeText(false);
+  }, []);
+
+  const closeCreateModal = useCallback(() => {
+    if (isSubmittingCreate) return;
+    setShowCreateModal(false);
+    setCreateFormError(null);
+    setCreatePhoneError(null);
+    clearCreatePasscode();
+    setCreateForm({ ...EMPTY_CREATE_FORM });
+  }, [isSubmittingCreate, clearCreatePasscode]);
+
+  const loadLiveAssignmentCatalog = useCallback(
+    async (quiet = false) => {
+      if (!currentUser?.businessId) return false;
+      const requestId = ++liveCatalogRequestIdRef.current;
+      const keyAtStart = sessionKeyRef.current;
+      const isCurrent = () =>
+        requestId === liveCatalogRequestIdRef.current &&
+        keyAtStart === sessionKeyRef.current;
+      if (!quiet) setIsLoadingAssignCatalog(true);
+      try {
+        const storeRows = await listAllBusinessStores({ status: 'Active' });
+        if (!isCurrent()) return false;
+        const mappedStores = storeRows.map((row) =>
+          mapLiveStoreForStaffPage(row, currentUser.businessId!)
+        );
+        const boothPages = await Promise.all(
+          storeRows.map((store) =>
+            listAllBusinessBooths({
+              storeId: store.storeId,
+              status: 'Active',
+            })
+          )
+        );
+        if (!isCurrent()) return false;
+        const mappedBooths = boothPages
+          .flat()
+          .map((row) =>
+            mapLiveBoothForStaffPage(row, currentUser.businessId!)
+          );
+        setStores(mappedStores);
+        setBooths(mappedBooths);
+        return true;
+      } catch {
+        return false;
+      } finally {
+        if (!quiet && isCurrent()) setIsLoadingAssignCatalog(false);
+      }
+    },
+    [currentUser?.businessId]
+  );
+
+  const loadLiveStaff = useCallback(
+    async (quiet = false) => {
+      if (!currentUser?.businessId) return false;
+      const requestId = ++liveStaffRequestIdRef.current;
+      const keyAtStart = sessionKeyRef.current;
+      const isCurrent = () =>
+        requestId === liveStaffRequestIdRef.current &&
+        keyAtStart === sessionKeyRef.current;
+      if (!quiet) {
+        setIsLoadingStaff(true);
+        setStaffLoadError(null);
+      }
+      try {
+        const rows = await listAllBusinessStaff();
+        if (!isCurrent()) return false;
+        setUsers(
+          rows.map((row) =>
+            mapLiveStaffToOrgUser(row, currentUser.businessId!)
+          )
+        );
+        setStaffLoadError(null);
+        setRefreshFailedAfterCreate(false);
+        setRefreshFailedAfterAssignment(false);
+        setRefreshFailedAfterProvision(false);
+        return true;
+      } catch (err) {
+        if (!quiet && isCurrent()) {
+          setStaffLoadError(mapBusinessStaffError(err).message);
+        }
+        return false;
+      } finally {
+        if (!quiet && isCurrent()) setIsLoadingStaff(false);
+      }
+    },
+    [currentUser?.businessId]
+  );
+
+  const applyAssignmentCounts = useCallback(
+    (counts: StaffAssignmentCountsDelta) => {
+      setStores((prev) =>
+        prev.map((store) => {
+          if (
+            counts.previousStoreId &&
+            store.id === counts.previousStoreId &&
+            counts.previousStoreAssignedStaffCount !== null
+          ) {
+            return {
+              ...store,
+              assignedStaffCount: counts.previousStoreAssignedStaffCount,
+            };
+          }
+          if (
+            counts.storeId &&
+            store.id === counts.storeId &&
+            counts.storeAssignedStaffCount !== null
+          ) {
+            return {
+              ...store,
+              assignedStaffCount: counts.storeAssignedStaffCount,
+            };
+          }
+          return store;
+        })
+      );
+    },
+    []
+  );
+
+  const applyAssignmentResult = useCallback(
+    (result: MutateStaffAssignmentResponse) => {
+      if (!currentUser?.businessId) return;
+      const mapped = mapLiveStaffToOrgUser(
+        result.staff,
+        currentUser.businessId
+      );
+      setUsers((prev) => {
+        const without = prev.filter((u) => u.id !== mapped.id);
+        return [...without, mapped].sort((a, b) => a.id.localeCompare(b.id));
+      });
+      applyAssignmentCounts(result.counts);
+    },
+    [currentUser?.businessId, applyAssignmentCounts]
+  );
+
+  const loadMockData = useCallback(() => {
     if (!currentUser) return;
     setUsers(organizationService.getUsers(currentUser));
     setStores(organizationService.getStores(currentUser));
     setBooths(organizationService.getBooths(currentUser));
-  };
+    setStaffLoadError(null);
+    setIsLoadingStaff(false);
+  }, [currentUser]);
 
   useEffect(() => {
-    loadData();
+    if (!currentUser) return;
+    if (liveOwnerStaff) {
+      void loadLiveStaff();
+      void loadLiveAssignmentCatalog();
+      return;
+    }
+    loadMockData();
     const unsubscribe = organizationService.subscribe(() => {
-      loadData();
+      loadMockData();
     });
     return () => unsubscribe();
-  }, [currentUser]);
+  }, [
+    currentUser,
+    liveOwnerStaff,
+    sessionKey,
+    loadLiveStaff,
+    loadLiveAssignmentCatalog,
+    loadMockData,
+  ]);
 
   // Click outside to close action menu
   useEffect(() => {
@@ -197,13 +585,148 @@ export const UsersRolesPage: React.FC = () => {
     (u) => u.role === 'agent' && u.status === 'Active' && Boolean(u.storeId) && Boolean(u.boothId)
   ).length;
 
-  // Handlers
-  const handleCreateUser = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!currentUser) return;
-    setFeedback(null);
+  const handleRetryStaffRefresh = async () => {
+    if (!liveOwnerStaff || isRetryRefreshingStaff) return;
+    setIsRetryRefreshingStaff(true);
+    try {
+      const ok = await loadLiveStaff(true);
+      const catalogOk = await loadLiveAssignmentCatalog(true);
+      if (ok) {
+        setRefreshFailedAfterCreate(false);
+        setRefreshFailedAfterAssignment(false);
+        setRefreshFailedAfterProvision(false);
+        setFeedback({
+          type: 'success',
+          message: catalogOk
+            ? 'Staff directory refreshed.'
+            : 'Staff directory refreshed. Store and Booth counts may still need a retry.',
+        });
+      } else {
+        setFeedback({
+          type: 'error',
+          message:
+            'Refresh failed. Retry refresh without repeating the write.',
+        });
+      }
+    } finally {
+      setIsRetryRefreshingStaff(false);
+    }
+  };
 
-    // Validation for agents: store & booth required
+  const createBaPhoneNormalized =
+    createForm.role === 'business_admin'
+      ? normalizeBusinessAdminLoginPhone(createForm.phone)
+      : null;
+  const createBaPhoneBlocksSubmit =
+    createForm.role === 'business_admin' && !createBaPhoneNormalized;
+  const createPhoneFieldMessage =
+    createPhoneError ||
+    (createForm.role === 'business_admin' &&
+    createForm.phone.trim() &&
+    !createBaPhoneNormalized
+      ? 'Enter a valid Zambia mobile number (+260 followed by 9 digits).'
+      : null);
+
+  // Handlers
+  const handleCreateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser || isSubmittingCreate) return;
+    setFeedback(null);
+    setCreateFormError(null);
+    setCreatePhoneError(null);
+
+    if (createForm.role === 'business_admin') {
+      const normalizedPhone = normalizeBusinessAdminLoginPhone(createForm.phone);
+      if (!normalizedPhone) {
+        setCreatePhoneError(
+          createForm.phone.trim()
+            ? 'Enter a valid Zambia mobile number (+260 followed by 9 digits).'
+            : 'Zambia mobile number is required for Business Admin.'
+        );
+        return;
+      }
+    }
+
+    if (liveOwnerStaff) {
+      const passcodeError = validateStaffPasscodeForRole(
+        createForm.role,
+        createForm.passcode
+      );
+      if (passcodeError) {
+        setCreateFormError(passcodeError);
+        return;
+      }
+      if (!createForm.firstName.trim() || !createForm.lastName.trim()) {
+        setCreateFormError('First name and last name are required.');
+        return;
+      }
+      if (!createForm.email.trim()) {
+        setCreateFormError('Email is required.');
+        return;
+      }
+
+      const normalizedBaPhone =
+        createForm.role === 'business_admin'
+          ? normalizeBusinessAdminLoginPhone(createForm.phone)
+          : null;
+
+      setIsSubmittingCreate(true);
+      try {
+        const { staff } = await createBusinessStaff({
+          firstName: createForm.firstName,
+          lastName: createForm.lastName,
+          email: createForm.email,
+          role: createForm.role,
+          passcode: createForm.passcode,
+          ...(createForm.username.trim()
+            ? { username: createForm.username.trim() }
+            : {}),
+          ...(createForm.role === 'business_admin' && normalizedBaPhone
+            ? { phone: normalizedBaPhone }
+            : createForm.phone.trim()
+              ? { phone: createForm.phone.trim() }
+              : {}),
+        });
+        const mapped = mapLiveStaffToOrgUser(
+          staff,
+          currentUser.businessId || ''
+        );
+        setUsers((prev) => {
+          const without = prev.filter((u) => u.id !== mapped.id);
+          return [...without, mapped].sort((a, b) =>
+            a.id.localeCompare(b.id)
+          );
+        });
+        clearCreatePasscode();
+        setShowCreateModal(false);
+        setCreateForm({ ...EMPTY_CREATE_FORM });
+        setCreateFormError(null);
+        setCreatePhoneError(null);
+        setFeedback({
+          type: 'success',
+          message:
+            createForm.role === 'business_admin'
+              ? `Staff ${staff.firstName} ${staff.lastName} (${staff.staffId}) created. Provision Business Admin Access when ready.`
+              : `Staff ${staff.firstName} ${staff.lastName} (${staff.staffId}) created as Unassigned. Use Assign Booth or Provision Agent Account when ready.`,
+        });
+
+        const refreshed = await loadLiveStaff(true);
+        if (!refreshed) {
+          setRefreshFailedAfterCreate(true);
+          setFeedback({
+            type: 'success',
+            message: `Staff ${staff.firstName} ${staff.lastName} (${staff.staffId}) created as Unassigned, but directory refresh failed. Retry refresh without creating again.`,
+          });
+        }
+      } catch (err) {
+        setCreateFormError(mapBusinessStaffError(err).message);
+      } finally {
+        setIsSubmittingCreate(false);
+      }
+      return;
+    }
+
+    // Validation for agents: store & booth required (mock path only)
     if (createForm.role === 'agent' && (!createForm.storeId || !createForm.boothId)) {
       setFeedback({
         type: 'error',
@@ -212,7 +735,7 @@ export const UsersRolesPage: React.FC = () => {
       return;
     }
 
-    // Passcode minimum length check
+    // Passcode minimum length check (mock path)
     if (!createForm.passcode || createForm.passcode.length < 5) {
       setFeedback({
         type: 'error',
@@ -226,12 +749,17 @@ export const UsersRolesPage: React.FC = () => {
       createForm.username.trim() ||
       `${createForm.firstName.trim().toLowerCase()}.${createForm.lastName.trim().toLowerCase()}`;
 
+    const mockPhone =
+      createForm.role === 'business_admin'
+        ? normalizeBusinessAdminLoginPhone(createForm.phone) || ''
+        : createForm.phone;
+
     const res = organizationService.createUser(currentUser, {
       firstName: createForm.firstName,
       lastName: createForm.lastName,
       username: resolvedUsername,
       email: createForm.email,
-      phone: createForm.phone,
+      phone: mockPhone,
       role: createForm.role,
       passcode: createForm.passcode,
       storeId: createForm.role === 'agent' ? createForm.storeId : undefined,
@@ -249,21 +777,29 @@ export const UsersRolesPage: React.FC = () => {
       message: `User ${createForm.firstName} ${createForm.lastName} (${resolvedUsername}) successfully created with encrypted security passcode.`,
     });
     setShowCreateModal(false);
-    setCreateForm({
-      firstName: '',
-      lastName: '',
-      username: '',
-      email: '',
-      phone: '',
-      role: 'agent',
-      passcode: '',
-      storeId: '',
-      boothId: '',
-      status: 'Active',
-    });
+    clearCreatePasscode();
+    setCreateForm({ ...EMPTY_CREATE_FORM });
+    setCreatePhoneError(null);
   };
 
   const openEditUser = (u: OrgUser) => {
+    if (liveOwnerStaff) {
+      setOpenActionMenuId(null);
+      if (canOwnerEditAgentStaff({ role: u.role, id: u.id })) {
+        setOwnerEditAgent(u);
+        return;
+      }
+      if (canOwnerEditBusinessAdminStaff({ role: u.role, id: u.id })) {
+        setOwnerEditBusinessAdmin(u);
+        return;
+      }
+      setFeedback({
+        type: 'error',
+        message:
+          'Live Owner edit is available only for Agent or Business Admin staff in this business.',
+      });
+      return;
+    }
     setEditTargetUser(u);
     setEditForm({
       firstName: u.firstName,
@@ -283,6 +819,15 @@ export const UsersRolesPage: React.FC = () => {
     e.preventDefault();
     if (!currentUser || !editTargetUser) return;
     setFeedback(null);
+
+    if (liveOwnerStaff) {
+      setFeedback({
+        type: 'error',
+        message:
+          'Editing staff details is not connected to Firebase in a live Business Owner session.',
+      });
+      return;
+    }
 
     // If changing from agent to business_admin, trigger confirmation modal
     if (editTargetUser.role === 'agent' && editForm.role === 'business_admin') {
@@ -304,6 +849,15 @@ export const UsersRolesPage: React.FC = () => {
 
   const executeEditUserSave = () => {
     if (!currentUser || !editTargetUser) return;
+
+    if (liveOwnerStaff) {
+      setFeedback({
+        type: 'error',
+        message:
+          'Editing staff details is not connected to Firebase in a live Business Owner session.',
+      });
+      return;
+    }
 
     const res = organizationService.updateUser(currentUser, {
       userId: editTargetUser.id,
@@ -332,6 +886,8 @@ export const UsersRolesPage: React.FC = () => {
 
   const openAssignBooth = (u: OrgUser) => {
     setAssignBoothTargetUser(u);
+    setAssignFormError(null);
+    setExpectedAssignmentVersion(u.assignmentVersion ?? 0);
     setAssignBoothForm({
       storeId: u.storeId || stores[0]?.id || '',
       boothId: u.boothId || '',
@@ -339,12 +895,133 @@ export const UsersRolesPage: React.FC = () => {
     });
     setOpenActionMenuId(null);
     setShowAssignBoothModal(true);
+    if (liveOwnerStaff) {
+      void loadLiveAssignmentCatalog();
+    }
   };
 
-  const handleConfirmAssignBooth = (e: React.FormEvent) => {
+  const openUnassignBooth = (u: OrgUser) => {
+    setUnassignTargetUser(u);
+    setUnassignReason('');
+    setUnassignFormError(null);
+    setExpectedUnassignVersion(u.assignmentVersion ?? 0);
+    setOpenActionMenuId(null);
+    setShowUnassignModal(true);
+  };
+
+  const closeAssignBoothModal = () => {
+    if (isSubmittingAssign) return;
+    setShowAssignBoothModal(false);
+    setAssignFormError(null);
+    setAssignBoothTargetUser(null);
+  };
+
+  const closeUnassignModal = () => {
+    if (isSubmittingUnassign) return;
+    setShowUnassignModal(false);
+    setUnassignFormError(null);
+    setUnassignTargetUser(null);
+    setUnassignReason('');
+  };
+
+  const refreshStaffRowAfterAbort = async (
+    staffId: string
+  ): Promise<OrgUser | null> => {
+    if (!currentUser?.businessId) return null;
+    try {
+      const rows = await listAllBusinessStaff();
+      const mapped = rows.map((row) =>
+        mapLiveStaffToOrgUser(row, currentUser.businessId!)
+      );
+      setUsers(mapped);
+      return mapped.find((u) => u.id === staffId) || null;
+    } catch {
+      return null;
+    }
+  };
+
+  const handleConfirmAssignBooth = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentUser || !assignBoothTargetUser) return;
+    if (!currentUser || !assignBoothTargetUser || isSubmittingAssign) return;
     setFeedback(null);
+    setAssignFormError(null);
+
+    if (liveOwnerStaff) {
+      if (!assignBoothForm.storeId || !assignBoothForm.boothId) {
+        setAssignFormError('Select an Active Store and Active Booth.');
+        return;
+      }
+      setIsSubmittingAssign(true);
+      try {
+        const result = await assignBusinessStaffToBooth({
+          staffId: assignBoothTargetUser.id,
+          storeId: assignBoothForm.storeId,
+          boothId: assignBoothForm.boothId,
+          reason:
+            assignBoothForm.reason.trim() ||
+            'Staff booth location updated by Business Owner',
+          expectedAssignmentVersion,
+        });
+        applyAssignmentResult(result);
+        setShowAssignBoothModal(false);
+        setAssignBoothTargetUser(null);
+        setAssignFormError(null);
+
+        const placement =
+          result.assignment.storeName && result.assignment.boothName
+            ? `${result.assignment.boothName} (${result.assignment.storeName})`
+            : `${result.staff.boothId || 'Booth'} (${result.staff.storeId || 'Store'})`;
+        const retryNote = result.created
+          ? ''
+          : ' Assignment already matched this placement.';
+        setFeedback({
+          type: 'success',
+          message: `${result.staff.firstName} ${result.staff.lastName} (${result.staff.staffId}) assigned to ${placement}.${retryNote}`,
+        });
+
+        const refreshed = await loadLiveStaff(true);
+        const catalogOk = await loadLiveAssignmentCatalog(true);
+        if (!refreshed || !catalogOk) {
+          setRefreshFailedAfterAssignment(true);
+          setFeedback({
+            type: 'success',
+            message: `${result.staff.firstName} ${result.staff.lastName} assigned, but directory refresh failed. Retry refresh without repeating the write.`,
+          });
+        }
+      } catch (err) {
+        const mappedErr = mapBusinessStaffError(err);
+        if (mappedErr.kind === 'aborted') {
+          const current = await refreshStaffRowAfterAbort(
+            assignBoothTargetUser.id
+          );
+          if (current) {
+            setAssignBoothTargetUser(current);
+            setExpectedAssignmentVersion(current.assignmentVersion ?? 0);
+            setAssignBoothForm((prev) => ({
+              ...prev,
+              storeId: current.storeId || '',
+              boothId: current.boothId || '',
+            }));
+            const currentStore = stores.find((s) => s.id === current.storeId);
+            const currentBooth = booths.find((b) => b.id === current.boothId);
+            const placement =
+              current.storeId && current.boothId
+                ? `${currentBooth?.boothName || current.boothId} (${currentStore?.storeName || current.storeId})`
+                : 'Unassigned';
+            setAssignFormError(
+              `${mappedErr.message} Current placement: ${placement}. Review before submitting again.`
+            );
+          } else {
+            setAssignFormError(mappedErr.message);
+          }
+        } else {
+          setAssignFormError(mappedErr.message);
+        }
+      } finally {
+        setIsSubmittingAssign(false);
+      }
+      return;
+    }
 
     const res = organizationService.assignOrMoveStaff(currentUser, {
       userId: assignBoothTargetUser.id,
@@ -368,7 +1045,198 @@ export const UsersRolesPage: React.FC = () => {
     setShowAssignBoothModal(false);
   };
 
+  const handleConfirmUnassignBooth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser || !unassignTargetUser || isSubmittingUnassign) return;
+    setFeedback(null);
+    setUnassignFormError(null);
+
+    if (!liveOwnerStaff) return;
+
+    setIsSubmittingUnassign(true);
+    try {
+      const result = await unassignBusinessStaffFromBooth({
+        staffId: unassignTargetUser.id,
+        reason:
+          unassignReason.trim() ||
+          'Staff unassigned from service booth by Business Owner',
+        expectedAssignmentVersion: expectedUnassignVersion,
+      });
+      applyAssignmentResult(result);
+      setShowUnassignModal(false);
+      setUnassignTargetUser(null);
+      setUnassignReason('');
+      const retryNote = result.created
+        ? ''
+        : ' Staff was already Unassigned.';
+      setFeedback({
+        type: 'success',
+        message: `${result.staff.firstName} ${result.staff.lastName} (${result.staff.staffId}) is now Unassigned.${retryNote}`,
+      });
+
+      const refreshed = await loadLiveStaff(true);
+      const catalogOk = await loadLiveAssignmentCatalog(true);
+      if (!refreshed || !catalogOk) {
+        setRefreshFailedAfterAssignment(true);
+        setFeedback({
+          type: 'success',
+          message: `${result.staff.firstName} ${result.staff.lastName} unassigned, but directory refresh failed. Retry refresh without repeating the write.`,
+        });
+      }
+    } catch (err) {
+      const mappedErr = mapBusinessStaffError(err);
+      if (mappedErr.kind === 'aborted') {
+        const current = await refreshStaffRowAfterAbort(unassignTargetUser.id);
+        if (current) {
+          setUnassignTargetUser(current);
+          setExpectedUnassignVersion(current.assignmentVersion ?? 0);
+          const currentStore = stores.find((s) => s.id === current.storeId);
+          const currentBooth = booths.find((b) => b.id === current.boothId);
+          const placement =
+            current.storeId && current.boothId
+              ? `${currentBooth?.boothName || current.boothId} (${currentStore?.storeName || current.storeId})`
+              : 'Unassigned';
+          setUnassignFormError(
+            `${mappedErr.message} Current placement: ${placement}. Review before submitting again.`
+          );
+        } else {
+          setUnassignFormError(mappedErr.message);
+        }
+      } else {
+        setUnassignFormError(mappedErr.message);
+      }
+    } finally {
+      setIsSubmittingUnassign(false);
+    }
+  };
+
+  const openProvisionAgent = (u: OrgUser) => {
+    setProvisionTargetUser(u);
+    setProvisionFormError(null);
+    setOpenActionMenuId(null);
+    setShowProvisionModal(true);
+  };
+
+  const openProvisionBusinessAdmin = (u: OrgUser) => {
+    setProvisionTargetUser(u);
+    setProvisionFormError(null);
+    setOpenActionMenuId(null);
+    setShowProvisionModal(true);
+  };
+
+  const closeProvisionModal = () => {
+    if (isSubmittingProvision) return;
+    setShowProvisionModal(false);
+    setProvisionTargetUser(null);
+    setProvisionFormError(null);
+  };
+
+  const handleConfirmProvisionAuth = async () => {
+    if (!currentUser || !provisionTargetUser || isSubmittingProvision) return;
+    if (!liveOwnerStaff) return;
+    setFeedback(null);
+    setProvisionFormError(null);
+    setIsSubmittingProvision(true);
+    const provisioningBa = provisionTargetUser.role === 'business_admin';
+    try {
+      if (provisioningBa) {
+        const result = await provisionBusinessAdminAuth({
+          staffId: provisionTargetUser.id,
+        });
+        const mapped = mapLiveStaffToOrgUser(
+          result.staff,
+          currentUser.businessId || ''
+        );
+        setUsers((prev) => {
+          const without = prev.filter((u) => u.id !== mapped.id);
+          return [...without, mapped].sort((a, b) => a.id.localeCompare(b.id));
+        });
+        setShowProvisionModal(false);
+        setProvisionTargetUser(null);
+        const retryNote = result.created
+          ? ''
+          : ' Account was already provisioned.';
+        setFeedback({
+          type: 'success',
+          message: `Business Admin access provisioned. Business Admin ID ${result.publicBusinessAdminId}.${retryNote}`,
+        });
+
+        const refreshed = await loadLiveStaff(true);
+        if (!refreshed) {
+          setRefreshFailedAfterProvision(true);
+          setFeedback({
+            type: 'success',
+            message: `Business Admin access provisioned. Business Admin ID ${result.publicBusinessAdminId}. Directory refresh failed — Retry refresh without provisioning again.`,
+          });
+        }
+      } else {
+        const result = await provisionBusinessAgentAuth({
+          staffId: provisionTargetUser.id,
+        });
+        const mapped = mapLiveStaffToOrgUser(
+          result.staff,
+          currentUser.businessId || ''
+        );
+        setUsers((prev) => {
+          const without = prev.filter((u) => u.id !== mapped.id);
+          return [...without, mapped].sort((a, b) => a.id.localeCompare(b.id));
+        });
+        setShowProvisionModal(false);
+        setProvisionTargetUser(null);
+        const retryNote = result.created
+          ? ''
+          : ' Account was already provisioned.';
+        setFeedback({
+          type: 'success',
+          message: `Agent account provisioned. Agent ID ${result.publicAgentId}.${retryNote}`,
+        });
+
+        const refreshed = await loadLiveStaff(true);
+        if (!refreshed) {
+          setRefreshFailedAfterProvision(true);
+          setFeedback({
+            type: 'success',
+            message: `Agent account provisioned. Agent ID ${result.publicAgentId}. Directory refresh failed — Retry refresh without provisioning again.`,
+          });
+        }
+      }
+    } catch (err) {
+      setProvisionFormError(
+        provisioningBa
+          ? mapProvisionBusinessAdminAuthError(err).message
+          : mapProvisionAgentAuthError(err).message
+      );
+    } finally {
+      setIsSubmittingProvision(false);
+    }
+  };
+
   const openResetPasscode = (u: OrgUser) => {
+    if (liveOwnerStaff) {
+      setOpenActionMenuId(null);
+      if (
+        canOwnerResetAgentPasscode({ role: u.role, status: u.status, id: u.id })
+      ) {
+        setOwnerPasscodeAgent(u);
+        return;
+      }
+      if (
+        canOwnerResetBusinessAdminPasscode({
+          role: u.role,
+          status: u.status,
+          id: u.id,
+        })
+      ) {
+        setOwnerPasscodeBusinessAdmin(u);
+        return;
+      }
+      setFeedback({
+        type: 'error',
+        message:
+          'Live Owner passcode reset is available only for Active Agents or Active Business Admins.',
+      });
+      return;
+    }
     setResetTargetUser(u);
     setNewPasscode('');
     setConfirmPasscode('');
@@ -381,6 +1249,15 @@ export const UsersRolesPage: React.FC = () => {
     e.preventDefault();
     if (!currentUser || !resetTargetUser) return;
     setFeedback(null);
+
+    if (liveOwnerStaff) {
+      setFeedback({
+        type: 'error',
+        message:
+          'Resetting a staff passcode is not connected to Firebase in a live Business Owner session.',
+      });
+      return;
+    }
 
     if (newPasscode !== confirmPasscode) {
       setFeedback({ type: 'error', message: 'Passcodes do not match. Please re-enter.' });
@@ -411,6 +1288,41 @@ export const UsersRolesPage: React.FC = () => {
   };
 
   const openStatusModal = (u: OrgUser, nextStatus: OrgUserStatus) => {
+    if (liveOwnerStaff) {
+      setOpenActionMenuId(null);
+      const agentAction = ownerAgentStatusAction({
+        role: u.role,
+        status: u.status,
+        id: u.id,
+      });
+      if (
+        agentAction !== null &&
+        ((agentAction === 'activate' && nextStatus === 'Active') ||
+          (agentAction === 'deactivate' && nextStatus === 'Inactive'))
+      ) {
+        setOwnerStatusAgent(u);
+        return;
+      }
+      const baAction = ownerBusinessAdminStatusAction({
+        role: u.role,
+        status: u.status,
+        id: u.id,
+      });
+      if (
+        baAction !== null &&
+        ((baAction === 'activate' && nextStatus === 'Active') ||
+          (baAction === 'deactivate' && nextStatus === 'Inactive'))
+      ) {
+        setOwnerStatusBusinessAdmin(u);
+        return;
+      }
+      setFeedback({
+        type: 'error',
+        message:
+          'Live Owner status controls support Active ↔ Inactive for Agents and Business Admins only.',
+      });
+      return;
+    }
     setStatusTargetUser(u);
     setNewStatusValue(nextStatus);
     setStatusReason('');
@@ -421,6 +1333,15 @@ export const UsersRolesPage: React.FC = () => {
   const handleConfirmStatusChange = () => {
     if (!currentUser || !statusTargetUser) return;
     setFeedback(null);
+
+    if (liveOwnerStaff) {
+      setFeedback({
+        type: 'error',
+        message:
+          'Changing staff status is not connected to Firebase in a live Business Owner session.',
+      });
+      return;
+    }
 
     const res = organizationService.setUserStatus(
       currentUser,
@@ -446,10 +1367,19 @@ export const UsersRolesPage: React.FC = () => {
     setShowStatusModal(false);
   };
 
-  // Delete user handlers (Business Owner only)
+  // Delete user handlers (Business Owner only — prototype/demo only)
   const openDeleteModal = (u: OrgUser) => {
     if (u.role === 'business_owner') return;
     if (!isBusinessOwner) return;
+    if (liveOwnerStaff) {
+      setOpenActionMenuId(null);
+      setFeedback({
+        type: 'error',
+        message:
+          'Deleting a staff account is not connected to Firebase in a live Business Owner session. This prototype action is available only in local demo sessions.',
+      });
+      return;
+    }
     setDeleteTargetUser(u);
     setOpenActionMenuId(null);
     setShowDeleteModal(true);
@@ -457,6 +1387,14 @@ export const UsersRolesPage: React.FC = () => {
 
   const handleConfirmDeleteUser = () => {
     if (!currentUser || !deleteTargetUser) return;
+    if (liveOwnerStaff) {
+      setFeedback({
+        type: 'error',
+        message:
+          'Deleting a staff account is not connected to Firebase in a live Business Owner session.',
+      });
+      return;
+    }
     if (deleteTargetUser.role === 'business_owner') {
       setFeedback({ type: 'error', message: 'The primary Business Owner account cannot be deleted.' });
       setShowDeleteModal(false);
@@ -472,7 +1410,7 @@ export const UsersRolesPage: React.FC = () => {
         });
         setShowDeleteModal(false);
         setDeleteTargetUser(null);
-        loadData();
+        loadMockData();
       } else {
         setFeedback({ type: 'error', message: res.error || 'Failed to delete user.' });
       }
@@ -535,12 +1473,13 @@ export const UsersRolesPage: React.FC = () => {
             <button
               id="btn-create-user-header"
               onClick={() => {
-                if (isBusinessAdmin) {
-                  setCreateForm({
-                    ...createForm,
-                    role: 'agent',
-                  });
-                }
+                setCreateFormError(null);
+                setCreatePhoneError(null);
+                setCreateForm({
+                  ...EMPTY_CREATE_FORM,
+                  role: 'agent',
+                });
+                setShowPasscodeText(false);
                 setShowCreateModal(true);
               }}
               className="inline-flex items-center gap-2 px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors shadow-2xs cursor-pointer"
@@ -573,6 +1512,51 @@ export const UsersRolesPage: React.FC = () => {
               className="text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {liveOwnerStaff &&
+          (refreshFailedAfterCreate ||
+            refreshFailedAfterAssignment ||
+            refreshFailedAfterProvision) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950">
+            <p>
+              {refreshFailedAfterProvision
+                ? 'Agent account was provisioned, but directory refresh failed. Retry refresh without provisioning again.'
+                : refreshFailedAfterAssignment
+                ? 'The write succeeded, but directory refresh failed. Retry refresh without repeating the write.'
+                : 'Staff was created, but the directory refresh failed. Retry refresh without creating again.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => void handleRetryStaffRefresh()}
+              disabled={isRetryRefreshingStaff}
+              className="inline-flex items-center gap-1.5 font-bold underline cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${
+                  isRetryRefreshingStaff ? 'animate-spin' : ''
+                }`}
+              />
+              {isRetryRefreshingStaff ? 'Refreshing…' : 'Retry refresh'}
+            </button>
+          </div>
+        )}
+
+        {liveOwnerStaff && staffLoadError && (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 space-y-2">
+            <p className="text-sm font-semibold text-rose-900">
+              Could not load staff
+            </p>
+            <p className="text-xs text-rose-800">{staffLoadError}</p>
+            <button
+              type="button"
+              onClick={() => void loadLiveStaff()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-700 text-white text-xs font-bold cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Retry
             </button>
           </div>
         )}
@@ -730,7 +1714,13 @@ export const UsersRolesPage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 bg-white">
-              {filteredUsers.length === 0 ? (
+              {isLoadingStaff ? (
+                <tr>
+                  <td colSpan={7} className="py-10 text-center text-slate-400">
+                    Loading staff directory…
+                  </td>
+                </tr>
+              ) : filteredUsers.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-10 text-center text-slate-400">
                     No staff accounts found matching your filters.
@@ -800,7 +1790,9 @@ export const UsersRolesPage: React.FC = () => {
                               </div>
                             </div>
                           ) : (
-                            <span className="text-slate-400 italic text-xs">Not Assigned</span>
+                            <span className="text-slate-400 italic text-xs">
+                              {liveOwnerStaff ? 'Unassigned' : 'Not Assigned'}
+                            </span>
                           )}
                         </div>
                       </td>
@@ -848,25 +1840,54 @@ export const UsersRolesPage: React.FC = () => {
                             <span className="text-slate-400 text-xs italic">No Action</span>
                           ) : isBusinessOwner ? (
                             <div className="flex items-center gap-1.5 whitespace-nowrap">
-                              <button
-                                type="button"
-                                onClick={() => openEditUser(u)}
-                                className="px-2.5 py-1 text-[11px] font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-md transition-colors cursor-pointer shadow-2xs"
-                                title="Edit User Details"
-                              >
-                                Edit
-                              </button>
+                              {liveOwnerStaff &&
+                                (canOwnerEditAgentStaff({
+                                  role: u.role,
+                                  id: u.id,
+                                }) ||
+                                  canOwnerEditBusinessAdminStaff({
+                                    role: u.role,
+                                    id: u.id,
+                                  })) && (
+                                <button
+                                  type="button"
+                                  onClick={() => openEditUser(u)}
+                                  className="px-2.5 py-1 text-[11px] font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-md transition-colors cursor-pointer shadow-2xs"
+                                  title={
+                                    canOwnerEditBusinessAdminStaff({
+                                      role: u.role,
+                                      id: u.id,
+                                    })
+                                      ? 'Edit Business Admin Details'
+                                      : 'Edit Agent Details'
+                                  }
+                                >
+                                  Edit
+                                </button>
+                              )}
+                              {!liveOwnerStaff && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditUser(u)}
+                                    className="px-2.5 py-1 text-[11px] font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-md transition-colors cursor-pointer shadow-2xs"
+                                    title="Edit User Details"
+                                  >
+                                    Edit
+                                  </button>
 
-                              {/* Clearly visible Delete / Trash Icon */}
-                              <button
-                                type="button"
-                                onClick={() => openDeleteModal(u)}
-                                className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 rounded-md transition-colors cursor-pointer"
-                                title={`Delete ${u.firstName} ${u.lastName}`}
-                                aria-label={`Delete ${u.firstName} ${u.lastName}`}
-                              >
-                                <Trash2 className="w-3.5 h-3.5 text-rose-500 hover:text-rose-700" />
-                              </button>
+                                  {/* Clearly visible Delete / Trash Icon */}
+                                  <button
+                                    type="button"
+                                    onClick={() => openDeleteModal(u)}
+                                    className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 rounded-md transition-colors cursor-pointer"
+                                    title={`Delete ${u.firstName} ${u.lastName}`}
+                                    aria-label={`Delete ${u.firstName} ${u.lastName}`}
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5 text-rose-500 hover:text-rose-700" />
+                                  </button>
+                                </>
+                              )}
 
                               {/* Quick Action menu trigger */}
                               <div className="relative">
@@ -897,68 +1918,273 @@ export const UsersRolesPage: React.FC = () => {
                                         <span>View Details</span>
                                       </button>
 
-                                      <button
-                                        type="button"
-                                        onClick={() => openEditUser(u)}
-                                        className="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center gap-2 text-slate-700 cursor-pointer"
-                                      >
-                                        <Edit2 className="w-3.5 h-3.5 text-slate-400" />
-                                        <span>Edit User</span>
-                                      </button>
+                                      {!liveOwnerStaff && (
+                                        <button
+                                          type="button"
+                                          onClick={() => openEditUser(u)}
+                                          className="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center gap-2 text-slate-700 cursor-pointer"
+                                        >
+                                          <Edit2 className="w-3.5 h-3.5 text-slate-400" />
+                                          <span>Edit User</span>
+                                        </button>
+                                      )}
+                                      {liveOwnerStaff &&
+                                        canOwnerEditAgentStaff({
+                                          role: u.role,
+                                          id: u.id,
+                                        }) && (
+                                        <button
+                                          type="button"
+                                          onClick={() => openEditUser(u)}
+                                          className="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center gap-2 text-slate-700 cursor-pointer"
+                                        >
+                                          <Edit2 className="w-3.5 h-3.5 text-slate-400" />
+                                          <span>Edit Agent</span>
+                                        </button>
+                                      )}
+                                      {liveOwnerStaff &&
+                                        canOwnerEditBusinessAdminStaff({
+                                          role: u.role,
+                                          id: u.id,
+                                        }) && (
+                                        <button
+                                          type="button"
+                                          onClick={() => openEditUser(u)}
+                                          className="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center gap-2 text-slate-700 cursor-pointer"
+                                        >
+                                          <Edit2 className="w-3.5 h-3.5 text-slate-400" />
+                                          <span>Edit Business Admin</span>
+                                        </button>
+                                      )}
 
-                                      {u.role === 'agent' && (
+                                      {u.role === 'agent' &&
+                                        (!liveOwnerStaff || u.status === 'Active') && (
                                         <button
                                           type="button"
                                           onClick={() => openAssignBooth(u)}
                                           className="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center gap-2 text-slate-700 cursor-pointer"
                                         >
                                           <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                                          <span>Assign / Change Booth</span>
+                                          <span>
+                                            {u.storeId && u.boothId
+                                              ? 'Change Booth'
+                                              : 'Assign Booth'}
+                                          </span>
+                                        </button>
+                                      )}
+                                      {liveOwnerStaff &&
+                                        u.role === 'agent' &&
+                                        Boolean(u.storeId) &&
+                                        Boolean(u.boothId) && (
+                                        <button
+                                          type="button"
+                                          onClick={() => openUnassignBooth(u)}
+                                          className="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center gap-2 text-slate-700 cursor-pointer"
+                                        >
+                                          <UserX className="w-3.5 h-3.5 text-slate-400" />
+                                          <span>Unassign from Booth</span>
+                                        </button>
+                                      )}
+                                      {liveOwnerStaff &&
+                                        u.role === 'agent' &&
+                                        u.status === 'Active' &&
+                                        !u.authProvisioned && (
+                                        <button
+                                          type="button"
+                                          onClick={() => openProvisionAgent(u)}
+                                          className="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center gap-2 text-slate-700 cursor-pointer"
+                                        >
+                                          <ShieldCheck className="w-3.5 h-3.5 text-slate-400" />
+                                          <span>Provision Agent Account</span>
+                                        </button>
+                                      )}
+                                      {liveOwnerStaff &&
+                                        u.role === 'business_admin' &&
+                                        u.status === 'Active' &&
+                                        u.passcodeSet === true &&
+                                        !u.authProvisioned && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            openProvisionBusinessAdmin(u)
+                                          }
+                                          className="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center gap-2 text-slate-700 cursor-pointer"
+                                        >
+                                          <ShieldCheck className="w-3.5 h-3.5 text-slate-400" />
+                                          <span>
+                                            Provision Business Admin Access
+                                          </span>
                                         </button>
                                       )}
                                     </div>
 
-                                    <div className="py-1">
-                                      <button
-                                        type="button"
-                                        onClick={() => openResetPasscode(u)}
-                                        className="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center gap-2 text-slate-700 cursor-pointer"
-                                      >
-                                        <KeyRound className="w-3.5 h-3.5 text-amber-500" />
-                                        <span>Reset Passcode</span>
-                                      </button>
+                                    {liveOwnerStaff &&
+                                      (canOwnerResetAgentPasscode({
+                                        role: u.role,
+                                        status: u.status,
+                                        id: u.id,
+                                      }) ||
+                                        ownerAgentStatusAction({
+                                          role: u.role,
+                                          status: u.status,
+                                          id: u.id,
+                                        }) !== null) && (
+                                      <div className="py-1">
+                                        {canOwnerResetAgentPasscode({
+                                          role: u.role,
+                                          status: u.status,
+                                          id: u.id,
+                                        }) && (
+                                          <button
+                                            type="button"
+                                            onClick={() => openResetPasscode(u)}
+                                            className="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center gap-2 text-slate-700 cursor-pointer"
+                                          >
+                                            <KeyRound className="w-3.5 h-3.5 text-amber-500" />
+                                            <span>Reset Passcode</span>
+                                          </button>
+                                        )}
+                                        {ownerAgentStatusAction({
+                                          role: u.role,
+                                          status: u.status,
+                                          id: u.id,
+                                        }) === 'deactivate' && (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              openStatusModal(u, 'Inactive')
+                                            }
+                                            className="w-full text-left px-3 py-1.5 hover:bg-amber-50 flex items-center gap-2 text-amber-800 cursor-pointer"
+                                          >
+                                            <UserX className="w-3.5 h-3.5 text-amber-600" />
+                                            <span>Deactivate Agent</span>
+                                          </button>
+                                        )}
+                                        {ownerAgentStatusAction({
+                                          role: u.role,
+                                          status: u.status,
+                                          id: u.id,
+                                        }) === 'activate' && (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              openStatusModal(u, 'Active')
+                                            }
+                                            className="w-full text-left px-3 py-1.5 hover:bg-emerald-50 flex items-center gap-2 text-emerald-800 cursor-pointer"
+                                          >
+                                            <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
+                                            <span>Activate Agent</span>
+                                          </button>
+                                        )}
+                                      </div>
+                                    )}
 
-                                      {u.status === 'Active' ? (
-                                        <button
-                                          type="button"
-                                          onClick={() => openStatusModal(u, 'Inactive')}
-                                          className="w-full text-left px-3 py-1.5 hover:bg-amber-50 flex items-center gap-2 text-amber-800 cursor-pointer"
-                                        >
-                                          <UserX className="w-3.5 h-3.5 text-amber-600" />
-                                          <span>Deactivate User</span>
-                                        </button>
-                                      ) : (
-                                        <button
-                                          type="button"
-                                          onClick={() => openStatusModal(u, 'Active')}
-                                          className="w-full text-left px-3 py-1.5 hover:bg-emerald-50 flex items-center gap-2 text-emerald-800 cursor-pointer"
-                                        >
-                                          <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
-                                          <span>Activate User</span>
-                                        </button>
-                                      )}
-                                    </div>
+                                    {liveOwnerStaff &&
+                                      (canOwnerResetBusinessAdminPasscode({
+                                        role: u.role,
+                                        status: u.status,
+                                        id: u.id,
+                                      }) ||
+                                        ownerBusinessAdminStatusAction({
+                                          role: u.role,
+                                          status: u.status,
+                                          id: u.id,
+                                        }) !== null) && (
+                                      <div className="py-1">
+                                        {canOwnerResetBusinessAdminPasscode({
+                                          role: u.role,
+                                          status: u.status,
+                                          id: u.id,
+                                        }) && (
+                                          <button
+                                            type="button"
+                                            onClick={() => openResetPasscode(u)}
+                                            className="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center gap-2 text-slate-700 cursor-pointer"
+                                          >
+                                            <KeyRound className="w-3.5 h-3.5 text-amber-500" />
+                                            <span>Reset Passcode</span>
+                                          </button>
+                                        )}
+                                        {ownerBusinessAdminStatusAction({
+                                          role: u.role,
+                                          status: u.status,
+                                          id: u.id,
+                                        }) === 'deactivate' && (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              openStatusModal(u, 'Inactive')
+                                            }
+                                            className="w-full text-left px-3 py-1.5 hover:bg-amber-50 flex items-center gap-2 text-amber-800 cursor-pointer"
+                                          >
+                                            <UserX className="w-3.5 h-3.5 text-amber-600" />
+                                            <span>Deactivate Business Admin</span>
+                                          </button>
+                                        )}
+                                        {ownerBusinessAdminStatusAction({
+                                          role: u.role,
+                                          status: u.status,
+                                          id: u.id,
+                                        }) === 'activate' && (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              openStatusModal(u, 'Active')
+                                            }
+                                            className="w-full text-left px-3 py-1.5 hover:bg-emerald-50 flex items-center gap-2 text-emerald-800 cursor-pointer"
+                                          >
+                                            <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
+                                            <span>Activate Business Admin</span>
+                                          </button>
+                                        )}
+                                      </div>
+                                    )}
 
-                                    <div className="py-1">
-                                      <button
-                                        type="button"
-                                        onClick={() => openDeleteModal(u)}
-                                        className="w-full text-left px-3 py-1.5 hover:bg-rose-50 flex items-center gap-2 text-rose-700 cursor-pointer font-medium"
-                                      >
-                                        <Trash2 className="w-3.5 h-3.5 text-rose-600" />
-                                        <span>Delete User</span>
-                                      </button>
-                                    </div>
+                                    {!liveOwnerStaff && (
+                                      <>
+                                        <div className="py-1">
+                                          <button
+                                            type="button"
+                                            onClick={() => openResetPasscode(u)}
+                                            className="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center gap-2 text-slate-700 cursor-pointer"
+                                          >
+                                            <KeyRound className="w-3.5 h-3.5 text-amber-500" />
+                                            <span>Reset Passcode</span>
+                                          </button>
+
+                                          {u.status === 'Active' ? (
+                                            <button
+                                              type="button"
+                                              onClick={() => openStatusModal(u, 'Inactive')}
+                                              className="w-full text-left px-3 py-1.5 hover:bg-amber-50 flex items-center gap-2 text-amber-800 cursor-pointer"
+                                            >
+                                              <UserX className="w-3.5 h-3.5 text-amber-600" />
+                                              <span>Deactivate User</span>
+                                            </button>
+                                          ) : (
+                                            <button
+                                              type="button"
+                                              onClick={() => openStatusModal(u, 'Active')}
+                                              className="w-full text-left px-3 py-1.5 hover:bg-emerald-50 flex items-center gap-2 text-emerald-800 cursor-pointer"
+                                            >
+                                              <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
+                                              <span>Activate User</span>
+                                            </button>
+                                          )}
+                                        </div>
+
+                                        <div className="py-1">
+                                          <button
+                                            type="button"
+                                            onClick={() => openDeleteModal(u)}
+                                            className="w-full text-left px-3 py-1.5 hover:bg-rose-50 flex items-center gap-2 text-rose-700 cursor-pointer font-medium"
+                                          >
+                                            <Trash2 className="w-3.5 h-3.5 text-rose-600" />
+                                            <span>Delete User</span>
+                                          </button>
+                                        </div>
+                                      </>
+                                    )}
                                   </div>
                                 )}
                               </div>
@@ -1013,14 +2239,32 @@ export const UsersRolesPage: React.FC = () => {
                                         <span>Edit User</span>
                                       </button>
 
-                                      {u.role === 'agent' && (
+                                      {u.role === 'agent' &&
+                                        (!liveOwnerStaff || u.status === 'Active') && (
                                         <button
                                           type="button"
                                           onClick={() => openAssignBooth(u)}
                                           className="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center gap-2 text-slate-700 cursor-pointer"
                                         >
                                           <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                                          <span>Assign / Change Booth</span>
+                                          <span>
+                                            {u.storeId && u.boothId
+                                              ? 'Change Booth'
+                                              : 'Assign Booth'}
+                                          </span>
+                                        </button>
+                                      )}
+                                      {liveOwnerStaff &&
+                                        u.role === 'agent' &&
+                                        Boolean(u.storeId) &&
+                                        Boolean(u.boothId) && (
+                                        <button
+                                          type="button"
+                                          onClick={() => openUnassignBooth(u)}
+                                          className="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center gap-2 text-slate-700 cursor-pointer"
+                                        >
+                                          <UserX className="w-3.5 h-3.5 text-slate-400" />
+                                          <span>Unassign from Booth</span>
                                         </button>
                                       )}
                                     </div>
@@ -1082,6 +2326,107 @@ export const UsersRolesPage: React.FC = () => {
       {/* ========================================== */}
       {/* MODAL: CREATE USER (Business Owner Only) */}
       {/* ========================================== */}
+      {ownerEditAgent && (
+        <OwnerEditAgentModal
+          staff={orgUserToStaffItem(ownerEditAgent)}
+          onClose={() => setOwnerEditAgent(null)}
+          onUpdated={(updated, created) => {
+            setOwnerEditAgent(null);
+            setFeedback({
+              type: 'success',
+              message: created
+                ? `Agent profile updated for ${updated.firstName} ${updated.lastName} (${updated.staffId}).`
+                : `Agent profile already matched for ${updated.firstName} ${updated.lastName} (${updated.staffId}).`,
+            });
+            void loadLiveStaff(true);
+          }}
+        />
+      )}
+      {ownerStatusAgent && (
+        <OwnerAgentStatusModal
+          staff={orgUserToStaffItem(ownerStatusAgent)}
+          onClose={() => setOwnerStatusAgent(null)}
+          onUpdated={(updated, created) => {
+            setOwnerStatusAgent(null);
+            setFeedback({
+              type: 'success',
+              message: created
+                ? `Agent status set to ${updated.status} for ${updated.firstName} ${updated.lastName} (${updated.staffId}).`
+                : `Agent status already ${updated.status} for ${updated.firstName} ${updated.lastName} (${updated.staffId}).`,
+            });
+            void loadLiveStaff(true);
+          }}
+        />
+      )}
+      {ownerPasscodeAgent && (
+        <OwnerResetAgentPasscodeModal
+          staff={orgUserToStaffItem(ownerPasscodeAgent)}
+          onClose={() => setOwnerPasscodeAgent(null)}
+          onReset={(staffId) => {
+            setOwnerPasscodeAgent(null);
+            setFeedback({
+              type: 'success',
+              message: `Passcode reset confirmed for ${staffId}. The Agent must sign in again. Existing sessions are revoked. The new passcode is not shown here.`,
+            });
+            void loadLiveStaff(true);
+          }}
+          onUnconfirmed={(message) => {
+            setFeedback({ type: 'error', message });
+            void loadLiveStaff(true);
+          }}
+        />
+      )}
+      {ownerEditBusinessAdmin && (
+        <OwnerEditBusinessAdminModal
+          staff={orgUserToStaffItem(ownerEditBusinessAdmin)}
+          onClose={() => setOwnerEditBusinessAdmin(null)}
+          onUpdated={(updated, created) => {
+            setOwnerEditBusinessAdmin(null);
+            setFeedback({
+              type: 'success',
+              message: created
+                ? `Business Admin profile updated for ${updated.firstName} ${updated.lastName} (${updated.staffId}).`
+                : `Business Admin profile already matched for ${updated.firstName} ${updated.lastName} (${updated.staffId}).`,
+            });
+            void loadLiveStaff(true);
+          }}
+        />
+      )}
+      {ownerStatusBusinessAdmin && (
+        <OwnerBusinessAdminStatusModal
+          staff={orgUserToStaffItem(ownerStatusBusinessAdmin)}
+          onClose={() => setOwnerStatusBusinessAdmin(null)}
+          onUpdated={(updated, created) => {
+            setOwnerStatusBusinessAdmin(null);
+            setFeedback({
+              type: 'success',
+              message: created
+                ? `Business Admin status set to ${updated.status} for ${updated.firstName} ${updated.lastName} (${updated.staffId}).`
+                : `Business Admin status already ${updated.status} for ${updated.firstName} ${updated.lastName} (${updated.staffId}).`,
+            });
+            void loadLiveStaff(true);
+          }}
+        />
+      )}
+      {ownerPasscodeBusinessAdmin && (
+        <OwnerResetBusinessAdminPasscodeModal
+          staff={orgUserToStaffItem(ownerPasscodeBusinessAdmin)}
+          onClose={() => setOwnerPasscodeBusinessAdmin(null)}
+          onReset={(staffId) => {
+            setOwnerPasscodeBusinessAdmin(null);
+            setFeedback({
+              type: 'success',
+              message: `Passcode reset confirmed for ${staffId}. The Business Admin must sign in again. Existing sessions are revoked. The new passcode is not shown here.`,
+            });
+            void loadLiveStaff(true);
+          }}
+          onUnconfirmed={(message) => {
+            setFeedback({ type: 'error', message });
+            void loadLiveStaff(true);
+          }}
+        />
+      )}
+
       {showCreateModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-fadeIn">
           <div className="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto">
@@ -1091,14 +2436,27 @@ export const UsersRolesPage: React.FC = () => {
                 <p className="text-xs text-slate-500">Provision a new Business Admin or Operational Agent.</p>
               </div>
               <button
-                onClick={() => setShowCreateModal(false)}
-                className="text-slate-400 hover:text-slate-600 p-1 rounded-md cursor-pointer"
+                type="button"
+                onClick={closeCreateModal}
+                disabled={isSubmittingCreate}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-md cursor-pointer disabled:opacity-50"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleCreateUser} className="space-y-3.5 text-xs">
+            <form
+              onSubmit={(e) => void handleCreateUser(e)}
+              className="space-y-3.5 text-xs"
+              autoComplete="off"
+            >
+              {createFormError && (
+                <div className="flex items-start gap-2 p-3 rounded-lg border border-rose-200 bg-rose-50 text-rose-900">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <p className="font-medium">{createFormError}</p>
+                </div>
+              )}
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-700 font-semibold mb-1">
@@ -1107,10 +2465,11 @@ export const UsersRolesPage: React.FC = () => {
                   <input
                     type="text"
                     required
+                    disabled={isSubmittingCreate}
                     placeholder="e.g. Kelvin"
                     value={createForm.firstName}
                     onChange={(e) => setCreateForm({ ...createForm, firstName: e.target.value })}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs"
+                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs disabled:bg-slate-100"
                   />
                 </div>
                 <div>
@@ -1120,26 +2479,66 @@ export const UsersRolesPage: React.FC = () => {
                   <input
                     type="text"
                     required
+                    disabled={isSubmittingCreate}
                     placeholder="e.g. Phiri"
                     value={createForm.lastName}
                     onChange={(e) => setCreateForm({ ...createForm, lastName: e.target.value })}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs"
+                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs disabled:bg-slate-100"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-700 font-semibold mb-1">
-                    Mobile Number <span className="text-slate-400 font-normal">(e.g. +260 97 123 4567)</span>
+                  <label
+                    htmlFor="staff-create-phone"
+                    className="block text-slate-700 font-semibold mb-1"
+                  >
+                    Mobile Number{' '}
+                    {createForm.role === 'business_admin' ? (
+                      <span className="text-rose-500">*</span>
+                    ) : (
+                      <span className="text-slate-400 font-normal">
+                        (optional)
+                      </span>
+                    )}{' '}
+                    <span className="text-slate-400 font-normal">
+                      (Zambia +260)
+                    </span>
                   </label>
                   <input
+                    id="staff-create-phone"
                     type="text"
+                    name="staff-create-phone"
+                    disabled={isSubmittingCreate}
+                    required={createForm.role === 'business_admin'}
+                    aria-invalid={createPhoneFieldMessage ? true : undefined}
+                    aria-describedby={
+                      createPhoneFieldMessage
+                        ? 'staff-create-phone-error'
+                        : undefined
+                    }
                     placeholder="+260 97 234 5678"
                     value={createForm.phone}
-                    onChange={(e) => setCreateForm({ ...createForm, phone: e.target.value })}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs"
+                    onChange={(e) => {
+                      setCreatePhoneError(null);
+                      setCreateForm({ ...createForm, phone: e.target.value });
+                    }}
+                    className={`w-full px-3 py-1.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs disabled:bg-slate-100 ${
+                      createPhoneFieldMessage
+                        ? 'border-rose-400 bg-rose-50/40'
+                        : 'border-slate-300'
+                    }`}
                   />
+                  {createPhoneFieldMessage && (
+                    <p
+                      id="staff-create-phone-error"
+                      className="mt-1 text-[11px] font-medium text-rose-700"
+                      role="alert"
+                    >
+                      {createPhoneFieldMessage}
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-slate-700 font-semibold mb-1">
@@ -1148,10 +2547,11 @@ export const UsersRolesPage: React.FC = () => {
                   <input
                     type="email"
                     required
+                    disabled={isSubmittingCreate}
                     placeholder="kelvin.phiri@lusakaagency.zm"
                     value={createForm.email}
                     onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs"
+                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs disabled:bg-slate-100"
                   />
                 </div>
               </div>
@@ -1164,8 +2564,16 @@ export const UsersRolesPage: React.FC = () => {
                 <div className="grid grid-cols-3 gap-2">
                   <button
                     type="button"
-                    onClick={() => setCreateForm({ ...createForm, role: 'agent' })}
-                    className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer ${
+                    disabled={isSubmittingCreate || isBusinessAdmin}
+                    onClick={() => {
+                      setCreatePhoneError(null);
+                      setCreateForm({
+                        ...createForm,
+                        role: 'agent',
+                        passcode: '',
+                      });
+                    }}
+                    className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer disabled:opacity-60 ${
                       createForm.role === 'agent'
                         ? 'border-emerald-500 bg-emerald-50/70 text-emerald-950 ring-1 ring-emerald-500'
                         : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
@@ -1177,8 +2585,18 @@ export const UsersRolesPage: React.FC = () => {
 
                   <button
                     type="button"
-                    onClick={() => setCreateForm({ ...createForm, role: 'business_admin', storeId: '', boothId: '' })}
-                    className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer ${
+                    disabled={isSubmittingCreate || isBusinessAdmin}
+                    onClick={() => {
+                      setCreatePhoneError(null);
+                      setCreateForm({
+                        ...createForm,
+                        role: 'business_admin',
+                        storeId: '',
+                        boothId: '',
+                        passcode: '',
+                      });
+                    }}
+                    className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer disabled:opacity-60 ${
                       createForm.role === 'business_admin'
                         ? 'border-emerald-500 bg-emerald-50/70 text-emerald-950 ring-1 ring-emerald-500'
                         : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
@@ -1203,15 +2621,28 @@ export const UsersRolesPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Station Deployment: Only for Agent; Business Admin gets All Stores & Booths notice */}
-              {createForm.role === 'business_admin' ? (
+              {/* Live Agent create leaves Unassigned; BA has no Store/Booth/assignment fields */}
+              {liveOwnerStaff && createForm.role === 'agent' ? (
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 space-y-1">
+                  <div className="font-semibold text-xs flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-slate-500" />
+                    <span>Booth assignment: Unassigned</span>
+                  </div>
+                  <p className="text-[11px] text-slate-600">
+                    New Agents are saved without a Store or Booth. Use Assign Booth
+                    after creation for Active Agents.
+                  </p>
+                </div>
+              ) : createForm.role === 'business_admin' ? (
                 <div className="p-3 bg-emerald-50/70 border border-emerald-100 rounded-lg text-emerald-900">
                   <div className="font-semibold text-xs flex items-center gap-1.5">
                     <Shield className="w-3.5 h-3.5 text-emerald-600" />
                     <span>Access Scope: All Stores & Booths</span>
                   </div>
                   <p className="text-[11px] text-emerald-700 mt-0.5">
-                    Business Admins automatically receive operational access across all current and future stores and booths.
+                    Business Admins are not assigned to a Store or Booth at creation.
+                    They receive operational access across stores and booths after
+                    provisioning.
                   </p>
                 </div>
               ) : (
@@ -1270,20 +2701,53 @@ export const UsersRolesPage: React.FC = () => {
                 </div>
               )}
 
-              {/* Secure Passcode */}
+              {/* Secure Passcode — string so leading zeros survive; never log/store */}
               <div>
                 <label className="block text-slate-700 font-semibold mb-1">
-                  Initial Passcode (min 5 digits) <span className="text-rose-500">*</span>
+                  {liveOwnerStaff
+                    ? createForm.role === 'agent'
+                      ? `Initial Passcode (exactly ${AGENT_PASSCODE_DIGIT_COUNT} digits)`
+                      : `Initial Passcode (${MIN_BUSINESS_ADMIN_PASSCODE_DIGITS}–${MAX_BUSINESS_ADMIN_PASSCODE_DIGITS} digits)`
+                    : 'Initial Passcode (min 5 digits)'}{' '}
+                  <span className="text-rose-500">*</span>
                 </label>
                 <div className="relative">
                   <input
                     type={showPasscodeText ? 'text' : 'password'}
                     required
-                    minLength={5}
-                    placeholder="e.g. 12345"
+                    name="staff-create-passcode"
+                    autoComplete="new-password"
+                    inputMode="numeric"
+                    disabled={isSubmittingCreate}
+                    minLength={
+                      liveOwnerStaff
+                        ? createForm.role === 'agent'
+                          ? AGENT_PASSCODE_DIGIT_COUNT
+                          : MIN_BUSINESS_ADMIN_PASSCODE_DIGITS
+                        : 5
+                    }
+                    maxLength={
+                      liveOwnerStaff
+                        ? createForm.role === 'agent'
+                          ? AGENT_PASSCODE_DIGIT_COUNT
+                          : MAX_BUSINESS_ADMIN_PASSCODE_DIGITS
+                        : undefined
+                    }
+                    placeholder={
+                      liveOwnerStaff
+                        ? createForm.role === 'agent'
+                          ? 'e.g. 0123'
+                          : 'e.g. 012345'
+                        : 'e.g. 12345'
+                    }
                     value={createForm.passcode}
-                    onChange={(e) => setCreateForm({ ...createForm, passcode: e.target.value })}
-                    className="w-full px-3 py-1.5 pr-10 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono text-xs"
+                    onChange={(e) => {
+                      const next = liveOwnerStaff
+                        ? e.target.value.replace(/\D/g, '')
+                        : e.target.value;
+                      setCreateForm({ ...createForm, passcode: next });
+                    }}
+                    className="w-full px-3 py-1.5 pr-10 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono text-xs disabled:bg-slate-100"
                   />
                   <button
                     type="button"
@@ -1301,16 +2765,18 @@ export const UsersRolesPage: React.FC = () => {
               <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={() => setShowCreateModal(false)}
-                  className="px-3.5 py-1.5 text-slate-600 hover:bg-slate-100 rounded-lg font-semibold cursor-pointer"
+                  onClick={closeCreateModal}
+                  disabled={isSubmittingCreate}
+                  className="px-3.5 py-1.5 text-slate-600 hover:bg-slate-100 rounded-lg font-semibold cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg font-semibold shadow-2xs cursor-pointer"
+                  disabled={isSubmittingCreate || createBaPhoneBlocksSubmit}
+                  className="px-4 py-1.5 text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg font-semibold shadow-2xs cursor-pointer disabled:opacity-50"
                 >
-                  Create User
+                  {isSubmittingCreate ? 'Creating…' : 'Create User'}
                 </button>
               </div>
             </form>
@@ -1374,7 +2840,8 @@ export const UsersRolesPage: React.FC = () => {
                   {viewTargetUser.phone || 'None'}
                 </span>
               </div>
-              {viewTargetUser.role === 'business_owner' || viewTargetUser.role === 'business_admin' ? (
+              {viewTargetUser.role === 'business_owner' ||
+              viewTargetUser.role === 'business_admin' ? (
                 <div className="flex justify-between py-1.5 border-b border-slate-50">
                   <span className="text-slate-400">Access Scope</span>
                   <span className="font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
@@ -1386,13 +2853,15 @@ export const UsersRolesPage: React.FC = () => {
                   <div className="flex justify-between py-1.5 border-b border-slate-50">
                     <span className="text-slate-400">Store Assignment</span>
                     <span className="font-medium text-slate-900">
-                      {stores.find((s) => s.id === viewTargetUser.storeId)?.storeName || 'Not Assigned'}
+                      {stores.find((s) => s.id === viewTargetUser.storeId)?.storeName ||
+                        (liveOwnerStaff ? 'Unassigned' : 'Not Assigned')}
                     </span>
                   </div>
                   <div className="flex justify-between py-1.5 border-b border-slate-50">
                     <span className="text-slate-400">Booth Assignment</span>
                     <span className="font-medium text-slate-900">
-                      {booths.find((b) => b.id === viewTargetUser.boothId)?.boothName || 'Not Assigned'}
+                      {booths.find((b) => b.id === viewTargetUser.boothId)?.boothName ||
+                        (liveOwnerStaff ? 'Unassigned' : 'Not Assigned')}
                     </span>
                   </div>
                 </>
@@ -1639,24 +3108,47 @@ export const UsersRolesPage: React.FC = () => {
           <div className="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
-                <h3 className="font-bold text-slate-900 text-base">Assign / Relocate Agent</h3>
+                <h3 className="font-bold text-slate-900 text-base">
+                  {assignBoothTargetUser.storeId && assignBoothTargetUser.boothId
+                    ? 'Change Booth'
+                    : 'Assign Booth'}
+                </h3>
                 <p className="text-xs text-slate-500">
                   {assignBoothTargetUser.firstName} {assignBoothTargetUser.lastName} ({assignBoothTargetUser.id})
                 </p>
               </div>
               <button
-                onClick={() => setShowAssignBoothModal(false)}
-                className="text-slate-400 hover:text-slate-600 p-1 rounded-md cursor-pointer"
+                type="button"
+                onClick={closeAssignBoothModal}
+                disabled={isSubmittingAssign}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-md cursor-pointer disabled:opacity-50"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleConfirmAssignBooth} className="space-y-3 text-xs">
+            <form
+              onSubmit={(e) => void handleConfirmAssignBooth(e)}
+              className="space-y-3 text-xs"
+            >
+              {assignFormError && (
+                <div className="flex items-start gap-2 p-3 rounded-lg border border-amber-200 bg-amber-50 text-amber-950">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <p className="font-medium">{assignFormError}</p>
+                </div>
+              )}
+
+              {liveOwnerStaff && isLoadingAssignCatalog && (
+                <p className="text-[11px] text-slate-500">
+                  Loading Active Stores and Booths…
+                </p>
+              )}
+
               <div>
                 <label className="block text-slate-700 font-semibold mb-1">Target Branch Store *</label>
                 <select
                   required
+                  disabled={isSubmittingAssign || isLoadingAssignCatalog}
                   value={assignBoothForm.storeId}
                   onChange={(e) => {
                     const nextStoreBooths = booths.filter(
@@ -1668,7 +3160,7 @@ export const UsersRolesPage: React.FC = () => {
                       boothId: nextStoreBooths[0]?.id || '',
                     });
                   }}
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs"
+                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs disabled:bg-slate-100"
                 >
                   <option value="">-- Select Store --</option>
                   {stores
@@ -1676,6 +3168,7 @@ export const UsersRolesPage: React.FC = () => {
                     .map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.storeName} ({s.storeNumber})
+                        {liveOwnerStaff ? ` · ${s.assignedStaffCount} staff` : ''}
                       </option>
                     ))}
                 </select>
@@ -1685,7 +3178,11 @@ export const UsersRolesPage: React.FC = () => {
                 <label className="block text-slate-700 font-semibold mb-1">Target Service Booth *</label>
                 <select
                   required
-                  disabled={!assignBoothForm.storeId}
+                  disabled={
+                    !assignBoothForm.storeId ||
+                    isSubmittingAssign ||
+                    isLoadingAssignCatalog
+                  }
                   value={assignBoothForm.boothId}
                   onChange={(e) => setAssignBoothForm({ ...assignBoothForm, boothId: e.target.value })}
                   className="w-full px-3 py-1.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs disabled:bg-slate-100 disabled:text-slate-400"
@@ -1705,29 +3202,225 @@ export const UsersRolesPage: React.FC = () => {
                 <label className="block text-slate-700 font-semibold mb-1">Assignment Reason</label>
                 <input
                   type="text"
+                  disabled={isSubmittingAssign}
                   placeholder="e.g. Branch relief assignment"
                   value={assignBoothForm.reason}
                   onChange={(e) => setAssignBoothForm({ ...assignBoothForm, reason: e.target.value })}
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs"
+                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs disabled:bg-slate-100"
                 />
               </div>
 
               <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={() => setShowAssignBoothModal(false)}
-                  className="px-3.5 py-1.5 text-slate-600 hover:bg-slate-100 rounded-lg font-semibold cursor-pointer"
+                  onClick={closeAssignBoothModal}
+                  disabled={isSubmittingAssign}
+                  className="px-3.5 py-1.5 text-slate-600 hover:bg-slate-100 rounded-lg font-semibold cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg font-semibold shadow-2xs cursor-pointer"
+                  disabled={isSubmittingAssign || isLoadingAssignCatalog}
+                  className="px-4 py-1.5 text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg font-semibold shadow-2xs cursor-pointer disabled:opacity-50"
                 >
-                  Confirm Assignment
+                  {isSubmittingAssign ? 'Saving…' : 'Confirm Assignment'}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================== */}
+      {/* MODAL: UNASSIGN FROM BOOTH (Live Agents) */}
+      {/* ========================================== */}
+      {showUnassignModal && unassignTargetUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-fadeIn">
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="font-bold text-slate-900 text-base">Unassign from Booth</h3>
+                <p className="text-xs text-slate-500">
+                  {unassignTargetUser.firstName} {unassignTargetUser.lastName} ({unassignTargetUser.id})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeUnassignModal}
+                disabled={isSubmittingUnassign}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-md cursor-pointer disabled:opacity-50"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => void handleConfirmUnassignBooth(e)}
+              className="space-y-3 text-xs"
+            >
+              {unassignFormError && (
+                <div className="flex items-start gap-2 p-3 rounded-lg border border-amber-200 bg-amber-50 text-amber-950">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <p className="font-medium">{unassignFormError}</p>
+                </div>
+              )}
+
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 space-y-1">
+                <p className="font-semibold">
+                  Current placement:{' '}
+                  {(() => {
+                    const store = stores.find(
+                      (s) => s.id === unassignTargetUser.storeId
+                    );
+                    const booth = booths.find(
+                      (b) => b.id === unassignTargetUser.boothId
+                    );
+                    if (store && booth) {
+                      return `${booth.boothName} (${store.storeName})`;
+                    }
+                    return unassignTargetUser.boothId && unassignTargetUser.storeId
+                      ? `${unassignTargetUser.boothId} (${unassignTargetUser.storeId})`
+                      : 'Unassigned';
+                  })()}
+                </p>
+                <p className="text-[11px] text-slate-600">
+                  The Agent will be marked Unassigned. Their account remains available
+                  for a later booth assignment.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-slate-700 font-semibold mb-1">
+                  Unassign Reason
+                </label>
+                <input
+                  type="text"
+                  disabled={isSubmittingUnassign}
+                  placeholder="e.g. End of relief assignment"
+                  value={unassignReason}
+                  onChange={(e) => setUnassignReason(e.target.value)}
+                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs disabled:bg-slate-100"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={closeUnassignModal}
+                  disabled={isSubmittingUnassign}
+                  className="px-3.5 py-1.5 text-slate-600 hover:bg-slate-100 rounded-lg font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingUnassign}
+                  className="px-4 py-1.5 text-white bg-rose-600 hover:bg-rose-700 rounded-lg font-semibold shadow-2xs cursor-pointer disabled:opacity-50"
+                >
+                  {isSubmittingUnassign ? 'Saving…' : 'Confirm Unassignment'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================== */}
+      {/* MODAL: PROVISION AGENT / BUSINESS ADMIN (Live) */}
+      {/* ========================================== */}
+      {showProvisionModal && provisionTargetUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-fadeIn">
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="font-bold text-slate-900 text-base">
+                  {provisionTargetUser.role === 'business_admin'
+                    ? 'Provision Business Admin Access'
+                    : 'Provision Agent Account'}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {provisionTargetUser.firstName} {provisionTargetUser.lastName}{' '}
+                  ({provisionTargetUser.id})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeProvisionModal}
+                disabled={isSubmittingProvision}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-md cursor-pointer disabled:opacity-50"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {provisionFormError && (
+              <div className="flex items-start gap-2 p-3 rounded-lg border border-rose-200 bg-rose-50 text-rose-900 text-xs">
+                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <p className="font-medium">{provisionFormError}</p>
+              </div>
+            )}
+
+            <div className="space-y-2 text-xs text-slate-700">
+              {provisionTargetUser.role === 'business_admin' ? (
+                <>
+                  <p>
+                    Create the Business Admin Auth link for{' '}
+                    <span className="font-semibold font-mono">
+                      {provisionTargetUser.id}
+                    </span>
+                    . Only the server-confirmed Business Admin ID is shown after
+                    success — Auth UID is never displayed.
+                  </p>
+                  <p className="text-slate-500">
+                    The existing Staff passcode is not changed by this step.
+                    Provisioning does not grant Owner or Super Admin access.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p>
+                    Create the Agent Auth link for{' '}
+                    <span className="font-semibold font-mono">
+                      {provisionTargetUser.id}
+                    </span>
+                    . Booth Assignment is separate — Unassigned Agents can still be
+                    provisioned.
+                  </p>
+                  <p className="text-slate-500">
+                    The existing Staff passcode is not changed by this step. Agent
+                    sign-in is not enabled from this action alone.
+                  </p>
+                  {provisionTargetUser.passcodeSet === false && (
+                    <p className="text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
+                      This Agent has no passcode on file. Provisioning will fail until
+                      a four-digit passcode is saved.
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={closeProvisionModal}
+                disabled={isSubmittingProvision}
+                className="px-3.5 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-lg font-semibold cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleConfirmProvisionAuth()}
+                disabled={isSubmittingProvision}
+                className="px-4 py-1.5 text-xs text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg font-semibold shadow-2xs cursor-pointer disabled:opacity-50"
+              >
+                {isSubmittingProvision
+                  ? 'Provisioning…'
+                  : 'Confirm Provisioning'}
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -1,4 +1,8 @@
 import { AuthoritativeLedgerRecord, LedgerSummaryKPIs } from '../types/walletLedger';
+import { refuseLiveFirebaseMockBusinessWalletRead } from '../auth/liveFinancialSession';
+import type { AuthSource } from '../types/auth';
+
+type SessionAuth = { authSource?: AuthSource } | null | undefined;
 
 export const MOCK_LEDGER_KPIS: LedgerSummaryKPIs = {
   totalLedgerEntries: 1248,
@@ -9,6 +13,24 @@ export const MOCK_LEDGER_KPIS: LedgerSummaryKPIs = {
   debitsToday: 18250.0,
   reconciliationExceptions: 2,
 };
+
+const EMPTY_LEDGER_KPIS: LedgerSummaryKPIs = {
+  totalLedgerEntries: 0,
+  totalWalletBalances: 0,
+  customerWalletsBalance: 0,
+  businessWalletsBalance: 0,
+  creditsToday: 0,
+  debitsToday: 0,
+  reconciliationExceptions: 0,
+};
+
+/** Live-gated Wallet Ledger KPI totals (zeros for Firebase sessions). */
+export function getMockLedgerKpis(session?: SessionAuth): LedgerSummaryKPIs {
+  if (refuseLiveFirebaseMockBusinessWalletRead(session)) {
+    return { ...EMPTY_LEDGER_KPIS };
+  }
+  return { ...MOCK_LEDGER_KPIS };
+}
 
 export const MOCK_AUTHORITATIVE_LEDGER: AuthoritativeLedgerRecord[] = [
   // 1. TB-LED-BWL-1007-08 (Today, 11:20 AM) - Latest Business Global Wallet entry matching Details page
@@ -478,3 +500,32 @@ export const MOCK_AUTHORITATIVE_LEDGER: AuthoritativeLedgerRecord[] = [
     channel: 'Failed Airtime Reversal',
   },
 ];
+
+/** Live-gated authoritative ledger rows (empty for Firebase sessions). */
+export function listMockAuthoritativeLedger(
+  session?: SessionAuth
+): AuthoritativeLedgerRecord[] {
+  if (refuseLiveFirebaseMockBusinessWalletRead(session)) {
+    return [];
+  }
+  return [...MOCK_AUTHORITATIVE_LEDGER];
+}
+
+/**
+ * Live-gated ledger detail lookup. Returns undefined for Firebase Management
+ * sessions — never invents a seeded entry from a deep-link id.
+ */
+export function getMockAuthoritativeLedgerById(
+  ledgerEntryId: string,
+  session?: SessionAuth
+): AuthoritativeLedgerRecord | undefined {
+  if (refuseLiveFirebaseMockBusinessWalletRead(session)) {
+    return undefined;
+  }
+  const clean = ledgerEntryId.trim().toLowerCase();
+  if (!clean) return undefined;
+  return MOCK_AUTHORITATIVE_LEDGER.find(
+    (r) =>
+      r.ledgerEntry.toLowerCase() === clean || r.id.toLowerCase() === clean
+  );
+}

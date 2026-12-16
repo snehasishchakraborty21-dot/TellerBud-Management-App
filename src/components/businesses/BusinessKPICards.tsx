@@ -6,6 +6,10 @@ interface BusinessKPICardsProps {
   activeFilter: BusinessQuickFilter;
   statusFilter: string;
   onSelectFilter: (filter: BusinessQuickFilter) => void;
+  /** When set, KPI values cover only currently loaded directory rows. */
+  loadedScopeLabel?: string | null;
+  /** Disable agent / online / top-up quick filters that the live API cannot support. */
+  liveDirectory?: boolean;
 }
 
 export const BusinessKPICards: React.FC<BusinessKPICardsProps> = ({
@@ -13,6 +17,8 @@ export const BusinessKPICards: React.FC<BusinessKPICardsProps> = ({
   activeFilter,
   statusFilter,
   onSelectFilter,
+  loadedScopeLabel = null,
+  liveDirectory = false,
 }) => {
   // Determine if each card is actively filtering
   const isTotalActive = activeFilter === 'ALL' && statusFilter === 'ALL';
@@ -71,38 +77,66 @@ export const BusinessKPICards: React.FC<BusinessKPICardsProps> = ({
     },
   ];
 
+  const liveUnsupported: BusinessQuickFilter[] = [
+    'AGENTS',
+    'ONLINE',
+    'PENDING_TOPUPS',
+  ];
+
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-3 w-full">
-      {cards.map((card) => {
-        return (
-          <button
-            key={card.id}
-            type="button"
-            id={`kpi-${card.id.toLowerCase().replace(/_/g, '-')}`}
-            onClick={() => onSelectFilter(card.id)}
-            className={`flex items-center justify-between gap-2 px-3.5 sm:px-4 py-2 rounded-xl border transition-all text-left cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0D93AA]/30 select-none h-[52px] sm:h-[54px] ${
-              card.isActive
-                ? `${card.activeBorder} shadow-sm`
-                : 'bg-white border-gray-200/80 shadow-2xs hover:border-gray-300 hover:bg-gray-50/60'
-            }`}
-            aria-pressed={card.isActive}
-            title={`${card.label}: ${card.value.toLocaleString()}`}
-          >
-            <span
-              className={`text-[10.5px] sm:text-[11px] font-bold tracking-wider uppercase truncate ${
-                card.isActive ? 'text-[#102025]' : 'text-gray-600'
+    <div className="space-y-2 w-full">
+      {loadedScopeLabel ? (
+        <p className="text-[11px] text-slate-600">
+          Summary covers <span className="font-semibold">{loadedScopeLabel}</span>
+          {liveDirectory ? ' (agent / wallet metrics unavailable from list API)' : ''}.
+        </p>
+      ) : null}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-3 w-full">
+        {cards.map((card) => {
+          const disabled =
+            liveDirectory && liveUnsupported.includes(card.id);
+          return (
+            <button
+              key={card.id}
+              type="button"
+              id={`kpi-${card.id.toLowerCase().replace(/_/g, '-')}`}
+              onClick={() => {
+                if (disabled) return;
+                onSelectFilter(card.id);
+              }}
+              disabled={disabled}
+              className={`flex items-center justify-between gap-2 px-3.5 sm:px-4 py-2 rounded-xl border transition-all text-left focus:outline-none focus:ring-2 focus:ring-[#0D93AA]/30 select-none h-[52px] sm:h-[54px] ${
+                disabled
+                  ? 'bg-gray-50 border-gray-200/80 opacity-60 cursor-not-allowed'
+                  : card.isActive
+                    ? `${card.activeBorder} shadow-sm cursor-pointer`
+                    : 'bg-white border-gray-200/80 shadow-2xs hover:border-gray-300 hover:bg-gray-50/60 cursor-pointer'
               }`}
+              aria-pressed={card.isActive}
+              title={
+                disabled
+                  ? `${card.label}: unavailable on live directory API`
+                  : `${card.label}: ${card.value.toLocaleString()}`
+              }
             >
-              {card.label}
-            </span>
-            <span
-              className={`text-[18px] sm:text-[19px] font-bold font-mono tracking-tight leading-none shrink-0 ${card.valueColor}`}
-            >
-              {card.value.toLocaleString()}
-            </span>
-          </button>
-        );
-      })}
+              <span
+                className={`text-[10.5px] sm:text-[11px] font-bold tracking-wider uppercase truncate ${
+                  card.isActive && !disabled ? 'text-[#102025]' : 'text-gray-600'
+                }`}
+              >
+                {card.label}
+              </span>
+              <span
+                className={`text-[18px] sm:text-[19px] font-bold font-mono tracking-tight leading-none shrink-0 ${
+                  disabled ? 'text-gray-400' : card.valueColor
+                }`}
+              >
+                {disabled ? '—' : card.value.toLocaleString()}
+              </span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 };

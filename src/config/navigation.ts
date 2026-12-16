@@ -33,9 +33,10 @@ import {
   Scale,
   Smartphone,
   MessageSquareText,
+  MapPin,
 } from 'lucide-react';
 import React from 'react';
-import { UserRole } from '../types/auth';
+import { AuthSource, UserRole } from '../types/auth';
 import {
   isPathAllowedInProduction,
   isProductionBuild,
@@ -118,6 +119,12 @@ export const SUPER_ADMIN_NAVIGATION_CONFIG: NavGroup[] = [
         label: 'Customers',
         path: '/super-admin/people/customers',
         icon: Users,
+      },
+      {
+        id: 'agents',
+        label: 'TellerBud Employees',
+        path: '/super-admin/people/agents',
+        icon: UserCheck,
       },
       {
         id: 'businesses',
@@ -234,6 +241,12 @@ export const SUPER_ADMIN_NAVIGATION_CONFIG: NavGroup[] = [
         label: 'System Settings',
         path: '/super-admin/configuration/settings',
         icon: Settings,
+      },
+      {
+        id: 'provinces-cities',
+        label: 'Provinces & Cities',
+        path: '/super-admin/configuration/provinces-cities',
+        icon: MapPin,
       },
       {
         id: 'device-allocation',
@@ -399,35 +412,139 @@ export const BUSINESS_OWNER_NAVIGATION_CONFIG: NavGroup[] = [
 
 function filterNavGroupsForProduction(groups: NavGroup[]): NavGroup[] {
   return groups
-    .map((group) => ({
-      ...group,
-      items: group.items
-        .filter((item) => isPathAllowedInProduction(item.path, true))
-        .map((item) => ({
+    .map((group) => {
+      const items: NavItem[] = [];
+      for (const item of group.items) {
+        const allowedChildren = item.children?.filter((child) =>
+          isPathAllowedInProduction(child.path, true)
+        );
+        const selfAllowed = isPathAllowedInProduction(item.path, true);
+        if (!selfAllowed && (!allowedChildren || allowedChildren.length === 0)) {
+          continue;
+        }
+        // Parent path may be mock/blocked while a live child (e.g. Business
+        // Onboarding) is allowed — keep the item pointed at the first live child.
+        if (!selfAllowed && allowedChildren && allowedChildren.length > 0) {
+          items.push({
+            ...item,
+            path: allowedChildren[0].path,
+            children: allowedChildren,
+            badge: undefined,
+          });
+          continue;
+        }
+        items.push({
           ...item,
-          children: item.children?.filter((child) =>
-            isPathAllowedInProduction(child.path, true)
-          ),
-        })),
-    }))
+          children: allowedChildren,
+        });
+      }
+      return { ...group, items };
+    })
     .filter((group) => group.items.length > 0);
+}
+
+/**
+ * Live Firebase Business Owner nav: label Assigned Cash Pickup and Cash Pickup
+ * Conversations accurately; drop fabricated Live Operations / Cash-Float badges.
+ */
+export function applyLiveBusinessOwnerNavigation(
+  config: NavGroup[]
+): NavGroup[] {
+  return config.map((group) => ({
+    ...group,
+    items: group.items.map((item) => {
+      if (item.id === 'live-operations') {
+        return {
+          ...item,
+          label: 'Assigned Cash Pickup',
+          badge: undefined,
+        };
+      }
+      if (item.id === 'chat-report') {
+        return {
+          ...item,
+          label: 'Cash Pickup Conversations',
+        };
+      }
+      if (item.id === 'mobile-money-transactions') {
+        return {
+          ...item,
+          label: 'Agent-Reported Walk-In Activity',
+          path: '/business-owner/walk-in-transactions',
+          badge: undefined,
+        };
+      }
+      if (item.id === 'all-transactions') {
+        return {
+          ...item,
+          label: 'Completed Transactions',
+          badge: undefined,
+        };
+      }
+      if (item.id === 'agent-to-agent-liquidity') {
+        return {
+          ...item,
+          label: 'Completed Agent Liquidity',
+          badge: undefined,
+        };
+      }
+      if (item.id === 'charges-commissions') {
+        return {
+          ...item,
+          label: 'Charges & Revenue (Unavailable)',
+          badge: undefined,
+        };
+      }
+      if (item.id === 'global-wallet') {
+        return {
+          ...item,
+          label: 'Global Wallet (Unavailable)',
+          badge: undefined,
+        };
+      }
+      if (item.id === 'wallet-ledger') {
+        return {
+          ...item,
+          label: 'Wallet Ledger (Unavailable)',
+          badge: undefined,
+        };
+      }
+      if (item.id === 'balance-adjustments') {
+        return {
+          ...item,
+          label: 'Balance Adjustments (Unavailable)',
+          badge: undefined,
+        };
+      }
+      if (item.id === 'business-profile') {
+        return {
+          ...item,
+          label: 'Business Profile',
+          badge: undefined,
+        };
+      }
+      if (item.id === 'agent-cash-float-requests') {
+        return { ...item, badge: undefined };
+      }
+      return item;
+    }),
+  }));
 }
 
 export function getNavigationConfigForRole(
   role?: UserRole | null,
-  isProd: boolean = isProductionBuild()
+  isProd: boolean = isProductionBuild(),
+  authSource?: AuthSource | null
 ): NavGroup[] {
-  // Production: Business Owner portal is disabled — empty nav.
-  if (isProd && (role === 'business_owner' || role === 'business_admin')) {
-    return [];
-  }
-
   if (role === 'business_owner') {
+    if (authSource === 'firebase' || isProd) {
+      return applyLiveBusinessOwnerNavigation(BUSINESS_OWNER_NAVIGATION_CONFIG);
+    }
     return BUSINESS_OWNER_NAVIGATION_CONFIG;
   }
   if (role === 'business_admin') {
     // Business Admin cannot perform balance adjustments and chat-report is restricted to Business Owners
-    return BUSINESS_OWNER_NAVIGATION_CONFIG.map((group) => {
+    const adminNav = BUSINESS_OWNER_NAVIGATION_CONFIG.map((group) => {
       if (group.id === 'organization-management') {
         return {
           ...group,
@@ -442,14 +559,307 @@ export function getNavigationConfigForRole(
       }
       return group;
     });
+    // Live BA: Owner-scoped callables are not reused — mark unavailable destinations.
+    // Production hosts only live Firebase BA (demo BA nav stays development-only).
+    if (authSource === 'firebase' || isProd) {
+      return adminNav.map((group) => ({
+        ...group,
+        items: group.items.map((item) => {
+          if (item.id === 'live-operations') {
+            return {
+              ...item,
+              label: 'Assigned Cash Pickup',
+              badge: undefined,
+            };
+          }
+          if (item.id === 'attendance-end-of-day') {
+            return {
+              ...item,
+              label: 'Attendance',
+              badge: undefined,
+            };
+          }
+          if (item.id === 'stores-booths') {
+            return {
+              ...item,
+              label: 'Stores & Booths',
+              badge: undefined,
+            };
+          }
+          if (item.id === 'users-roles') {
+            return {
+              ...item,
+              label: 'Staff Directory',
+              badge: undefined,
+            };
+          }
+          if (item.id === 'device-management') {
+            return {
+              ...item,
+              label: 'Device Management',
+              badge: undefined,
+            };
+          }
+          if (item.id === 'business-profile') {
+            return {
+              ...item,
+              label: 'Business Profile',
+              badge: undefined,
+            };
+          }
+          if (item.id === 'agent-cash-float-requests') {
+            return {
+              ...item,
+              label: 'Cash / Float Requests',
+              badge: undefined,
+            };
+          }
+          if (item.id === 'mobile-money-transactions') {
+            return {
+              ...item,
+              label: 'Agent-Reported Walk-In Activity',
+              path: '/business-owner/walk-in-transactions',
+              badge: undefined,
+            };
+          }
+          if (item.id === 'all-transactions') {
+            return {
+              ...item,
+              label: 'Completed Transactions',
+              badge: undefined,
+            };
+          }
+          if (item.id === 'agent-to-agent-liquidity') {
+            return {
+              ...item,
+              label: 'Agent-to-Agent Liquidity',
+              badge: undefined,
+            };
+          }
+          if (item.id === 'charges-commissions') {
+            return {
+              ...item,
+              label: 'Charges & Revenue (Unavailable)',
+              badge: undefined,
+            };
+          }
+          if (item.id === 'global-wallet') {
+            return {
+              ...item,
+              label: 'Global Wallet (Unavailable)',
+              badge: undefined,
+            };
+          }
+          if (item.id === 'wallet-ledger') {
+            return {
+              ...item,
+              label: 'Wallet Ledger (Unavailable)',
+              badge: undefined,
+            };
+          }
+          if (item.id === 'notifications') {
+            return {
+              ...item,
+              label: 'Notifications',
+              badge: undefined,
+            };
+          }
+          return item;
+        }),
+      }));
+    }
+    return adminNav;
+  }
+
+  if (role === 'super_admin' || role === 'auditor' || !role) {
+    if (role === 'super_admin' && authSource === 'firebase') {
+      const live = applyLiveSuperAdminNavigation(SUPER_ADMIN_NAVIGATION_CONFIG);
+      return isProd ? filterNavGroupsForProduction(live) : live;
+    }
+    const saNav = isProd
+      ? filterNavGroupsForProduction(SUPER_ADMIN_NAVIGATION_CONFIG)
+      : SUPER_ADMIN_NAVIGATION_CONFIG;
+    return saNav;
   }
 
   if (isProd) {
-    // Production Super Admin: live Credit Customer Wallet only.
+    // Production Super Admin: live allow-list only (sa_reads + onboarding + wallet credit).
     return filterNavGroupsForProduction(SUPER_ADMIN_NAVIGATION_CONFIG);
   }
 
   return SUPER_ADMIN_NAVIGATION_CONFIG;
+}
+
+/**
+ * Live Firebase Super Admin nav: label Customer Requests as Cash Pickup Requests
+ * when that route hosts platform Cash Pickup monitoring. Never invent badge counts.
+ */
+export function applyLiveSuperAdminNavigation(config: NavGroup[]): NavGroup[] {
+  return config.map((group) => ({
+    ...group,
+    items: group.items.map((item) => {
+      if (item.id === 'businesses') {
+        return {
+          ...item,
+          badge: undefined,
+          children: item.children?.map((child) =>
+            child.id === 'business-onboarding'
+              ? { ...child, badge: undefined }
+              : child
+          ),
+        };
+      }
+      if (item.id === 'agents') {
+        return {
+          ...item,
+          label: 'TellerBud Employees',
+          badge: undefined,
+        };
+      }
+      if (item.id === 'customer-requests') {
+        return {
+          ...item,
+          label: 'Cash Pickup Requests',
+          badge: undefined,
+        };
+      }
+      if (item.id === 'mobile-money-transactions') {
+        return {
+          ...item,
+          label: 'Agent-Reported Walk-In Activity',
+          path: '/super-admin/walk-in-transactions',
+          badge: undefined,
+        };
+      }
+      if (item.id === 'all-transactions') {
+        return {
+          ...item,
+          label: 'Completed Transactions',
+          badge: undefined,
+        };
+      }
+      if (item.id === 'agent-to-agent-liquidity') {
+        return {
+          ...item,
+          label: 'Agent Liquidity Ops (Unavailable)',
+          badge: undefined,
+        };
+      }
+      if (item.id === 'charges-commissions') {
+        return {
+          ...item,
+          label: 'Charges & Revenue (Unavailable)',
+          badge: undefined,
+        };
+      }
+      if (item.id === 'customer-withdrawals') {
+        return {
+          ...item,
+          label: 'Customer Withdrawals (Unavailable)',
+          badge: undefined,
+        };
+      }
+      if (item.id === 'customers') {
+        return {
+          ...item,
+          label: 'Customers',
+          badge: undefined,
+        };
+      }
+      if (item.id === 'customer-wallets') {
+        return {
+          ...item,
+          label: 'Customer Wallets (Unavailable)',
+          badge: undefined,
+        };
+      }
+      if (item.id === 'business-agent-wallets') {
+        return {
+          ...item,
+          label: 'Business Global Wallets (Unavailable)',
+          badge: undefined,
+        };
+      }
+      if (item.id === 'wallet-ledger') {
+        return {
+          ...item,
+          label: 'Wallet Ledger (Unavailable)',
+          badge: undefined,
+        };
+      }
+      if (item.id === 'add-funds') {
+        return {
+          ...item,
+          label: 'Wallet Funding (Unavailable)',
+          badge: undefined,
+        };
+      }
+      if (item.id === 'api-ledger-reconciliation') {
+        return {
+          ...item,
+          label: 'API & Ledger Reconciliation (Unavailable)',
+          badge: undefined,
+        };
+      }
+      if (item.id === 'vendors') {
+        return {
+          ...item,
+          label: 'Vendors',
+          badge: undefined,
+        };
+      }
+      if (item.id === 'vendor-eligibility') {
+        return {
+          ...item,
+          label: 'Vendor Eligibility',
+          badge: undefined,
+        };
+      }
+      if (item.id === 'service-modes') {
+        return {
+          ...item,
+          label: 'Service Modes',
+          badge: undefined,
+        };
+      }
+      if (item.id === 'revenue-split-settings') {
+        return {
+          ...item,
+          label: 'Cash Pickup Fee Configuration',
+          badge: undefined,
+        };
+      }
+      if (item.id === 'notifications-config') {
+        return {
+          ...item,
+          label: 'Notifications (Unavailable)',
+          badge: undefined,
+        };
+      }
+      if (item.id === 'system-settings') {
+        return {
+          ...item,
+          label: 'System Settings (Unavailable)',
+          badge: undefined,
+        };
+      }
+      if (item.id === 'provinces-cities') {
+        return {
+          ...item,
+          label: 'Provinces & Cities',
+          badge: undefined,
+        };
+      }
+      if (item.id === 'device-allocation') {
+        return {
+          ...item,
+          label: 'Device Allocation',
+          badge: undefined,
+        };
+      }
+      return item;
+    }),
+  }));
 }
 
 // Backwards compatibility export

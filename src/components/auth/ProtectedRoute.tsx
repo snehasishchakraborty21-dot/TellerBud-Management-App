@@ -1,5 +1,6 @@
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
+import { peekBusinessAdminPasscodeSignOut } from '../../auth/businessAdminAuth';
 import { useAuth } from '../../context/AuthContext';
 import { UserRole } from '../../types/auth';
 import { getPostAuthLandingPath } from '../../config/productionSafety';
@@ -23,6 +24,11 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   const requiresSuperAdmin = allowedRoles?.includes('super_admin') ?? false;
   const requiresExecutive = allowedRoles?.includes('executive') ?? false;
   const requiresBusinessOwner = allowedRoles?.includes('business_owner') ?? false;
+  const requiresBusinessAdmin = allowedRoles?.includes('business_admin') ?? false;
+  const businessPortalOnly =
+    (requiresBusinessOwner || requiresBusinessAdmin) &&
+    !requiresSuperAdmin &&
+    !requiresExecutive;
 
   if (isCheckingAuth) {
     return (
@@ -32,30 +38,41 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
             ? 'Verifying administrator authentication...'
             : requiresExecutive
               ? 'Verifying Executive authentication...'
-              : requiresBusinessOwner
-                ? 'Verifying Owner portal access...'
-                : 'Verifying authentication...'
+              : requiresBusinessAdmin && !requiresBusinessOwner
+                ? 'Verifying Business Admin portal access...'
+                : requiresBusinessOwner
+                  ? 'Verifying Owner portal access...'
+                  : 'Verifying authentication...'
         }
       />
     );
   }
 
   if (!currentUser) {
-    const loginTo = requiresExecutive
-      ? '/login?portal=executive'
-      : requiresBusinessOwner && !requiresSuperAdmin
-        ? '/login?portal=business-owner'
-        : '/login';
+    const passcodeNotice = peekBusinessAdminPasscodeSignOut();
+    const loginTo = passcodeNotice
+      ? '/login?portal=business-admin'
+      : requiresExecutive
+        ? '/login?portal=executive'
+        : requiresBusinessAdmin && !requiresBusinessOwner && !requiresSuperAdmin
+          ? '/login?portal=business-admin'
+          : requiresBusinessOwner && !requiresSuperAdmin
+            ? '/login?portal=business-owner'
+            : '/login';
     return (
       <Navigate
         to={loginTo}
-        state={{ from: location }}
+        state={
+          passcodeNotice
+            ? { from: location, baPasscodeNotice: passcodeNotice }
+            : { from: location }
+        }
         replace
       />
     );
   }
 
-  // Role-scoped routes stay isolated (Super Admin ≠ Executive ≠ Owner).
+  // Role-scoped routes stay isolated (Super Admin ≠ Executive ≠ Owner ≠ BA).
   if (allowedRoles && !allowedRoles.includes(currentUser.role)) {
     return (
       <Navigate to={getPostAuthLandingPath(currentUser.role)} replace />
@@ -91,6 +108,18 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   ) {
     return (
       <Navigate to="/login?portal=business-owner" state={{ from: location }} replace />
+    );
+  }
+
+  // Firebase BA sessions must come from a confirmed getBusinessAdminSession.
+  if (
+    businessPortalOnly &&
+    currentUser.role === 'business_admin' &&
+    currentUser.authSource === 'firebase' &&
+    !currentUser.businessId
+  ) {
+    return (
+      <Navigate to="/login?portal=business-admin" state={{ from: location }} replace />
     );
   }
 

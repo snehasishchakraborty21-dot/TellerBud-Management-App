@@ -3,6 +3,13 @@ import {
   CallbackEvent,
   ApiConnection,
 } from '../types/reconciliation';
+import {
+  refuseLiveFirebaseMockFinancialMutation,
+  refuseLiveFirebaseMockReconciliationRead,
+} from '../auth/liveFinancialSession';
+import type { AuthSource } from '../types/auth';
+
+type SessionAuth = { authSource?: AuthSource } | null | undefined;
 
 export const MOCK_RECONCILIATION_RECORDS: ReconciliationRecord[] = [
   // 1. TB-REC-1041-02 (Awaiting confirmation / Pending)
@@ -828,6 +835,63 @@ export const MOCK_API_CONNECTIONS: ApiConnection[] = [
     uptime: '99.92%',
   },
 ];
+
+/** Live-gated reconciliation directory (empty for Firebase sessions). */
+export function listMockReconciliationRecords(
+  session?: SessionAuth
+): ReconciliationRecord[] {
+  if (refuseLiveFirebaseMockReconciliationRead(session)) {
+    return [];
+  }
+  return [...MOCK_RECONCILIATION_RECORDS];
+}
+
+/**
+ * Live-gated reconciliation detail lookup. Never substitutes a seeded record
+ * from a URL id in Firebase sessions.
+ */
+export function getMockReconciliationById(
+  reconciliationId: string,
+  session?: SessionAuth
+): ReconciliationRecord | undefined {
+  if (refuseLiveFirebaseMockReconciliationRead(session)) {
+    return undefined;
+  }
+  const clean = reconciliationId.trim();
+  return MOCK_RECONCILIATION_RECORDS.find(
+    (r) => r.id === clean || r.reconciliationRef === clean
+  );
+}
+
+/** Live-gated provider callback events. */
+export function listMockCallbackEvents(session?: SessionAuth): CallbackEvent[] {
+  if (refuseLiveFirebaseMockReconciliationRead(session)) {
+    return [];
+  }
+  return [...MOCK_CALLBACK_EVENTS];
+}
+
+/** Live-gated external API connection cards. */
+export function listMockApiConnections(session?: SessionAuth): ApiConnection[] {
+  if (refuseLiveFirebaseMockReconciliationRead(session)) {
+    return [];
+  }
+  return [...MOCK_API_CONNECTIONS];
+}
+
+/**
+ * Prototype retry/refresh actions. Blocked for live Firebase sessions —
+ * never invent a success audit / match result.
+ */
+export function refuseLiveMockReconciliationAction(
+  session?: SessionAuth
+): { success: false; error: string } | null {
+  const readBlock = refuseLiveFirebaseMockReconciliationRead(session);
+  if (readBlock) {
+    return { success: false, error: readBlock.error };
+  }
+  return refuseLiveFirebaseMockFinancialMutation(session);
+}
 
 export interface TimelineStepItem {
   step: number;

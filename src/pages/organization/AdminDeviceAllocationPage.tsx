@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   Plus,
   Search,
@@ -30,6 +30,39 @@ import { useAuth } from '../../context/AuthContext';
 import { organizationService } from '../../services/organizationService';
 import { businessService } from '../../services/businessService';
 import {
+  allocateGlobalDevicesToBusiness,
+  createDeviceAllocationIdempotencyKey,
+  decommissionGlobalDevice,
+  listActiveBusinessesForDeviceAllocation,
+  listAllGlobalDevices,
+  listGlobalDeviceMaintenanceRecordsPage,
+  markGlobalDeviceUnderMaintenance,
+  registerGlobalDevice,
+  returnGlobalDeviceToService,
+} from '../../services/globalDevicesService';
+import {
+  isDeviceAvailableInGlobalDepot,
+  isStaleDeviceStatusError,
+  isStaleMaintenanceRecordError,
+  isUncertainDeviceAllocationError,
+  mapGlobalDevicesError,
+} from '../../auth/globalDevices';
+import type {
+  ActiveBusinessOption,
+  AdminDeviceListItem,
+  AdminDeviceMaintenanceRecord,
+  DeviceMaintenanceReturnOption,
+} from '../../types/globalDevices';
+import {
+  DEVICE_MAINTENANCE_ID_PATTERN,
+  DEVICE_MAINTENANCE_RETURN_OPTIONS,
+  DEVICE_STATUSES_ELIGIBLE_FOR_DECOMMISSION,
+  DEVICE_STATUSES_ELIGIBLE_FOR_MAINTENANCE,
+  GLOBAL_MAINTENANCE_REASONS,
+  MAX_DEVICE_ALLOCATION_QUANTITY,
+  MIN_OTHER_MAINTENANCE_NOTES_LENGTH,
+} from '../../types/globalDevices';
+import {
   Device,
   DeviceType,
   DeviceStatus,
@@ -37,25 +70,90 @@ import {
   DeviceMaintenanceRecord,
 } from '../../types/organization';
 import { getZambiaTodayString } from '../../utils/dateUtils';
+import { resolveAllocatedBusinessNames } from '../../services/deviceBusinessNameLookup';
+
+type LiveDeviceView = Device & {
+  imei2?: string | null;
+  headwindMdmDeviceId?: string | null;
+};
+
+function mapLiveDeviceToUi(device: AdminDeviceListItem): LiveDeviceView {
+  const prev = device.previousAllocationBeforeMaintenance;
+  return {
+    id: device.deviceId,
+    deviceId: device.deviceId,
+    deviceName: device.deviceModel || device.deviceName,
+    deviceType: device.deviceType,
+    serialNumber: device.imei1,
+    imei2: device.imei2,
+    headwindMdmDeviceId: device.headwindMdmDeviceId,
+    allocatedBusinessId: device.allocatedBusinessId,
+    status: (device.status as DeviceStatus) || 'Available',
+    registeredAt: device.registeredAt || '',
+    registeredBy: device.registeredByAdminId || '',
+    updatedAt: device.updatedAt || undefined,
+    currentMaintenanceRecordId:
+      device.currentMaintenanceRecordId || undefined,
+    maintenanceReason: device.maintenanceReason || undefined,
+    maintenanceNotes: device.maintenanceNotes || undefined,
+    maintenanceStartDate: device.maintenanceStartDate || undefined,
+    expectedReturnDate: device.expectedReturnDate,
+    previousAllocationBeforeMaintenance: prev
+      ? {
+          businessId: prev.businessId,
+          storeId: prev.storeId,
+          storeName: prev.storeName || undefined,
+          boothId: prev.boothId,
+          boothName: prev.boothName || undefined,
+          staffUserId: prev.staffId,
+          staffName: prev.staffName || undefined,
+        }
+      : undefined,
+    decommissionReason: device.decommissionReason || undefined,
+    decommissionedAt: device.decommissionedAt || undefined,
+    decommissionedByAdminId: device.decommissionedByAdminId || undefined,
+  };
+}
 
 const MAINTENANCE_REASONS: MaintenanceReason[] = [
-  'Hardware Fault',
-  'Software Issue',
-  'Network or Connectivity Issue',
-  'Battery or Power Issue',
-  'Physical Damage',
-  'Scheduled Maintenance',
-  'Security Inspection',
-  'Other',
+  ...GLOBAL_MAINTENANCE_REASONS,
 ];
 
 export const AdminDeviceAllocationPage: React.FC = () => {
   const { currentUser } = useAuth();
+  const liveSuperAdmin =
+    currentUser?.role === 'super_admin' &&
+    currentUser.authSource === 'firebase';
+  const sessionKey = `${currentUser?.uid || ''}|${currentUser?.role || ''}|${currentUser?.authSource || ''}`;
+  const sessionKeyRef = useRef(sessionKey);
+  sessionKeyRef.current = sessionKey;
+  const liveDevicesRequestIdRef = useRef(0);
+  const liveBusinessesRequestIdRef = useRef(0);
+
   const [devices, setDevices] = useState<Device[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | DeviceStatus>('All');
   const [businessFilter, setBusinessFilter] = useState<string>('All');
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isLoadingDevices, setIsLoadingDevices] = useState(false);
+  const [devicesHaveLoaded, setDevicesHaveLoaded] = useState(false);
+  const [devicesLoadError, setDevicesLoadError] = useState<string | null>(null);
+  const [refreshFailedAfterWrite, setRefreshFailedAfterWrite] = useState(false);
+  const [isRetryRefreshingDevices, setIsRetryRefreshingDevices] =
+    useState(false);
+
+  const [activeBusinesses, setActiveBusinesses] = useState<
+    ActiveBusinessOption[]
+  >([]);
+  const [isLoadingBusinesses, setIsLoadingBusinesses] = useState(false);
+  const [businessesLoadError, setBusinessesLoadError] = useState<string | null>(
+    null
+  );
+  const allocationBusinessesSessionRef = useRef(sessionKey);
+  const [allocatedBusinessNames, setAllocatedBusinessNames] = useState<
+    Record<string, string | null>
+  >({});
+  const businessNameLookupIdRef = useRef(0);
 
   // Pagination state (default: 10 rows per page)
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -73,7 +171,14 @@ export const AdminDeviceAllocationPage: React.FC = () => {
     deviceType: 'POS Terminal' as DeviceType,
     serialNumber: '',
     businessId: 'UNALLOCATED',
+    imei1: '',
+    imei2: '',
+    headwindMdmDeviceId: '',
   });
+  const [registerFormError, setRegisterFormError] = useState<string | null>(
+    null
+  );
+  const [isSubmittingRegister, setIsSubmittingRegister] = useState(false);
   const [nextGeneratedDevId, setNextGeneratedDevId] = useState('');
 
   const [showAllocateModal, setShowAllocateModal] = useState(false);
@@ -81,31 +186,79 @@ export const AdminDeviceAllocationPage: React.FC = () => {
   const [targetBusinessId, setTargetBusinessId] = useState('UNALLOCATED');
   const [allocationReason, setAllocationReason] = useState('');
   const [isSubmittingAllocation, setIsSubmittingAllocation] = useState(false);
+  const [allocateQuantity, setAllocateQuantity] = useState(1);
+  const [allocateFormError, setAllocateFormError] = useState<string | null>(
+    null
+  );
+  const [allocationIdempotencyKey, setAllocationIdempotencyKey] = useState('');
+  const [allocationUncertain, setAllocationUncertain] = useState(false);
 
   // Maintenance Modals
   const [showMaintenanceModal, setShowMaintenanceModal] = useState(false);
   const [selectedDeviceForMaintenance, setSelectedDeviceForMaintenance] = useState<Device | null>(null);
+  const [maintenanceExpectedStatus, setMaintenanceExpectedStatus] =
+    useState('');
   const [maintenanceReason, setMaintenanceReason] = useState<MaintenanceReason | string>('Hardware Fault');
   const [maintenanceNotes, setMaintenanceNotes] = useState('');
   const [expectedReturnDate, setExpectedReturnDate] = useState('');
+  const [maintenanceFormError, setMaintenanceFormError] = useState<
+    string | null
+  >(null);
+  const [maintenanceStaleNotice, setMaintenanceStaleNotice] = useState<
+    string | null
+  >(null);
   const [isSubmittingMaintenance, setIsSubmittingMaintenance] = useState(false);
 
   // Return to Service Modal
   const [showReturnModal, setShowReturnModal] = useState(false);
   const [selectedDeviceForReturn, setSelectedDeviceForReturn] = useState<Device | null>(null);
+  const [expectedMaintenanceRecordId, setExpectedMaintenanceRecordId] =
+    useState('');
   const [returnResolutionNotes, setReturnResolutionNotes] = useState('');
-  const [returnOption, setReturnOption] = useState<'AVAILABLE_DEPOT' | 'RESTORE_PREVIOUS'>('AVAILABLE_DEPOT');
+  const [returnOption, setReturnOption] =
+    useState<DeviceMaintenanceReturnOption>(
+      DEVICE_MAINTENANCE_RETURN_OPTIONS.AVAILABLE_DEPOT
+    );
+  const [returnFormError, setReturnFormError] = useState<string | null>(null);
+  const [returnStaleNotice, setReturnStaleNotice] = useState<string | null>(
+    null
+  );
   const [isSubmittingReturn, setIsSubmittingReturn] = useState(false);
 
   // Decommission Modal
   const [showDecommissionModal, setShowDecommissionModal] = useState(false);
   const [selectedDeviceForDecommission, setSelectedDeviceForDecommission] = useState<Device | null>(null);
+  const [decommissionExpectedStatus, setDecommissionExpectedStatus] =
+    useState('');
   const [decommissionReason, setDecommissionReason] = useState('');
+  const [decommissionFormError, setDecommissionFormError] = useState<
+    string | null
+  >(null);
+  const [decommissionStaleNotice, setDecommissionStaleNotice] = useState<
+    string | null
+  >(null);
   const [isDecommissioning, setIsDecommissioning] = useState(false);
 
   // View Details & Maintenance History Modal
   const [viewingDevice, setViewingDevice] = useState<Device | null>(null);
   const [viewingDeviceHistory, setViewingDeviceHistory] = useState<DeviceMaintenanceRecord[]>([]);
+  const [liveHistoryRecords, setLiveHistoryRecords] = useState<
+    AdminDeviceMaintenanceRecord[]
+  >([]);
+  const [liveHistoryLoading, setLiveHistoryLoading] = useState(false);
+  const [liveHistoryError, setLiveHistoryError] = useState<string | null>(null);
+  const [liveHistoryNextPageToken, setLiveHistoryNextPageToken] = useState<
+    string | null
+  >(null);
+  const [liveHistoryPageIndex, setLiveHistoryPageIndex] = useState(0);
+  const historyRequestIdRef = useRef(0);
+  const viewingDeviceIdRef = useRef<string | null>(null);
+  const liveHistoryTokensRef = useRef<Array<string | null>>([null]);
+  const liveHistoryRetryRef = useRef<{
+    deviceId: string;
+    pageIndex: number;
+    pageToken: string | null;
+  } | null>(null);
 
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
@@ -117,19 +270,112 @@ export const AdminDeviceAllocationPage: React.FC = () => {
     isSubmittingAllocation ||
     isSubmittingMaintenance ||
     isSubmittingReturn ||
-    isDecommissioning;
+    isDecommissioning ||
+    isSubmittingRegister;
 
-  const loadData = () => {
-    setDevices(organizationService.getAllGlobalDevices());
-  };
+  const loadLiveDevices = useCallback(async (quiet = false) => {
+    const requestId = ++liveDevicesRequestIdRef.current;
+    const keyAtStart = sessionKeyRef.current;
+    const isCurrent = () =>
+      requestId === liveDevicesRequestIdRef.current &&
+      keyAtStart === sessionKeyRef.current;
+    if (!quiet) {
+      setIsLoadingDevices(true);
+      setDevicesHaveLoaded(false);
+      setDevicesLoadError(null);
+    }
+    try {
+      const rows = await listAllGlobalDevices();
+      if (!isCurrent()) return false;
+      setDevices(rows.map(mapLiveDeviceToUi));
+      setDevicesHaveLoaded(true);
+      setDevicesLoadError(null);
+      setRefreshFailedAfterWrite(false);
+      return true;
+    } catch (err) {
+      if (!quiet && isCurrent()) {
+        setDevicesLoadError(mapGlobalDevicesError(err).message);
+      }
+      return false;
+    } finally {
+      if (!quiet && isCurrent()) setIsLoadingDevices(false);
+    }
+  }, []);
+
+  const loadLiveActiveBusinesses = useCallback(async () => {
+    const requestId = ++liveBusinessesRequestIdRef.current;
+    const keyAtStart = sessionKeyRef.current;
+    const isCurrent = () =>
+      requestId === liveBusinessesRequestIdRef.current &&
+      keyAtStart === sessionKeyRef.current;
+    if (allocationBusinessesSessionRef.current !== keyAtStart) {
+      allocationBusinessesSessionRef.current = keyAtStart;
+      setActiveBusinesses([]);
+      setTargetBusinessId('');
+    }
+    setIsLoadingBusinesses(true);
+    setBusinessesLoadError(null);
+    try {
+      const rows = await listActiveBusinessesForDeviceAllocation();
+      if (!isCurrent()) return;
+      setActiveBusinesses(rows);
+      setBusinessesLoadError(null);
+      setTargetBusinessId((current) => {
+        if (current && rows.some((row) => row.businessId === current)) {
+          return current;
+        }
+        return rows[0]?.businessId || '';
+      });
+    } catch (err) {
+      if (!isCurrent()) return;
+      setActiveBusinesses([]);
+      setTargetBusinessId('');
+      const message =
+        err &&
+        typeof err === 'object' &&
+        'message' in err &&
+        typeof (err as { message: unknown }).message === 'string' &&
+        (err as { message: string }).message.trim() !== ''
+          ? (err as { message: string }).message
+          : 'Unable to load Active Businesses.';
+      setBusinessesLoadError(message);
+    } finally {
+      if (isCurrent()) setIsLoadingBusinesses(false);
+    }
+  }, []);
+
+  const loadMockData = useCallback(() => {
+    setDevices(organizationService.getAllGlobalDevices(currentUser));
+    setDevicesLoadError(null);
+    setIsLoadingDevices(false);
+  }, [currentUser]);
 
   useEffect(() => {
-    loadData();
+    if (liveSuperAdmin) {
+      void loadLiveDevices();
+      void loadLiveActiveBusinesses();
+      return;
+    }
+    loadMockData();
     const unsubscribe = organizationService.subscribe(() => {
-      loadData();
+      loadMockData();
     });
     return () => unsubscribe();
-  }, []);
+  }, [
+    liveSuperAdmin,
+    sessionKey,
+    loadLiveDevices,
+    loadLiveActiveBusinesses,
+    loadMockData,
+  ]);
+
+  const loadData = () => {
+    if (liveSuperAdmin) {
+      void loadLiveDevices();
+      return;
+    }
+    loadMockData();
+  };
 
   // Close export dropdown when clicking outside
   useEffect(() => {
@@ -142,8 +388,14 @@ export const AdminDeviceAllocationPage: React.FC = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Registered Businesses from businessService
+  // Registered Businesses — live Active TB-BIZ from the Business Directory when Super Admin Firebase
   const registeredBusinesses = useMemo(() => {
+    if (liveSuperAdmin) {
+      return activeBusinesses.map((b) => ({
+        id: b.businessId,
+        name: b.businessName,
+      }));
+    }
     const fromBizService = businessService.getBusinesses();
     if (fromBizService && fromBizService.length > 0) {
       return fromBizService.map((b) => ({
@@ -161,21 +413,67 @@ export const AdminDeviceAllocationPage: React.FC = () => {
       { id: 'TB-BIZ-000007', name: 'Ndola Broadway Financial Branch' },
       { id: 'TB-BIZ-000008', name: 'Solwezi Mining District Agency' },
     ];
-  }, []);
+  }, [liveSuperAdmin, activeBusinesses]);
+
+  useEffect(() => {
+    if (!liveSuperAdmin) {
+      setAllocatedBusinessNames({});
+      return;
+    }
+    const requestId = ++businessNameLookupIdRef.current;
+    const keyAtStart = sessionKeyRef.current;
+    const isCurrent = () =>
+      requestId === businessNameLookupIdRef.current &&
+      keyAtStart === sessionKeyRef.current;
+    setAllocatedBusinessNames({});
+    const ids = devices.map((device) => device.allocatedBusinessId);
+    void resolveAllocatedBusinessNames(ids, isCurrent)
+      .then((names) => {
+        if (!isCurrent()) return;
+        setAllocatedBusinessNames(names);
+      })
+      .catch(() => {
+        if (!isCurrent()) return;
+        setAllocatedBusinessNames({});
+      });
+    return () => {
+      businessNameLookupIdRef.current += 1;
+    };
+  }, [devices, liveSuperAdmin, sessionKey]);
 
   const getBusinessName = (bizId: string | null | undefined) => {
     if (!bizId || bizId === 'UNALLOCATED') return null;
+    if (liveSuperAdmin) {
+      const confirmed = allocatedBusinessNames[bizId];
+      return confirmed || bizId;
+    }
     const found = registeredBusinesses.find((b) => b.id === bizId);
     return found ? found.name : bizId;
   };
 
-  // KPIs
+  // KPIs — Global depot Available only when status Available and unallocated
   const totalDevices = devices.length;
-  const allocatedCount = devices.filter(
-    (d) => d.allocatedBusinessId && d.allocatedBusinessId !== 'UNALLOCATED' && d.status !== 'Decommissioned' && d.status !== 'Under Maintenance'
-  ).length;
-  const depotCount = devices.filter(
-    (d) => (!d.allocatedBusinessId || d.allocatedBusinessId === 'UNALLOCATED') && d.status !== 'Decommissioned' && d.status !== 'Under Maintenance'
+  const allocatedCount = devices.filter((d) => {
+    const allocated =
+      Boolean(d.allocatedBusinessId) && d.allocatedBusinessId !== 'UNALLOCATED';
+    if (!allocated) return false;
+    if (liveSuperAdmin) {
+      return (
+        d.status === 'Available' ||
+        d.status === 'Assigned' ||
+        d.status === 'Unmapped' ||
+        d.status === 'Inactive'
+      );
+    }
+    return d.status !== 'Decommissioned' && d.status !== 'Under Maintenance';
+  }).length;
+  const showKpiPlaceholder = liveSuperAdmin && !devicesHaveLoaded;
+  const depotCount = devices.filter((d) =>
+    liveSuperAdmin
+      ? isDeviceAvailableInGlobalDepot(d)
+      : (!d.allocatedBusinessId || d.allocatedBusinessId === 'UNALLOCATED') &&
+        d.status !== 'Decommissioned' &&
+        d.status !== 'Under Maintenance'
   ).length;
   const maintenanceCount = devices.filter((d) => d.status === 'Under Maintenance').length;
   const decommissionedCount = devices.filter((d) => d.status === 'Decommissioned').length;
@@ -192,10 +490,41 @@ export const AdminDeviceAllocationPage: React.FC = () => {
   const handleRefresh = () => {
     setIsRefreshing(true);
     setFeedback(null);
+    if (liveSuperAdmin) {
+      void (async () => {
+        await loadLiveDevices();
+        await loadLiveActiveBusinesses();
+        setIsRefreshing(false);
+      })();
+      return;
+    }
     loadData();
     setTimeout(() => {
       setIsRefreshing(false);
     }, 400);
+  };
+
+  const handleRetryDevicesRefresh = async () => {
+    if (!liveSuperAdmin || isRetryRefreshingDevices) return;
+    setIsRetryRefreshingDevices(true);
+    try {
+      const ok = await loadLiveDevices(true);
+      if (ok) {
+        setRefreshFailedAfterWrite(false);
+        setFeedback({
+          type: 'success',
+          message: 'Device registry refreshed.',
+        });
+      } else {
+        setFeedback({
+          type: 'error',
+          message:
+            'Refresh failed. Retry refresh without repeating the write.',
+        });
+      }
+    } finally {
+      setIsRetryRefreshingDevices(false);
+    }
   };
 
   const filteredDevices = useMemo(() => {
@@ -253,7 +582,10 @@ export const AdminDeviceAllocationPage: React.FC = () => {
   const prepareExportData = () => {
     return filteredDevices.map((d) => {
       const bizName = getBusinessName(d.allocatedBusinessId);
-      const mntHistory = organizationService.getDeviceMaintenanceHistory(d.id);
+      // Live SA uses globalDevices callables — never seed export from mock org devices.
+      const mntHistory = liveSuperAdmin
+        ? []
+        : organizationService.getDeviceMaintenanceHistory(d.id, currentUser);
       const latestMnt = mntHistory[0];
       return {
         'Device': d.deviceName,
@@ -329,21 +661,69 @@ export const AdminDeviceAllocationPage: React.FC = () => {
     const nextSeq = devices.length + 1;
     const previewId = `TB-DEV-${String(nextSeq).padStart(6, '0')}`;
     setNextGeneratedDevId(previewId);
+    setRegisterFormError(null);
     setRegisterForm({
       deviceName: '',
       deviceType: 'POS Terminal',
       serialNumber: '',
       businessId: 'UNALLOCATED',
+      imei1: '',
+      imei2: '',
+      headwindMdmDeviceId: '',
     });
     setShowRegisterModal(true);
   };
 
-  const handleRegisterDevice = (e: React.FormEvent) => {
+  const handleRegisterDevice = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingRegister) return;
     setFeedback(null);
+    setRegisterFormError(null);
+
+    if (liveSuperAdmin) {
+      setIsSubmittingRegister(true);
+      try {
+        const { device } = await registerGlobalDevice({
+          deviceModel: registerForm.deviceName,
+          deviceType: registerForm.deviceType,
+          imei1: registerForm.imei1,
+          imei2: registerForm.imei2 || null,
+          headwindMdmDeviceId: registerForm.headwindMdmDeviceId || null,
+        });
+        setDevices((prev) => {
+          const mapped = mapLiveDeviceToUi(device);
+          const without = prev.filter((d) => d.id !== mapped.id);
+          return [mapped, ...without];
+        });
+        setShowRegisterModal(false);
+        setFeedback({
+          type: 'success',
+          message: `Device registered. TellerBud Device ID ${device.deviceId}.`,
+        });
+        const refreshed = await loadLiveDevices(true);
+        if (!refreshed) {
+          setRefreshFailedAfterWrite(true);
+          setFeedback({
+            type: 'success',
+            message: `Device registered (${device.deviceId}), but registry refresh failed. Retry refresh without registering again.`,
+          });
+        }
+      } catch (err) {
+        const mapped = mapGlobalDevicesError(err);
+        setRegisterFormError(mapped.message);
+        if (mapped.kind === 'already_exists') {
+          setFeedback({ type: 'error', message: mapped.message });
+        }
+      } finally {
+        setIsSubmittingRegister(false);
+      }
+      return;
+    }
 
     const dupSerial = devices.some(
-      (d) => d.serialNumber.trim().toLowerCase() === registerForm.serialNumber.trim().toLowerCase()
+      (d) =>
+        d.serialNumber.trim().toLowerCase() ===
+        registerForm.serialNumber.trim().toLowerCase()
     );
     if (dupSerial) {
       setFeedback({
@@ -353,8 +733,15 @@ export const AdminDeviceAllocationPage: React.FC = () => {
       return;
     }
 
-    const assignedBiz = registerForm.businessId === 'UNALLOCATED' ? null : registerForm.businessId;
-    const user = currentUser || ({ uid: 'ADM-001', fullName: 'Sililo Lubinda (Admin)', role: 'super_admin' } as any);
+    const assignedBiz =
+      registerForm.businessId === 'UNALLOCATED' ? null : registerForm.businessId;
+    const user =
+      currentUser ||
+      ({
+        uid: 'ADM-001',
+        fullName: 'Sililo Lubinda (Admin)',
+        role: 'super_admin',
+      } as any);
     const res = organizationService.registerDevice(user, {
       deviceName: registerForm.deviceName.trim(),
       deviceType: registerForm.deviceType,
@@ -363,7 +750,10 @@ export const AdminDeviceAllocationPage: React.FC = () => {
     });
 
     if (!res.success) {
-      setFeedback({ type: 'error', message: res.error || 'Failed to enroll device.' });
+      setFeedback({
+        type: 'error',
+        message: res.error || 'Failed to enroll device.',
+      });
       return;
     }
 
@@ -376,22 +766,123 @@ export const AdminDeviceAllocationPage: React.FC = () => {
     setShowRegisterModal(false);
   };
 
-  // Open Reallocate / Allocate modal
-  const openAllocate = (dev: Device) => {
-    setSelectedDevice(dev);
+  // Open Reallocate / Allocate modal (mock per-device) or live quantity allocate
+  const openAllocate = (dev?: Device) => {
+    setSelectedDevice(dev || null);
+    setAllocateFormError(null);
+    setAllocationUncertain(false);
+    if (liveSuperAdmin) {
+      setTargetBusinessId(activeBusinesses[0]?.businessId || '');
+      setAllocateQuantity(1);
+      setAllocationIdempotencyKey(createDeviceAllocationIdempotencyKey());
+      setAllocationReason('');
+      setShowAllocateModal(true);
+      void loadLiveActiveBusinesses();
+      return;
+    }
+    if (!dev) return;
     setTargetBusinessId(dev.allocatedBusinessId || 'UNALLOCATED');
     setAllocationReason('');
     setShowAllocateModal(true);
   };
 
-  const handleConfirmAllocation = (e: React.FormEvent) => {
+  const handleConfirmAllocation = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedDevice) return;
+    if (isSubmittingAllocation) return;
     setFeedback(null);
+    setAllocateFormError(null);
+
+    if (liveSuperAdmin) {
+      if (!targetBusinessId) {
+        setAllocateFormError('Select an Active Business.');
+        return;
+      }
+      if (
+        !Number.isSafeInteger(allocateQuantity) ||
+        allocateQuantity < 1 ||
+        allocateQuantity > MAX_DEVICE_ALLOCATION_QUANTITY
+      ) {
+        setAllocateFormError(
+          `Quantity must be 1–${MAX_DEVICE_ALLOCATION_QUANTITY}.`
+        );
+        return;
+      }
+      if (allocateQuantity > depotCount) {
+        setAllocateFormError(
+          `Not enough Available devices in the Global Device Repository (need ${allocateQuantity}, found ${depotCount}).`
+        );
+        return;
+      }
+
+      const key =
+        allocationIdempotencyKey || createDeviceAllocationIdempotencyKey();
+      if (!allocationIdempotencyKey) setAllocationIdempotencyKey(key);
+
+      setIsSubmittingAllocation(true);
+      try {
+        const receipt = await allocateGlobalDevicesToBusiness({
+          businessId: targetBusinessId,
+          quantity: allocateQuantity,
+          idempotencyKey: key,
+        });
+        setAllocationUncertain(false);
+        setShowAllocateModal(false);
+        const bizName =
+          getBusinessName(receipt.businessId) || receipt.businessId;
+        const retryNote = receipt.created
+          ? ''
+          : ' Allocation already matched this request.';
+        setFeedback({
+          type: 'success',
+          message: `Allocated ${receipt.quantity} device(s) to ${bizName}. Device IDs: ${receipt.deviceIds.join(', ')}.${retryNote}`,
+        });
+        const refreshed = await loadLiveDevices(true);
+        if (!refreshed) {
+          setRefreshFailedAfterWrite(true);
+          setFeedback({
+            type: 'success',
+            message: `Allocated ${receipt.quantity} device(s) (${receipt.deviceIds.join(', ')}), but registry refresh failed. Retry refresh without allocating again.`,
+          });
+        }
+      } catch (err) {
+        const mapped = mapGlobalDevicesError(err);
+        if (isUncertainDeviceAllocationError(mapped)) {
+          setAllocationUncertain(true);
+          setAllocateFormError(
+            `${mapped.message} Keep this dialog open and retry with the same request — the same idempotency key will be reused.`
+          );
+        } else if (
+          mapped.kind === 'failed_precondition' &&
+          (mapped.details?.reason === 'insufficient_available_devices' ||
+            mapped.message.toLowerCase().includes('not enough'))
+        ) {
+          const need = mapped.details?.required ?? allocateQuantity;
+          const have = mapped.details?.available ?? depotCount;
+          setAllocateFormError(
+            mapped.message ||
+              `Not enough Available devices in the Global Device Repository (need ${need}, found ${have}).`
+          );
+          void loadLiveDevices(true);
+        } else {
+          setAllocateFormError(mapped.message);
+        }
+      } finally {
+        setIsSubmittingAllocation(false);
+      }
+      return;
+    }
+
+    if (!selectedDevice) return;
     setIsSubmittingAllocation(true);
 
     const bId = targetBusinessId === 'UNALLOCATED' ? null : targetBusinessId;
-    const user = currentUser || ({ uid: 'ADM-001', fullName: 'Sililo Lubinda (Admin)', role: 'super_admin' } as any);
+    const user =
+      currentUser ||
+      ({
+        uid: 'ADM-001',
+        fullName: 'Sililo Lubinda (Admin)',
+        role: 'super_admin',
+      } as any);
 
     const res = organizationService.allocateDeviceToBusiness(
       user,
@@ -403,7 +894,10 @@ export const AdminDeviceAllocationPage: React.FC = () => {
     setIsSubmittingAllocation(false);
 
     if (!res.success) {
-      setFeedback({ type: 'error', message: res.error || 'Failed to allocate device.' });
+      setFeedback({
+        type: 'error',
+        message: res.error || 'Failed to allocate device.',
+      });
       return;
     }
 
@@ -416,30 +910,139 @@ export const AdminDeviceAllocationPage: React.FC = () => {
     setShowAllocateModal(false);
   };
 
+  const applyLiveDeviceRow = (device: AdminDeviceListItem) => {
+    const mapped = mapLiveDeviceToUi(device);
+    setDevices((prev) => {
+      const without = prev.filter((d) => d.id !== mapped.id);
+      return [mapped, ...without];
+    });
+    return mapped;
+  };
+
+  const reloadLiveDeviceById = async (
+    deviceId: string
+  ): Promise<Device | null> => {
+    try {
+      const rows = await listAllGlobalDevices();
+      const found = rows.find((d) => d.deviceId === deviceId) || null;
+      if (!found) {
+        await loadLiveDevices(true);
+        return null;
+      }
+      setDevices(rows.map(mapLiveDeviceToUi));
+      return mapLiveDeviceToUi(found);
+    } catch {
+      return null;
+    }
+  };
+
   // Open Mark Under Maintenance Modal
   const openMaintenanceModal = (dev: Device) => {
     setSelectedDeviceForMaintenance(dev);
+    setMaintenanceExpectedStatus(dev.status);
     setMaintenanceReason('Hardware Fault');
     setMaintenanceNotes('');
     setExpectedReturnDate('');
+    setMaintenanceFormError(null);
+    setMaintenanceStaleNotice(null);
     setShowMaintenanceModal(true);
   };
 
-  const handleConfirmMaintenance = (e: React.FormEvent) => {
+  const handleConfirmMaintenance = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedDeviceForMaintenance) return;
+    if (!selectedDeviceForMaintenance || isSubmittingMaintenance) return;
     setFeedback(null);
+    setMaintenanceFormError(null);
 
-    if (maintenanceReason === 'Other' && (!maintenanceNotes || maintenanceNotes.trim().length < 5)) {
-      setFeedback({
-        type: 'error',
-        message: 'Maintenance notes (minimum 5 characters) are mandatory when reason is "Other".',
-      });
+    if (
+      maintenanceReason === 'Other' &&
+      (!maintenanceNotes ||
+        maintenanceNotes.trim().length < MIN_OTHER_MAINTENANCE_NOTES_LENGTH)
+    ) {
+      const msg = `Maintenance notes (minimum ${MIN_OTHER_MAINTENANCE_NOTES_LENGTH} characters) are mandatory when reason is "Other".`;
+      setMaintenanceFormError(msg);
+      setFeedback({ type: 'error', message: msg });
+      return;
+    }
+
+    if (liveSuperAdmin) {
+      const expectedStatus =
+        maintenanceExpectedStatus || selectedDeviceForMaintenance.status;
+      if (
+        !(
+          DEVICE_STATUSES_ELIGIBLE_FOR_MAINTENANCE as readonly string[]
+        ).includes(expectedStatus)
+      ) {
+        setMaintenanceFormError(
+          `Status "${expectedStatus}" cannot enter maintenance. Refresh and review the device.`
+        );
+        return;
+      }
+      setIsSubmittingMaintenance(true);
+      try {
+        const receipt = await markGlobalDeviceUnderMaintenance({
+          deviceId:
+            selectedDeviceForMaintenance.deviceId ||
+            selectedDeviceForMaintenance.id,
+          reason: maintenanceReason,
+          notes: maintenanceNotes.trim() || null,
+          expectedReturnDate: expectedReturnDate.trim() || null,
+          expectedStatus,
+        });
+        applyLiveDeviceRow(receipt.device);
+        setShowMaintenanceModal(false);
+        setMaintenanceStaleNotice(null);
+        const retryNote = receipt.created
+          ? ''
+          : ' Maintenance already matched this request.';
+        setFeedback({
+          type: 'success',
+          message: `Device ${receipt.device.deviceId} is now Under Maintenance (${receipt.maintenanceRecordId}).${retryNote}`,
+        });
+        const refreshed = await loadLiveDevices(true);
+        if (!refreshed) {
+          setRefreshFailedAfterWrite(true);
+          setFeedback({
+            type: 'success',
+            message: `Device ${receipt.device.deviceId} marked Under Maintenance, but registry refresh failed. Retry refresh without marking again.`,
+          });
+        }
+      } catch (err) {
+        const mapped = mapGlobalDevicesError(err);
+        if (isStaleDeviceStatusError(mapped)) {
+          const refreshed = await reloadLiveDeviceById(
+            selectedDeviceForMaintenance.deviceId ||
+              selectedDeviceForMaintenance.id
+          );
+          if (refreshed) {
+            setSelectedDeviceForMaintenance(refreshed);
+            setMaintenanceExpectedStatus(refreshed.status);
+            const notice = `Device status changed to ${refreshed.status}. Review the current row before retrying.`;
+            setMaintenanceStaleNotice(notice);
+            setMaintenanceFormError(notice);
+          } else {
+            setRefreshFailedAfterWrite(true);
+            setMaintenanceFormError(
+              `${mapped.message} Reload failed — use Retry refresh, then review before retrying.`
+            );
+          }
+        } else {
+          setMaintenanceFormError(mapped.message);
+        }
+      } finally {
+        setIsSubmittingMaintenance(false);
+      }
       return;
     }
 
     setIsSubmittingMaintenance(true);
-    const user = currentUser || ({ uid: 'ADM-001', fullName: 'Sililo Lubinda (Admin)', role: 'super_admin' } as any);
+    const user =
+      currentUser ||
+      ({
+        uid: 'ADM-001',
+        fullName: 'Sililo Lubinda (Admin)',
+        role: 'super_admin',
+      } as any);
 
     const res = organizationService.markDeviceUnderMaintenance(user, {
       deviceId: selectedDeviceForMaintenance.id,
@@ -451,7 +1054,10 @@ export const AdminDeviceAllocationPage: React.FC = () => {
     setIsSubmittingMaintenance(false);
 
     if (!res.success) {
-      setFeedback({ type: 'error', message: res.error || 'Failed to place device under maintenance.' });
+      setFeedback({
+        type: 'error',
+        message: res.error || 'Failed to place device under maintenance.',
+      });
       return;
     }
 
@@ -467,23 +1073,125 @@ export const AdminDeviceAllocationPage: React.FC = () => {
   const openReturnModal = (dev: Device) => {
     setSelectedDeviceForReturn(dev);
     setReturnResolutionNotes('');
-    const hasPreviousBiz = Boolean(dev.previousAllocationBeforeMaintenance?.businessId);
-    setReturnOption(hasPreviousBiz ? 'RESTORE_PREVIOUS' : 'AVAILABLE_DEPOT');
+    setReturnFormError(null);
+    setReturnStaleNotice(null);
+    const mntId = (dev.currentMaintenanceRecordId || '').trim();
+    setExpectedMaintenanceRecordId(mntId);
+    const hasPreviousBiz = Boolean(
+      dev.previousAllocationBeforeMaintenance?.businessId
+    );
+    setReturnOption(
+      hasPreviousBiz
+        ? DEVICE_MAINTENANCE_RETURN_OPTIONS.RESTORE_PREVIOUS
+        : DEVICE_MAINTENANCE_RETURN_OPTIONS.AVAILABLE_DEPOT
+    );
     setShowReturnModal(true);
   };
 
-  const handleConfirmReturn = (e: React.FormEvent) => {
+  const handleConfirmReturn = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedDeviceForReturn) return;
+    if (!selectedDeviceForReturn || isSubmittingReturn) return;
     setFeedback(null);
+    setReturnFormError(null);
 
     if (!returnResolutionNotes.trim()) {
-      setFeedback({ type: 'error', message: 'Resolution or work completed notes are required.' });
+      const msg = 'Resolution or work completed notes are required.';
+      setReturnFormError(msg);
+      setFeedback({ type: 'error', message: msg });
+      return;
+    }
+
+    if (liveSuperAdmin) {
+      if (!DEVICE_MAINTENANCE_ID_PATTERN.test(expectedMaintenanceRecordId)) {
+        setReturnFormError(
+          'Missing expected maintenance record ID. Refresh the registry and reopen Return to Service.'
+        );
+        return;
+      }
+      setIsSubmittingReturn(true);
+      try {
+        const receipt = await returnGlobalDeviceToService({
+          deviceId:
+            selectedDeviceForReturn.deviceId || selectedDeviceForReturn.id,
+          resolutionNotes: returnResolutionNotes.trim(),
+          returnOption,
+          expectedMaintenanceRecordId,
+        });
+        applyLiveDeviceRow(receipt.device);
+        setShowReturnModal(false);
+        setReturnStaleNotice(null);
+        const destLabel =
+          returnOption ===
+          DEVICE_MAINTENANCE_RETURN_OPTIONS.RESTORE_PREVIOUS
+            ? 'Previous Business Inventory'
+            : 'Global Depot';
+        const retryNote = receipt.created
+          ? ''
+          : ' Return already matched this request.';
+        setFeedback({
+          type: 'success',
+          message: `Device ${receipt.device.deviceId} returned to service (${destLabel} · ${receipt.resultingStatus}).${retryNote}`,
+        });
+        const refreshed = await loadLiveDevices(true);
+        if (!refreshed) {
+          setRefreshFailedAfterWrite(true);
+          setFeedback({
+            type: 'success',
+            message: `Device ${receipt.device.deviceId} returned to service, but registry refresh failed. Retry refresh without returning again.`,
+          });
+        }
+      } catch (err) {
+        const mapped = mapGlobalDevicesError(err);
+        if (
+          isStaleMaintenanceRecordError(mapped) ||
+          isStaleDeviceStatusError(mapped)
+        ) {
+          const refreshed = await reloadLiveDeviceById(
+            selectedDeviceForReturn.deviceId || selectedDeviceForReturn.id
+          );
+          if (refreshed) {
+            setSelectedDeviceForReturn(refreshed);
+            setExpectedMaintenanceRecordId(
+              (refreshed.currentMaintenanceRecordId || '').trim()
+            );
+            const hasPreviousBiz = Boolean(
+              refreshed.previousAllocationBeforeMaintenance?.businessId
+            );
+            setReturnOption(
+              hasPreviousBiz
+                ? DEVICE_MAINTENANCE_RETURN_OPTIONS.RESTORE_PREVIOUS
+                : DEVICE_MAINTENANCE_RETURN_OPTIONS.AVAILABLE_DEPOT
+            );
+            const notice = `Maintenance state changed (status ${refreshed.status}${
+              refreshed.currentMaintenanceRecordId
+                ? ` · ${refreshed.currentMaintenanceRecordId}`
+                : ''
+            }). Review the saved details before retrying.`;
+            setReturnStaleNotice(notice);
+            setReturnFormError(notice);
+          } else {
+            setRefreshFailedAfterWrite(true);
+            setReturnFormError(
+              `${mapped.message} Reload failed — use Retry refresh, then review before retrying.`
+            );
+          }
+        } else {
+          setReturnFormError(mapped.message);
+        }
+      } finally {
+        setIsSubmittingReturn(false);
+      }
       return;
     }
 
     setIsSubmittingReturn(true);
-    const user = currentUser || ({ uid: 'ADM-001', fullName: 'Sililo Lubinda (Admin)', role: 'super_admin' } as any);
+    const user =
+      currentUser ||
+      ({
+        uid: 'ADM-001',
+        fullName: 'Sililo Lubinda (Admin)',
+        role: 'super_admin',
+      } as any);
 
     const res = organizationService.returnDeviceToService(user, {
       deviceId: selectedDeviceForReturn.id,
@@ -494,44 +1202,273 @@ export const AdminDeviceAllocationPage: React.FC = () => {
     setIsSubmittingReturn(false);
 
     if (!res.success) {
-      setFeedback({ type: 'error', message: res.error || 'Failed to return device to service.' });
+      setFeedback({
+        type: 'error',
+        message: res.error || 'Failed to return device to service.',
+      });
       return;
     }
 
     loadData();
     setFeedback({
       type: 'success',
-      message: `Device ${selectedDeviceForReturn.deviceName} returned to service (${returnOption === 'RESTORE_PREVIOUS' ? 'Restored Previous Allocation' : 'Central Depot Inventory'}).`,
+      message: `Device ${selectedDeviceForReturn.deviceName} returned to service (${
+        returnOption === 'RESTORE_PREVIOUS'
+          ? 'Restored Previous Allocation'
+          : 'Central Depot Inventory'
+      }).`,
     });
     setShowReturnModal(false);
   };
 
+  const closeViewDetails = () => {
+    historyRequestIdRef.current += 1;
+    viewingDeviceIdRef.current = null;
+    liveHistoryRetryRef.current = null;
+    setViewingDevice(null);
+    setViewingDeviceHistory([]);
+    setLiveHistoryRecords([]);
+    setLiveHistoryLoading(false);
+    setLiveHistoryError(null);
+    setLiveHistoryNextPageToken(null);
+    setLiveHistoryPageIndex(0);
+  };
+
+  const loadLiveMaintenanceHistory = async (input: {
+    deviceId: string;
+    pageIndex: number;
+    pageToken: string | null;
+    requestId: number;
+    sessionAtStart: string;
+  }) => {
+    setLiveHistoryLoading(true);
+    setLiveHistoryError(null);
+    setLiveHistoryRecords([]);
+    liveHistoryRetryRef.current = {
+      deviceId: input.deviceId,
+      pageIndex: input.pageIndex,
+      pageToken: input.pageToken,
+    };
+    const isCurrent = () =>
+      input.requestId === historyRequestIdRef.current &&
+      viewingDeviceIdRef.current === input.deviceId &&
+      sessionKeyRef.current === input.sessionAtStart;
+    try {
+      const page = await listGlobalDeviceMaintenanceRecordsPage({
+        deviceId: input.deviceId,
+        ...(input.pageToken ? { pageToken: input.pageToken } : {}),
+      });
+      if (!isCurrent()) return;
+      setLiveHistoryRecords(page.records);
+      setLiveHistoryNextPageToken(page.nextPageToken);
+      setLiveHistoryPageIndex(input.pageIndex);
+      setLiveHistoryLoading(false);
+      liveHistoryRetryRef.current = null;
+    } catch (err) {
+      if (!isCurrent()) return;
+      setLiveHistoryRecords([]);
+      setLiveHistoryNextPageToken(null);
+      setLiveHistoryError(mapGlobalDevicesError(err).message);
+      setLiveHistoryLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    historyRequestIdRef.current += 1;
+    viewingDeviceIdRef.current = null;
+    liveHistoryRetryRef.current = null;
+    setViewingDevice(null);
+    setViewingDeviceHistory([]);
+    setLiveHistoryRecords([]);
+    setLiveHistoryLoading(false);
+    setLiveHistoryError(null);
+    setLiveHistoryNextPageToken(null);
+    setLiveHistoryPageIndex(0);
+  }, [sessionKey]);
+
   // Open View Details & Maintenance History
   const openViewDetails = (dev: Device) => {
+    const deviceId = dev.deviceId || dev.id;
+    historyRequestIdRef.current += 1;
+    viewingDeviceIdRef.current = deviceId;
     setViewingDevice(dev);
-    const history = organizationService.getDeviceMaintenanceHistory(dev.id);
-    setViewingDeviceHistory(history);
+    setViewingDeviceHistory([]);
+    setLiveHistoryRecords([]);
+    setLiveHistoryError(null);
+    setLiveHistoryNextPageToken(null);
+    setLiveHistoryPageIndex(0);
+    liveHistoryTokensRef.current = [null];
+    if (!liveSuperAdmin) {
+      setLiveHistoryLoading(false);
+      setViewingDeviceHistory(
+        organizationService.getDeviceMaintenanceHistory(dev.id, currentUser)
+      );
+      return;
+    }
+    setLiveHistoryLoading(true);
+    void loadLiveMaintenanceHistory({
+      deviceId,
+      pageIndex: 0,
+      pageToken: null,
+      requestId: historyRequestIdRef.current,
+      sessionAtStart: sessionKeyRef.current,
+    });
+  };
+
+  const retryLiveMaintenanceHistory = () => {
+    const retry = liveHistoryRetryRef.current;
+    const deviceId = viewingDeviceIdRef.current;
+    if (!retry || !deviceId || retry.deviceId !== deviceId || liveHistoryLoading) {
+      return;
+    }
+    historyRequestIdRef.current += 1;
+    void loadLiveMaintenanceHistory({
+      deviceId,
+      pageIndex: retry.pageIndex,
+      pageToken: retry.pageToken,
+      requestId: historyRequestIdRef.current,
+      sessionAtStart: sessionKeyRef.current,
+    });
+  };
+
+  const showNextLiveHistoryPage = () => {
+    const deviceId = viewingDeviceIdRef.current;
+    if (
+      !deviceId ||
+      !liveHistoryNextPageToken ||
+      liveHistoryLoading ||
+      liveHistoryError
+    ) {
+      return;
+    }
+    const nextIndex = liveHistoryPageIndex + 1;
+    liveHistoryTokensRef.current[nextIndex] = liveHistoryNextPageToken;
+    historyRequestIdRef.current += 1;
+    void loadLiveMaintenanceHistory({
+      deviceId,
+      pageIndex: nextIndex,
+      pageToken: liveHistoryNextPageToken,
+      requestId: historyRequestIdRef.current,
+      sessionAtStart: sessionKeyRef.current,
+    });
+  };
+
+  const showPreviousLiveHistoryPage = () => {
+    const deviceId = viewingDeviceIdRef.current;
+    if (!deviceId || liveHistoryPageIndex <= 0 || liveHistoryLoading) {
+      return;
+    }
+    const previousIndex = liveHistoryPageIndex - 1;
+    const pageToken = liveHistoryTokensRef.current[previousIndex] ?? null;
+    historyRequestIdRef.current += 1;
+    void loadLiveMaintenanceHistory({
+      deviceId,
+      pageIndex: previousIndex,
+      pageToken,
+      requestId: historyRequestIdRef.current,
+      sessionAtStart: sessionKeyRef.current,
+    });
   };
 
   // Decommission modal
   const openDecommissionModal = (dev: Device) => {
     setSelectedDeviceForDecommission(dev);
+    setDecommissionExpectedStatus(dev.status);
     setDecommissionReason('');
+    setDecommissionFormError(null);
+    setDecommissionStaleNotice(null);
     setShowDecommissionModal(true);
   };
 
-  const handleConfirmDecommission = (e: React.FormEvent) => {
+  const handleConfirmDecommission = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedDeviceForDecommission) return;
+    if (!selectedDeviceForDecommission || isDecommissioning) return;
+    setFeedback(null);
+    setDecommissionFormError(null);
+
     if (!decommissionReason.trim()) {
-      setFeedback({ type: 'error', message: 'Reason for decommissioning is required.' });
+      const msg = 'Reason for decommissioning is required.';
+      setDecommissionFormError(msg);
+      setFeedback({ type: 'error', message: msg });
+      return;
+    }
+
+    if (liveSuperAdmin) {
+      const expectedStatus =
+        decommissionExpectedStatus || selectedDeviceForDecommission.status;
+      if (
+        !(
+          DEVICE_STATUSES_ELIGIBLE_FOR_DECOMMISSION as readonly string[]
+        ).includes(expectedStatus)
+      ) {
+        setDecommissionFormError(
+          `Status "${expectedStatus}" cannot be decommissioned. Refresh and review the device.`
+        );
+        return;
+      }
+      setIsDecommissioning(true);
+      try {
+        const receipt = await decommissionGlobalDevice({
+          deviceId:
+            selectedDeviceForDecommission.deviceId ||
+            selectedDeviceForDecommission.id,
+          reason: decommissionReason.trim(),
+          expectedStatus,
+        });
+        applyLiveDeviceRow(receipt.device);
+        setShowDecommissionModal(false);
+        setDecommissionStaleNotice(null);
+        const retryNote = receipt.created
+          ? ''
+          : ' Decommission already matched this request.';
+        setFeedback({
+          type: 'success',
+          message: `Device ${receipt.device.deviceId} permanently decommissioned.${retryNote}`,
+        });
+        const refreshed = await loadLiveDevices(true);
+        if (!refreshed) {
+          setRefreshFailedAfterWrite(true);
+          setFeedback({
+            type: 'success',
+            message: `Device ${receipt.device.deviceId} decommissioned, but registry refresh failed. Retry refresh without decommissioning again.`,
+          });
+        }
+      } catch (err) {
+        const mapped = mapGlobalDevicesError(err);
+        if (isStaleDeviceStatusError(mapped)) {
+          const refreshed = await reloadLiveDeviceById(
+            selectedDeviceForDecommission.deviceId ||
+              selectedDeviceForDecommission.id
+          );
+          if (refreshed) {
+            setSelectedDeviceForDecommission(refreshed);
+            setDecommissionExpectedStatus(refreshed.status);
+            const notice = `Device status changed to ${refreshed.status}. Review the current row before confirming again.`;
+            setDecommissionStaleNotice(notice);
+            setDecommissionFormError(notice);
+          } else {
+            setRefreshFailedAfterWrite(true);
+            setDecommissionFormError(
+              `${mapped.message} Reload failed — use Retry refresh, then review before confirming again.`
+            );
+          }
+        } else {
+          setDecommissionFormError(mapped.message);
+        }
+      } finally {
+        setIsDecommissioning(false);
+      }
       return;
     }
 
     setIsDecommissioning(true);
-    setFeedback(null);
-
-    const user = currentUser || ({ uid: 'ADM-001', fullName: 'Sililo Lubinda (Admin)', role: 'super_admin' } as any);
+    const user =
+      currentUser ||
+      ({
+        uid: 'ADM-001',
+        fullName: 'Sililo Lubinda (Admin)',
+        role: 'super_admin',
+      } as any);
     const res = organizationService.decommissionDevice(
       user,
       selectedDeviceForDecommission.id,
@@ -541,7 +1478,10 @@ export const AdminDeviceAllocationPage: React.FC = () => {
     setIsDecommissioning(false);
 
     if (!res.success) {
-      setFeedback({ type: 'error', message: res.error || 'Failed to decommission device.' });
+      setFeedback({
+        type: 'error',
+        message: res.error || 'Failed to decommission device.',
+      });
       return;
     }
 
@@ -563,16 +1503,38 @@ export const AdminDeviceAllocationPage: React.FC = () => {
           </span>
         );
       case 'Available':
-      case 'Unmapped':
         return (
           <span className="inline-flex items-center justify-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-cyan-50 text-cyan-700 border border-cyan-200 whitespace-nowrap">
             <span className="w-1.5 h-1.5 rounded-full bg-cyan-500 shrink-0" />
             Available
           </span>
         );
+      case 'Unmapped':
+        return liveSuperAdmin ? (
+          <span className="inline-flex items-center justify-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-50 text-slate-700 border border-slate-200 whitespace-nowrap">
+            <span className="w-1.5 h-1.5 rounded-full bg-slate-500 shrink-0" />
+            Unmapped
+          </span>
+        ) : (
+          <span className="inline-flex items-center justify-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-cyan-50 text-cyan-700 border border-cyan-200 whitespace-nowrap">
+            <span className="w-1.5 h-1.5 rounded-full bg-cyan-500 shrink-0" />
+            Available
+          </span>
+        );
       case 'Under Maintenance':
-      case 'Inactive':
         return (
+          <span className="inline-flex items-center justify-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-300 shadow-2xs whitespace-nowrap">
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0 animate-pulse" />
+            Under Maintenance
+          </span>
+        );
+      case 'Inactive':
+        return liveSuperAdmin ? (
+          <span className="inline-flex items-center justify-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-50 text-slate-700 border border-slate-200 whitespace-nowrap">
+            <span className="w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0" />
+            Inactive
+          </span>
+        ) : (
           <span className="inline-flex items-center justify-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-300 shadow-2xs whitespace-nowrap">
             <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0 animate-pulse" />
             Under Maintenance
@@ -606,17 +1568,79 @@ export const AdminDeviceAllocationPage: React.FC = () => {
         </div>
 
         {hasAdminPermission && (
-          <button
-            id="btn-register-device"
-            type="button"
-            onClick={openEnrollModal}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0D93AA] hover:bg-[#0B7C90] rounded-lg shadow-2xs transition-all cursor-pointer w-fit"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>+ Enroll Device</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {liveSuperAdmin && (
+              <button
+                id="btn-allocate-to-business"
+                type="button"
+                onClick={() => openAllocate()}
+                disabled={isProcessingAction || isLoadingDevices}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0D93AA] bg-white border border-[#0D93AA]/40 hover:bg-[#0D93AA]/5 rounded-lg shadow-2xs transition-all cursor-pointer w-fit disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <ArrowRightLeft className="w-3.5 h-3.5" />
+                <span>Allocate to Business</span>
+              </button>
+            )}
+            <button
+              id="btn-register-device"
+              type="button"
+              onClick={openEnrollModal}
+              disabled={isProcessingAction}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0D93AA] hover:bg-[#0B7C90] rounded-lg shadow-2xs transition-all cursor-pointer w-fit disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{liveSuperAdmin ? 'Add Device' : '+ Enroll Device'}</span>
+            </button>
+          </div>
         )}
       </div>
+
+      {/* Load error */}
+      {liveSuperAdmin && devicesLoadError && (
+        <div className="flex items-start justify-between gap-3 p-3 sm:p-3.5 rounded-xl border border-red-200 bg-red-50 text-red-900 text-xs sm:text-sm">
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+            <p className="font-medium">{devicesLoadError}</p>
+          </div>
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={isRefreshing}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-red-800 bg-white border border-red-200 rounded-lg hover:bg-red-100 cursor-pointer disabled:opacity-50 shrink-0"
+          >
+            <RefreshCw
+              size={12}
+              className={isRefreshing ? 'animate-spin' : ''}
+            />
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Refresh-only retry after successful write */}
+      {liveSuperAdmin && refreshFailedAfterWrite && (
+        <div className="flex items-start justify-between gap-3 p-3 sm:p-3.5 rounded-xl border border-amber-200 bg-amber-50 text-amber-950 text-xs sm:text-sm">
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+            <p className="font-medium">
+              The write succeeded, but the registry refresh failed. Retry
+              refresh only — do not register, allocate, or repeat maintenance.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleRetryDevicesRefresh()}
+            disabled={isRetryRefreshingDevices}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-amber-900 bg-white border border-amber-200 rounded-lg hover:bg-amber-100 cursor-pointer disabled:opacity-50 shrink-0"
+          >
+            <RefreshCw
+              size={12}
+              className={isRetryRefreshingDevices ? 'animate-spin' : ''}
+            />
+            {isRetryRefreshingDevices ? 'Refreshing…' : 'Retry refresh'}
+          </button>
+        </div>
+      )}
 
       {/* Feedback Banner */}
       {feedback && (
@@ -652,8 +1676,11 @@ export const AdminDeviceAllocationPage: React.FC = () => {
             <span className="text-[10px] sm:text-[11px] font-bold tracking-wider uppercase text-gray-600 truncate">
               Enrolled Devices
             </span>
-            <span className="text-[18px] sm:text-[19px] font-bold font-mono tracking-tight leading-none text-[#0D93AA] shrink-0">
-              {totalDevices}
+            <span
+              className="text-[18px] sm:text-[19px] font-bold font-mono tracking-tight leading-none text-[#0D93AA] shrink-0"
+              aria-label={showKpiPlaceholder ? 'Loading enrolled device count' : 'Enrolled device count'}
+            >
+              {showKpiPlaceholder ? '—' : totalDevices}
             </span>
           </div>
 
@@ -662,8 +1689,11 @@ export const AdminDeviceAllocationPage: React.FC = () => {
             <span className="text-[10px] sm:text-[11px] font-bold tracking-wider uppercase text-gray-600 truncate">
               Allocated Active
             </span>
-            <span className="text-[18px] sm:text-[19px] font-bold font-mono tracking-tight leading-none text-emerald-700 shrink-0">
-              {allocatedCount}
+            <span
+              className="text-[18px] sm:text-[19px] font-bold font-mono tracking-tight leading-none text-emerald-700 shrink-0"
+              aria-label={showKpiPlaceholder ? 'Loading allocated device count' : 'Allocated active device count'}
+            >
+              {showKpiPlaceholder ? '—' : allocatedCount}
             </span>
           </div>
 
@@ -672,8 +1702,11 @@ export const AdminDeviceAllocationPage: React.FC = () => {
             <span className="text-[10px] sm:text-[11px] font-bold tracking-wider uppercase text-gray-600 truncate">
               Depot Inventory
             </span>
-            <span className="text-[18px] sm:text-[19px] font-bold font-mono tracking-tight leading-none text-cyan-700 shrink-0">
-              {depotCount}
+            <span
+              className="text-[18px] sm:text-[19px] font-bold font-mono tracking-tight leading-none text-cyan-700 shrink-0"
+              aria-label={showKpiPlaceholder ? 'Loading depot device count' : 'Depot device count'}
+            >
+              {showKpiPlaceholder ? '—' : depotCount}
             </span>
           </div>
 
@@ -682,8 +1715,11 @@ export const AdminDeviceAllocationPage: React.FC = () => {
             <span className="text-[10px] sm:text-[11px] font-bold tracking-wider uppercase text-amber-800 truncate">
               Under Maintenance
             </span>
-            <span className="text-[18px] sm:text-[19px] font-bold font-mono tracking-tight leading-none text-amber-700 shrink-0">
-              {maintenanceCount}
+            <span
+              className="text-[18px] sm:text-[19px] font-bold font-mono tracking-tight leading-none text-amber-700 shrink-0"
+              aria-label={showKpiPlaceholder ? 'Loading maintenance device count' : 'Maintenance device count'}
+            >
+              {showKpiPlaceholder ? '—' : maintenanceCount}
             </span>
           </div>
 
@@ -692,8 +1728,11 @@ export const AdminDeviceAllocationPage: React.FC = () => {
             <span className="text-[10px] sm:text-[11px] font-bold tracking-wider uppercase text-gray-600 truncate">
               Decommissioned
             </span>
-            <span className="text-[18px] sm:text-[19px] font-bold font-mono tracking-tight leading-none text-rose-700 shrink-0">
-              {decommissionedCount}
+            <span
+              className="text-[18px] sm:text-[19px] font-bold font-mono tracking-tight leading-none text-rose-700 shrink-0"
+              aria-label={showKpiPlaceholder ? 'Loading decommissioned device count' : 'Decommissioned device count'}
+            >
+              {showKpiPlaceholder ? '—' : decommissionedCount}
             </span>
           </div>
         </div>
@@ -702,9 +1741,9 @@ export const AdminDeviceAllocationPage: React.FC = () => {
       {/* 3. Filter & Action Row */}
       <section aria-label="Device Filters">
         <div className="bg-white border border-gray-200/80 rounded-xl p-2.5 sm:p-3 shadow-xs">
-          <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-2.5 w-full">
+          <div className="flex flex-col items-stretch gap-2.5 w-full lg:flex-row lg:flex-nowrap lg:items-center lg:justify-between">
             {/* Search, Allocation Status, Device Status */}
-            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-2.5 flex-1 min-w-0">
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-2.5 flex-1 min-w-0 w-full lg:w-auto">
               {/* Search Devices */}
               <div className="relative flex-1 min-w-[200px] max-w-md">
                 <Search
@@ -730,7 +1769,7 @@ export const AdminDeviceAllocationPage: React.FC = () => {
               </div>
 
               {/* Allocation Status */}
-              <div className="flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 focus-within:ring-1 focus-within:ring-[#0D93AA] focus-within:border-[#0D93AA] focus-within:bg-white transition-all h-9 shrink-0">
+              <div className="flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 focus-within:ring-1 focus-within:ring-[#0D93AA] focus-within:border-[#0D93AA] focus-within:bg-white transition-all h-9 shrink-0 max-w-full">
                 <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider shrink-0">
                   Allocation:
                 </span>
@@ -765,6 +1804,8 @@ export const AdminDeviceAllocationPage: React.FC = () => {
                   <option value="All">All Statuses</option>
                   <option value="Assigned">Assigned</option>
                   <option value="Available">Available</option>
+                  {liveSuperAdmin && <option value="Unmapped">Unmapped</option>}
+                  {liveSuperAdmin && <option value="Inactive">Inactive</option>}
                   <option value="Under Maintenance">Under Maintenance</option>
                   <option value="Decommissioned">Decommissioned</option>
                 </select>
@@ -772,12 +1813,7 @@ export const AdminDeviceAllocationPage: React.FC = () => {
             </div>
 
             {/* Clear, Refresh, Export, Count */}
-            <div className="flex items-center gap-2 sm:gap-2.5 ml-auto shrink-0">
-              <span className="text-xs text-gray-500 font-medium hidden xl:inline-block">
-                Showing <strong className="text-gray-800">{filteredDevices.length}</strong> of{' '}
-                <strong className="text-gray-800">{devices.length}</strong> devices
-              </span>
-
+            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full lg:w-auto lg:ml-auto lg:shrink-0">
               {/* Clear Filters */}
               <button
                 type="button"
@@ -849,6 +1885,10 @@ export const AdminDeviceAllocationPage: React.FC = () => {
               </div>
             </div>
           </div>
+          <p className="hidden xl:block w-full text-right text-xs text-gray-500 font-medium mt-2">
+            Showing <strong className="text-gray-800">{filteredDevices.length}</strong> of{' '}
+            <strong className="text-gray-800">{devices.length}</strong> devices
+          </p>
         </div>
       </section>
 
@@ -863,9 +1903,9 @@ export const AdminDeviceAllocationPage: React.FC = () => {
                   <span>DEVICE</span>
                 </th>
 
-                {/* 2. Type & Serial */}
+                {/* 2. Type & Serial / IMEI */}
                 <th className="py-3 px-3.5 text-left align-middle min-w-[160px] sm:min-w-[180px]">
-                  <span>Type & Serial</span>
+                  <span>{liveSuperAdmin ? 'Type & IMEI' : 'Type & Serial'}</span>
                 </th>
 
                 {/* 3. Allocated Business */}
@@ -885,7 +1925,22 @@ export const AdminDeviceAllocationPage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {filteredDevices.length === 0 ? (
+              {liveSuperAdmin && isLoadingDevices ? (
+                <tr>
+                  <td
+                    colSpan={5}
+                    className="py-12 text-center text-gray-400 align-middle"
+                  >
+                    <RefreshCw
+                      size={22}
+                      className="mx-auto mb-2 text-[#0D93AA] animate-spin"
+                    />
+                    <p className="font-semibold text-gray-600 text-sm">
+                      Loading global devices…
+                    </p>
+                  </td>
+                </tr>
+              ) : filteredDevices.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-12 text-center text-gray-400 align-middle">
                     <Cpu size={28} className="mx-auto mb-2 text-gray-300" />
@@ -949,7 +2004,24 @@ export const AdminDeviceAllocationPage: React.FC = () => {
                       {/* 3. Allocated Business: Business Name (Line 1) & Business ID (Line 2) */}
                       <td className="py-3 px-3.5 text-left align-middle">
                         <div className="flex flex-col items-start justify-center text-left">
-                          {bName && d.allocatedBusinessId && d.allocatedBusinessId !== 'UNALLOCATED' && d.status !== 'Decommissioned' ? (
+                          {d.status === 'Decommissioned' &&
+                          d.allocatedBusinessId &&
+                          d.allocatedBusinessId !== 'UNALLOCATED' ? (
+                            <>
+                              <div
+                                className="font-semibold text-gray-700 text-xs sm:text-[12.5px] whitespace-nowrap truncate max-w-[230px]"
+                                title={bName || d.allocatedBusinessId}
+                              >
+                                {bName || d.allocatedBusinessId}
+                              </div>
+                              <div className="text-[10.5px] sm:text-[11px] font-mono text-gray-400 mt-0.5 whitespace-nowrap">
+                                {d.allocatedBusinessId} · history
+                              </div>
+                            </>
+                          ) : bName &&
+                            d.allocatedBusinessId &&
+                            d.allocatedBusinessId !== 'UNALLOCATED' &&
+                            d.status !== 'Decommissioned' ? (
                             <>
                               <div
                                 className="font-semibold text-gray-900 text-xs sm:text-[12.5px] whitespace-nowrap truncate max-w-[230px]"
@@ -987,8 +2059,9 @@ export const AdminDeviceAllocationPage: React.FC = () => {
                       {/* 5. Actions: Left-aligned, single horizontal line, uniform 32x32 icon buttons */}
                       <td className="py-3 px-3.5 text-left align-middle whitespace-nowrap">
                         <div className="flex items-center justify-start gap-1.5 flex-nowrap text-left">
-                          {/* Under Maintenance Device Actions: Return to Service, View, Decommission */}
-                          {(d.status === 'Under Maintenance' || d.status === 'Inactive') && (
+                          {/* Under Maintenance (live) / Under Maintenance|Inactive (mock): Return to Service */}
+                          {(d.status === 'Under Maintenance' ||
+                            (!liveSuperAdmin && d.status === 'Inactive')) && (
                             <>
                               {hasAdminPermission && (
                                 <button
@@ -1032,10 +2105,10 @@ export const AdminDeviceAllocationPage: React.FC = () => {
                             </>
                           )}
 
-                          {/* Assigned or Allocated Device Actions: Reallocate, Mark Under Maintenance, View, Decommission */}
+                          {/* Assigned or Allocated Device Actions: Reallocate (mock), Mark Under Maintenance, View, Decommission */}
                           {d.status === 'Assigned' && (
                             <>
-                              {hasAdminPermission && (
+                              {hasAdminPermission && !liveSuperAdmin && (
                                 <button
                                   type="button"
                                   id={`btn-reallocate-${d.id}`}
@@ -1091,10 +2164,12 @@ export const AdminDeviceAllocationPage: React.FC = () => {
                             </>
                           )}
 
-                          {/* Available or Unmapped Device Actions: Allocate, Mark Under Maintenance, View, Decommission */}
-                          {(d.status === 'Available' || d.status === 'Unmapped') && (
+                          {/* Available / Unmapped / live Inactive: Allocate (mock), Mark Under Maintenance */}
+                          {(d.status === 'Available' ||
+                            d.status === 'Unmapped' ||
+                            (liveSuperAdmin && d.status === 'Inactive')) && (
                             <>
-                              {hasAdminPermission && (
+                              {hasAdminPermission && !liveSuperAdmin && (
                                 <button
                                   type="button"
                                   id={`btn-allocate-${d.id}`}
@@ -1289,7 +2364,9 @@ export const AdminDeviceAllocationPage: React.FC = () => {
               </div>
               <button
                 type="button"
-                onClick={() => setShowMaintenanceModal(false)}
+                onClick={() =>
+                  !isSubmittingMaintenance && setShowMaintenanceModal(false)
+                }
                 className="text-gray-400 hover:text-gray-600 p-1 cursor-pointer"
               >
                 <X size={18} />
@@ -1312,7 +2389,9 @@ export const AdminDeviceAllocationPage: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-2 pt-1 border-t border-gray-200/60 text-[11.5px]">
                 <div>
-                  <span className="text-gray-500 block text-[10.5px]">Serial Number:</span>
+                  <span className="text-gray-500 block text-[10.5px]">
+                    {liveSuperAdmin ? 'IMEI 1:' : 'Serial Number:'}
+                  </span>
                   <span className="font-mono font-semibold text-gray-800">
                     {selectedDeviceForMaintenance.serialNumber}
                   </span>
@@ -1337,7 +2416,8 @@ export const AdminDeviceAllocationPage: React.FC = () => {
                   required
                   value={maintenanceReason}
                   onChange={(e) => setMaintenanceReason(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500 cursor-pointer bg-white"
+                  disabled={isSubmittingMaintenance}
+                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500 cursor-pointer bg-white disabled:opacity-60"
                 >
                   {MAINTENANCE_REASONS.map((r) => (
                     <option key={r} value={r}>
@@ -1351,10 +2431,17 @@ export const AdminDeviceAllocationPage: React.FC = () => {
               <div>
                 <div className="flex justify-between items-center mb-1">
                   <label className="block text-gray-700 font-semibold">
-                    Maintenance Notes {maintenanceReason === 'Other' && <span className="text-red-500">* (Mandatory for Other)</span>}
+                    Maintenance Notes{' '}
+                    {maintenanceReason === 'Other' && (
+                      <span className="text-red-500">
+                        * (Mandatory for Other)
+                      </span>
+                    )}
                   </label>
                   <span className="text-[10.5px] text-gray-400">
-                    {maintenanceReason === 'Other' ? 'Min 5 chars' : 'Optional'}
+                    {maintenanceReason === 'Other'
+                      ? `Min ${MIN_OTHER_MAINTENANCE_NOTES_LENGTH} chars`
+                      : 'Optional'}
                   </span>
                 </div>
                 <textarea
@@ -1364,7 +2451,8 @@ export const AdminDeviceAllocationPage: React.FC = () => {
                   placeholder="Describe the issue, defect symptoms, diagnostic observations, or service request details..."
                   value={maintenanceNotes}
                   onChange={(e) => setMaintenanceNotes(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500 resize-none"
+                  disabled={isSubmittingMaintenance}
+                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500 resize-none disabled:opacity-60"
                 />
               </div>
 
@@ -1372,7 +2460,10 @@ export const AdminDeviceAllocationPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-gray-700 font-semibold mb-1">
-                    Expected Return Date <span className="text-gray-400 font-normal">(Optional)</span>
+                    Expected Return Date{' '}
+                    <span className="text-gray-400 font-normal">
+                      (Optional, YYYY-MM-DD)
+                    </span>
                   </label>
                   <input
                     id="input-expected-return-date"
@@ -1380,7 +2471,8 @@ export const AdminDeviceAllocationPage: React.FC = () => {
                     min={todayStr}
                     value={expectedReturnDate}
                     onChange={(e) => setExpectedReturnDate(e.target.value)}
-                    className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-amber-500"
+                    disabled={isSubmittingMaintenance}
+                    className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-amber-500 disabled:opacity-60"
                   />
                 </div>
 
@@ -1399,16 +2491,51 @@ export const AdminDeviceAllocationPage: React.FC = () => {
               <div className="p-3 bg-amber-50 border border-amber-200/90 rounded-xl flex items-start gap-2.5 text-amber-900">
                 <AlertTriangle size={16} className="text-amber-600 shrink-0 mt-0.5" />
                 <p className="text-[11.5px] leading-relaxed">
-                  <strong>Notice:</strong> This device will become unavailable for operational use until it is returned to service. Active booth mappings will be safely preserved for restoration.
+                  {liveSuperAdmin &&
+                  selectedDeviceForMaintenance.status === 'Assigned' ? (
+                    <>
+                      <strong>Assigned device:</strong> Marking Under
+                      Maintenance will end the current Agent assignment. The
+                      device stays allocated to the Business and can be assigned
+                      again by the Business Owner after it returns to service.
+                    </>
+                  ) : (
+                    <>
+                      <strong>Notice:</strong> This device will become
+                      unavailable for operational use until it is returned to
+                      service.
+                      {!liveSuperAdmin
+                        ? ' Active booth mappings will be safely preserved for restoration.'
+                        : ''}
+                    </>
+                  )}
                 </p>
               </div>
+
+              {maintenanceStaleNotice && (
+                <div className="p-2.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-950 flex items-start gap-2">
+                  <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+                  <p className="font-medium leading-snug">
+                    {maintenanceStaleNotice}
+                  </p>
+                </div>
+              )}
+
+              {maintenanceFormError && (
+                <div className="p-2.5 rounded-lg border border-red-200 bg-red-50 text-red-800 flex items-start gap-2">
+                  <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+                  <p className="font-medium leading-snug">
+                    {maintenanceFormError}
+                  </p>
+                </div>
+              )}
 
               <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-gray-100">
                 <button
                   type="button"
                   onClick={() => setShowMaintenanceModal(false)}
                   disabled={isSubmittingMaintenance}
-                  className="px-4 py-2 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-semibold cursor-pointer transition-colors"
+                  className="px-4 py-2 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-semibold cursor-pointer transition-colors disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -1416,10 +2543,14 @@ export const AdminDeviceAllocationPage: React.FC = () => {
                   type="submit"
                   id="btn-confirm-maintenance"
                   disabled={isSubmittingMaintenance}
-                  className="px-4 py-2 text-white bg-amber-600 hover:bg-amber-700 rounded-lg font-semibold shadow-2xs cursor-pointer transition-all inline-flex items-center gap-1.5"
+                  className="px-4 py-2 text-white bg-amber-600 hover:bg-amber-700 rounded-lg font-semibold shadow-2xs cursor-pointer transition-all inline-flex items-center gap-1.5 disabled:opacity-50"
                 >
                   <Wrench size={13} />
-                  <span>{isSubmittingMaintenance ? 'Updating...' : 'Confirm Maintenance'}</span>
+                  <span>
+                    {isSubmittingMaintenance
+                      ? 'Updating…'
+                      : 'Confirm Maintenance'}
+                  </span>
                 </button>
               </div>
             </form>
@@ -1451,7 +2582,9 @@ export const AdminDeviceAllocationPage: React.FC = () => {
               </div>
               <button
                 type="button"
-                onClick={() => setShowReturnModal(false)}
+                onClick={() =>
+                  !isSubmittingReturn && setShowReturnModal(false)
+                }
                 className="text-gray-400 hover:text-gray-600 p-1 cursor-pointer"
               >
                 <X size={18} />
@@ -1466,7 +2599,10 @@ export const AdminDeviceAllocationPage: React.FC = () => {
                     {selectedDeviceForReturn.deviceName}
                   </span>
                   <span className="font-mono text-[11px] text-gray-500">
-                    {selectedDeviceForReturn.deviceId || selectedDeviceForReturn.id} • {selectedDeviceForReturn.serialNumber}
+                    {selectedDeviceForReturn.deviceId || selectedDeviceForReturn.id}
+                    {liveSuperAdmin && expectedMaintenanceRecordId
+                      ? ` · ${expectedMaintenanceRecordId}`
+                      : ` · ${selectedDeviceForReturn.serialNumber}`}
                   </span>
                 </div>
                 <div>{getStatusBadge(selectedDeviceForReturn.status)}</div>
@@ -1478,7 +2614,7 @@ export const AdminDeviceAllocationPage: React.FC = () => {
                   <span className="font-semibold text-amber-800">
                     {selectedDeviceForReturn.maintenanceReason === 'Hardware Fault'
                       ? 'Device Fault'
-                      : selectedDeviceForReturn.maintenanceReason || 'Device / Power Diagnostics'}
+                      : selectedDeviceForReturn.maintenanceReason || '—'}
                   </span>
                 </div>
                 <div>
@@ -1489,6 +2625,16 @@ export const AdminDeviceAllocationPage: React.FC = () => {
                       : 'Active'}
                   </span>
                 </div>
+                {selectedDeviceForReturn.expectedReturnDate && (
+                  <div className="col-span-2">
+                    <span className="text-gray-500 block text-[10.5px]">
+                      Expected Return Date:
+                    </span>
+                    <span className="text-gray-700 font-mono">
+                      {selectedDeviceForReturn.expectedReturnDate}
+                    </span>
+                  </div>
+                )}
               </div>
 
               {selectedDeviceForReturn.maintenanceNotes && (
@@ -1511,7 +2657,8 @@ export const AdminDeviceAllocationPage: React.FC = () => {
                   placeholder="e.g. Replaced internal battery, cleaned thermal printer head and verified successful diagnostic test transactions..."
                   value={returnResolutionNotes}
                   onChange={(e) => setReturnResolutionNotes(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 resize-none"
+                  disabled={isSubmittingReturn}
+                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 resize-none disabled:opacity-60"
                 />
               </div>
 
@@ -1523,7 +2670,8 @@ export const AdminDeviceAllocationPage: React.FC = () => {
                 <div className="space-y-2">
                   <label
                     className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-colors ${
-                      returnOption === 'RESTORE_PREVIOUS'
+                      returnOption ===
+                      DEVICE_MAINTENANCE_RETURN_OPTIONS.RESTORE_PREVIOUS
                         ? 'border-emerald-500 bg-emerald-50/50'
                         : 'border-gray-200 bg-white hover:bg-gray-50'
                     } ${
@@ -1535,37 +2683,56 @@ export const AdminDeviceAllocationPage: React.FC = () => {
                     <input
                       type="radio"
                       name="returnOption"
-                      value="RESTORE_PREVIOUS"
-                      checked={returnOption === 'RESTORE_PREVIOUS'}
-                      disabled={!selectedDeviceForReturn.previousAllocationBeforeMaintenance?.businessId}
-                      onChange={() => setReturnOption('RESTORE_PREVIOUS')}
+                      value={DEVICE_MAINTENANCE_RETURN_OPTIONS.RESTORE_PREVIOUS}
+                      checked={
+                        returnOption ===
+                        DEVICE_MAINTENANCE_RETURN_OPTIONS.RESTORE_PREVIOUS
+                      }
+                      disabled={
+                        isSubmittingReturn ||
+                        !selectedDeviceForReturn
+                          .previousAllocationBeforeMaintenance?.businessId
+                      }
+                      onChange={() =>
+                        setReturnOption(
+                          DEVICE_MAINTENANCE_RETURN_OPTIONS.RESTORE_PREVIOUS
+                        )
+                      }
                       className="mt-0.5 text-emerald-600 focus:ring-emerald-500"
                     />
                     <div className="flex-1 min-w-0">
                       <div className="font-semibold text-gray-900 flex items-center gap-1.5">
-                        <span>Restore Previous Allocation</span>
+                        <span>
+                          {liveSuperAdmin
+                            ? 'Return to Previous Business Inventory'
+                            : 'Restore Previous Allocation'}
+                        </span>
                         <span className="text-[10.5px] px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 font-bold">
-                          Assigned
+                          Available
                         </span>
                       </div>
                       <p className="text-[11px] text-gray-600 mt-0.5">
-                        Restore to:{' '}
+                        Restore Business allocation to{' '}
                         <strong>
-                          {selectedDeviceForReturn.previousAllocationBeforeMaintenance?.businessName ||
-                            selectedDeviceForReturn.previousAllocationBeforeMaintenance?.businessId ||
-                            'Assigned Business'}
+                          {getBusinessName(
+                            selectedDeviceForReturn
+                              .previousAllocationBeforeMaintenance?.businessId
+                          ) ||
+                            selectedDeviceForReturn
+                              .previousAllocationBeforeMaintenance
+                              ?.businessId ||
+                            'Previous Business'}
                         </strong>
-                        {selectedDeviceForReturn.previousAllocationBeforeMaintenance?.storeName &&
-                          ` (${selectedDeviceForReturn.previousAllocationBeforeMaintenance.storeName} > ${
-                            selectedDeviceForReturn.previousAllocationBeforeMaintenance.boothName || 'Booth'
-                          })`}
+                        . The Business Owner can assign the device to an Agent
+                        again after it returns.
                       </p>
                     </div>
                   </label>
 
                   <label
                     className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-colors ${
-                      returnOption === 'AVAILABLE_DEPOT'
+                      returnOption ===
+                      DEVICE_MAINTENANCE_RETURN_OPTIONS.AVAILABLE_DEPOT
                         ? 'border-cyan-500 bg-cyan-50/50'
                         : 'border-gray-200 bg-white hover:bg-gray-50'
                     }`}
@@ -1573,43 +2740,91 @@ export const AdminDeviceAllocationPage: React.FC = () => {
                     <input
                       type="radio"
                       name="returnOption"
-                      value="AVAILABLE_DEPOT"
-                      checked={returnOption === 'AVAILABLE_DEPOT'}
-                      onChange={() => setReturnOption('AVAILABLE_DEPOT')}
+                      value={DEVICE_MAINTENANCE_RETURN_OPTIONS.AVAILABLE_DEPOT}
+                      checked={
+                        returnOption ===
+                        DEVICE_MAINTENANCE_RETURN_OPTIONS.AVAILABLE_DEPOT
+                      }
+                      disabled={isSubmittingReturn}
+                      onChange={() =>
+                        setReturnOption(
+                          DEVICE_MAINTENANCE_RETURN_OPTIONS.AVAILABLE_DEPOT
+                        )
+                      }
                       className="mt-0.5 text-cyan-600 focus:ring-cyan-500"
                     />
                     <div className="flex-1 min-w-0">
                       <div className="font-semibold text-gray-900 flex items-center gap-1.5">
-                        <span>Available / Central Depot Inventory</span>
+                        <span>
+                          {liveSuperAdmin
+                            ? 'Return to Global Depot'
+                            : 'Available / Central Depot Inventory'}
+                        </span>
                         <span className="text-[10.5px] px-1.5 py-0.2 rounded bg-cyan-100 text-cyan-800 font-bold">
                           Available
                         </span>
                       </div>
                       <p className="text-[11px] text-gray-600 mt-0.5">
-                        Return device to unallocated central platform pool ready for future assignment.
+                        Return device to the unallocated Global Device
+                        Repository pool ready for future Business allocation.
                       </p>
                     </div>
                   </label>
                 </div>
               </div>
 
+              {liveSuperAdmin &&
+                returnOption ===
+                  DEVICE_MAINTENANCE_RETURN_OPTIONS.RESTORE_PREVIOUS && (
+                  <div className="p-2.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-950 text-[11.5px] leading-relaxed">
+                    Returning to Business inventory does not reopen an Agent
+                    assignment. The Business Owner can assign the device to an
+                    Agent again after it returns.
+                  </div>
+                )}
+
+              {returnStaleNotice && (
+                <div className="p-2.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-950 flex items-start gap-2">
+                  <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+                  <p className="font-medium leading-snug">{returnStaleNotice}</p>
+                </div>
+              )}
+
+              {returnFormError && (
+                <div className="p-2.5 rounded-lg border border-red-200 bg-red-50 text-red-800 flex items-start gap-2">
+                  <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+                  <p className="font-medium leading-snug">{returnFormError}</p>
+                </div>
+              )}
+
               <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-gray-100">
                 <button
                   type="button"
                   onClick={() => setShowReturnModal(false)}
                   disabled={isSubmittingReturn}
-                  className="px-4 py-2 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-semibold cursor-pointer transition-colors"
+                  className="px-4 py-2 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-semibold cursor-pointer transition-colors disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   id="btn-confirm-return"
-                  disabled={isSubmittingReturn || !returnResolutionNotes.trim()}
+                  disabled={
+                    isSubmittingReturn ||
+                    !returnResolutionNotes.trim() ||
+                    (liveSuperAdmin &&
+                      !DEVICE_MAINTENANCE_ID_PATTERN.test(
+                        expectedMaintenanceRecordId
+                      ))
+                  }
                   className="px-4 py-2 text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 rounded-lg font-semibold shadow-2xs cursor-pointer transition-all inline-flex items-center gap-1.5"
                 >
                   <Check size={13} />
-                  <span>{isSubmittingReturn ? 'Completing...' : 'Confirm Return to Service'}</span>
+                  <span>
+                    {isSubmittingReturn
+                      ? 'Completing…'
+                      : 'Confirm Return to Service'}
+                  </span>
                 </button>
               </div>
             </form>
@@ -1639,8 +2854,9 @@ export const AdminDeviceAllocationPage: React.FC = () => {
               </div>
               <button
                 type="button"
-                onClick={() => setViewingDevice(null)}
+                onClick={closeViewDetails}
                 className="text-gray-400 hover:text-gray-600 p-1 cursor-pointer"
+                aria-label="Close device details"
               >
                 <X size={18} />
               </button>
@@ -1660,13 +2876,38 @@ export const AdminDeviceAllocationPage: React.FC = () => {
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-2 border-t border-gray-200/60 text-[11.5px]">
                   <div>
-                    <span className="text-gray-500 block text-[10.5px]">Serial Number:</span>
+                    <span className="text-gray-500 block text-[10.5px]">
+                      {liveSuperAdmin ? 'IMEI 1:' : 'Serial Number:'}
+                    </span>
                     <span className="font-mono font-bold text-gray-800">{viewingDevice.serialNumber}</span>
                   </div>
+                  {liveSuperAdmin && (
+                    <>
+                      <div>
+                        <span className="text-gray-500 block text-[10.5px]">IMEI 2:</span>
+                        <span className="font-mono font-bold text-gray-800">
+                          {(viewingDevice as LiveDeviceView).imei2 || 'Unavailable'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-gray-500 block text-[10.5px]">Headwind MDM ID:</span>
+                        <span className="font-mono font-bold text-gray-800">
+                          {(viewingDevice as LiveDeviceView).headwindMdmDeviceId ||
+                            'Unavailable'}
+                        </span>
+                      </div>
+                    </>
+                  )}
                   <div>
-                    <span className="text-gray-500 block text-[10.5px]">Allocated Business:</span>
+                    <span className="text-gray-500 block text-[10.5px]">
+                      {viewingDevice.status === 'Decommissioned' &&
+                      viewingDevice.allocatedBusinessId
+                        ? 'Prior Business (history):'
+                        : 'Allocated Business:'}
+                    </span>
                     <span className="font-semibold text-gray-800 truncate block">
-                      {getBusinessName(viewingDevice.allocatedBusinessId) || 'Central Depot Inventory'}
+                      {getBusinessName(viewingDevice.allocatedBusinessId) ||
+                        'Central Depot Inventory'}
                     </span>
                   </div>
                   <div>
@@ -1709,15 +2950,28 @@ export const AdminDeviceAllocationPage: React.FC = () => {
 
               {/* Decommission Notice if retired */}
               {viewingDevice.status === 'Decommissioned' && (
-                <div className="p-3 bg-red-50 border border-red-200 rounded-xl space-y-1">
+                <div className="p-3 bg-red-50 border border-red-200 rounded-xl space-y-1.5">
                   <div className="flex items-center gap-1.5 text-red-900 font-bold text-xs">
                     <XCircle size={14} className="text-red-600" />
                     <span>Device Permanently Decommissioned</span>
                   </div>
-                  <p className="text-[11.5px] text-red-800">{viewingDevice.decommissionReason}</p>
+                  {viewingDevice.decommissionReason && (
+                    <p className="text-[11.5px] text-red-800">
+                      {viewingDevice.decommissionReason}
+                    </p>
+                  )}
                   {viewingDevice.decommissionedAt && (
                     <span className="text-[10.5px] text-red-600 font-mono block">
-                      Retired: {new Date(viewingDevice.decommissionedAt).toLocaleString()}
+                      Retired:{' '}
+                      {new Date(viewingDevice.decommissionedAt).toLocaleString()}
+                    </span>
+                  )}
+                  {(viewingDevice.decommissionedByAdminId ||
+                    viewingDevice.decommissionedBy) && (
+                    <span className="text-[10.5px] text-red-700 font-mono block">
+                      By:{' '}
+                      {viewingDevice.decommissionedByAdminId ||
+                        viewingDevice.decommissionedBy}
                     </span>
                   )}
                 </div>
@@ -1731,11 +2985,168 @@ export const AdminDeviceAllocationPage: React.FC = () => {
                     <span>Maintenance & Repair History</span>
                   </div>
                   <span className="text-[11px] text-gray-500 font-mono">
-                    {viewingDeviceHistory.length} records
+                    {liveSuperAdmin
+                      ? liveHistoryLoading
+                        ? 'Loading'
+                        : liveHistoryError
+                          ? 'Unavailable'
+                          : `${liveHistoryRecords.length} records`
+                      : `${viewingDeviceHistory.length} records`}
                   </span>
                 </div>
 
-                {viewingDeviceHistory.length === 0 ? (
+                {liveSuperAdmin ? (
+                  liveHistoryLoading ? (
+                    <div
+                      className="p-6 text-center bg-gray-50 border border-gray-200 rounded-xl text-gray-500"
+                      role="status"
+                    >
+                      <p className="font-semibold text-gray-600 text-xs">
+                        Loading maintenance history…
+                      </p>
+                    </div>
+                  ) : liveHistoryError ? (
+                    <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl space-y-2">
+                      <p className="font-semibold text-rose-800 text-xs">
+                        Could not load maintenance history
+                      </p>
+                      <p className="text-[11px] text-rose-700">{liveHistoryError}</p>
+                      <button
+                        type="button"
+                        onClick={retryLiveMaintenanceHistory}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-rose-700 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  ) : liveHistoryRecords.length === 0 ? (
+                    <div className="p-6 text-center bg-gray-50 border border-gray-200 rounded-xl text-gray-400">
+                      <Wrench size={20} className="mx-auto mb-1 text-gray-300" />
+                      <p className="font-semibold text-gray-600 text-xs">No maintenance records</p>
+                      <p className="text-[11px] text-gray-400 mt-0.5">
+                        This unit has not undergone any recorded maintenance events.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      <div className="border border-gray-200 rounded-xl overflow-hidden divide-y divide-gray-100">
+                        {liveHistoryRecords.map((record) => (
+                          <div
+                            key={record.maintenanceRecordId}
+                            className="p-3 bg-white hover:bg-gray-50/70 transition-colors space-y-2"
+                          >
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono font-bold text-gray-800 text-[11px]">
+                                  {record.maintenanceRecordId}
+                                </span>
+                                <span className="px-2 py-0.2 rounded text-[10px] font-bold bg-gray-100 text-gray-700">
+                                  {record.maintenanceStatus || '—'}
+                                </span>
+                              </div>
+                              <span className="text-[10.5px] text-gray-500">
+                                {record.startDate || '—'}
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px]">
+                              <div>
+                                <span className="text-gray-400 block text-[10px]">Device:</span>
+                                <span className="font-semibold text-gray-800">
+                                  {record.deviceName || '—'}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-gray-400 block text-[10px]">Reason:</span>
+                                <span className="font-semibold text-gray-800">{record.reason}</span>
+                              </div>
+                              <div>
+                                <span className="text-gray-400 block text-[10px]">Previous status:</span>
+                                <span className="text-gray-700">
+                                  {record.previousStatus || '—'}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-gray-400 block text-[10px]">Expected return:</span>
+                                <span className="text-gray-700">
+                                  {record.expectedReturnDate || '—'}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-gray-400 block text-[10px]">Completion:</span>
+                                <span className="text-gray-700">
+                                  {record.completionDate || '—'}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-gray-400 block text-[10px]">Resolution:</span>
+                                <span className="text-gray-700">
+                                  {record.resolutionNotes || '—'}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-gray-400 block text-[10px]">Resulting status:</span>
+                                <span className="text-gray-700">
+                                  {record.resultingStatus || '—'}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-gray-400 block text-[10px]">Return option:</span>
+                                <span className="text-gray-700">
+                                  {record.returnOption || '—'}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-gray-400 block text-[10px]">Previous allocation:</span>
+                                <span className="text-gray-700">
+                                  {record.previousAllocation?.businessId || '—'}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-gray-400 block text-[10px]">Resulting allocation:</span>
+                                <span className="text-gray-700">
+                                  {record.resultingAllocation?.businessId || '—'}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-gray-400 block text-[10px]">Created:</span>
+                                <span className="text-gray-700">{record.createdAt || '—'}</span>
+                              </div>
+                              <div>
+                                <span className="text-gray-400 block text-[10px]">Updated:</span>
+                                <span className="text-gray-700">{record.updatedAt || '—'}</span>
+                              </div>
+                            </div>
+                            <div className="text-[11px] text-gray-600 bg-gray-50 p-2 rounded border border-gray-100">
+                              <strong className="text-gray-700">Notes: </strong>
+                              {record.notes || '—'}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={showPreviousLiveHistoryPage}
+                          disabled={liveHistoryPageIndex <= 0 || liveHistoryLoading}
+                          className="px-3 py-1.5 text-xs font-semibold text-gray-700 bg-gray-100 rounded-lg disabled:opacity-40 cursor-pointer"
+                        >
+                          Previous history
+                        </button>
+                        <span className="text-[11px] text-gray-500">
+                          History page {liveHistoryPageIndex + 1}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={showNextLiveHistoryPage}
+                          disabled={!liveHistoryNextPageToken || liveHistoryLoading}
+                          className="px-3 py-1.5 text-xs font-semibold text-gray-700 bg-gray-100 rounded-lg disabled:opacity-40 cursor-pointer"
+                        >
+                          Next history
+                        </button>
+                      </div>
+                    </div>
+                  )
+                ) : viewingDeviceHistory.length === 0 ? (
                   <div className="p-6 text-center bg-gray-50 border border-gray-200 rounded-xl text-gray-400">
                     <Wrench size={20} className="mx-auto mb-1 text-gray-300" />
                     <p className="font-semibold text-gray-600 text-xs">No maintenance records</p>
@@ -1813,7 +3224,7 @@ export const AdminDeviceAllocationPage: React.FC = () => {
                     type="button"
                     onClick={() => {
                       const dev = viewingDevice;
-                      setViewingDevice(null);
+                      closeViewDetails();
                       openReturnModal(dev);
                     }}
                     className="px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-2xs transition-colors cursor-pointer inline-flex items-center gap-1.5"
@@ -1826,7 +3237,7 @@ export const AdminDeviceAllocationPage: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => setViewingDevice(null)}
+                onClick={closeViewDetails}
                 className="px-4 py-2 text-xs font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors cursor-pointer"
               >
                 Close
@@ -1837,7 +3248,7 @@ export const AdminDeviceAllocationPage: React.FC = () => {
       )}
 
       {/* ========================================== */}
-      {/* MODAL: ENROLL NEW DEVICE */}
+      {/* MODAL: ENROLL / ADD DEVICE */}
       {/* ========================================== */}
       {showRegisterModal && (
         <div
@@ -1845,17 +3256,21 @@ export const AdminDeviceAllocationPage: React.FC = () => {
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-100 space-y-4 animate-in zoom-in-95 duration-150">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-100 space-y-4 animate-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
               <div>
-                <h3 className="font-bold text-gray-900 text-base">Enroll Device</h3>
+                <h3 className="font-bold text-gray-900 text-base">
+                  {liveSuperAdmin ? 'Add Device' : 'Enroll Device'}
+                </h3>
                 <p className="text-xs text-gray-500 mt-0.5">
-                  Assign official system identifier and catalog device.
+                  {liveSuperAdmin
+                    ? 'Register into the Global Device Repository. TellerBud Device ID is assigned on success.'
+                    : 'Assign official system identifier and catalog device.'}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setShowRegisterModal(false)}
+                onClick={() => !isSubmittingRegister && setShowRegisterModal(false)}
                 className="text-gray-400 hover:text-gray-600 p-1 cursor-pointer"
               >
                 <X size={18} />
@@ -1863,30 +3278,35 @@ export const AdminDeviceAllocationPage: React.FC = () => {
             </div>
 
             <form onSubmit={handleRegisterDevice} className="space-y-3.5 text-xs">
-              <div>
-                <label className="block text-gray-700 font-semibold mb-1">
-                  Device ID (System Generated)
-                </label>
-                <input
-                  type="text"
-                  readOnly
-                  disabled
-                  value={nextGeneratedDevId}
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-gray-100 text-gray-600 font-mono font-bold cursor-not-allowed"
-                />
-              </div>
+              {!liveSuperAdmin && (
+                <div>
+                  <label className="block text-gray-700 font-semibold mb-1">
+                    Device ID (System Generated)
+                  </label>
+                  <input
+                    type="text"
+                    readOnly
+                    disabled
+                    value={nextGeneratedDevId}
+                    className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-gray-100 text-gray-600 font-mono font-bold cursor-not-allowed"
+                  />
+                </div>
+              )}
 
               <div>
                 <label className="block text-gray-700 font-semibold mb-1">
-                  Device Model Name <span className="text-red-500">*</span>
+                  Device Model <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="text"
                   required
                   placeholder="e.g. Verifone P400 Terminal A1"
                   value={registerForm.deviceName}
-                  onChange={(e) => setRegisterForm({ ...registerForm, deviceName: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-[#0D93AA] focus:border-[#0D93AA]"
+                  onChange={(e) =>
+                    setRegisterForm({ ...registerForm, deviceName: e.target.value })
+                  }
+                  disabled={isSubmittingRegister}
+                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-[#0D93AA] focus:border-[#0D93AA] disabled:opacity-60"
                 />
               </div>
 
@@ -1897,63 +3317,161 @@ export const AdminDeviceAllocationPage: React.FC = () => {
                 <select
                   value={registerForm.deviceType}
                   onChange={(e) =>
-                    setRegisterForm({ ...registerForm, deviceType: e.target.value as DeviceType })
+                    setRegisterForm({
+                      ...registerForm,
+                      deviceType: e.target.value as DeviceType,
+                    })
                   }
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-[#0D93AA] focus:border-[#0D93AA] cursor-pointer"
+                  disabled={isSubmittingRegister}
+                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-[#0D93AA] focus:border-[#0D93AA] cursor-pointer disabled:opacity-60"
                 >
                   <option value="POS Terminal">POS Terminal</option>
-                  <option value="mPOS">mPOS Card Reader</option>
+                  <option value="mPOS">mPOS</option>
                   <option value="Biometric Scanner">Biometric Scanner</option>
                   <option value="PIN Pad">PIN Pad</option>
                   <option value="Smartphone Terminal">Smartphone Terminal</option>
                 </select>
               </div>
 
-              <div>
-                <label className="block text-gray-700 font-semibold mb-1">
-                  Serial Number <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. SN-VERIFONE-990022"
-                  value={registerForm.serialNumber}
-                  onChange={(e) => setRegisterForm({ ...registerForm, serialNumber: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-gray-900 font-mono focus:outline-none focus:ring-1 focus:ring-[#0D93AA] focus:border-[#0D93AA]"
-                />
-              </div>
+              {liveSuperAdmin ? (
+                <>
+                  <div>
+                    <label className="block text-gray-700 font-semibold mb-1">
+                      IMEI 1 <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      inputMode="numeric"
+                      pattern="\d{15}"
+                      maxLength={15}
+                      placeholder="15-digit IMEI"
+                      value={registerForm.imei1}
+                      onChange={(e) =>
+                        setRegisterForm({
+                          ...registerForm,
+                          imei1: e.target.value.replace(/\D/g, '').slice(0, 15),
+                        })
+                      }
+                      disabled={isSubmittingRegister}
+                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-gray-900 font-mono focus:outline-none focus:ring-1 focus:ring-[#0D93AA] focus:border-[#0D93AA] disabled:opacity-60"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-gray-700 font-semibold mb-1">
+                      IMEI 2 <span className="text-gray-400 font-normal">(optional)</span>
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      pattern="\d{15}"
+                      maxLength={15}
+                      placeholder="15-digit IMEI"
+                      value={registerForm.imei2}
+                      onChange={(e) =>
+                        setRegisterForm({
+                          ...registerForm,
+                          imei2: e.target.value.replace(/\D/g, '').slice(0, 15),
+                        })
+                      }
+                      disabled={isSubmittingRegister}
+                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-gray-900 font-mono focus:outline-none focus:ring-1 focus:ring-[#0D93AA] focus:border-[#0D93AA] disabled:opacity-60"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-gray-700 font-semibold mb-1">
+                      Headwind MDM Device ID{' '}
+                      <span className="text-gray-400 font-normal">(optional)</span>
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={128}
+                      placeholder="Headwind MDM identifier"
+                      value={registerForm.headwindMdmDeviceId}
+                      onChange={(e) =>
+                        setRegisterForm({
+                          ...registerForm,
+                          headwindMdmDeviceId: e.target.value,
+                        })
+                      }
+                      disabled={isSubmittingRegister}
+                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-gray-900 font-mono focus:outline-none focus:ring-1 focus:ring-[#0D93AA] focus:border-[#0D93AA] disabled:opacity-60"
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <label className="block text-gray-700 font-semibold mb-1">
+                      Serial Number <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. SN-VERIFONE-990022"
+                      value={registerForm.serialNumber}
+                      onChange={(e) =>
+                        setRegisterForm({
+                          ...registerForm,
+                          serialNumber: e.target.value,
+                        })
+                      }
+                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-gray-900 font-mono focus:outline-none focus:ring-1 focus:ring-[#0D93AA] focus:border-[#0D93AA]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-gray-700 font-semibold mb-1">
+                      Initial Business Allocation
+                    </label>
+                    <select
+                      value={registerForm.businessId}
+                      onChange={(e) =>
+                        setRegisterForm({
+                          ...registerForm,
+                          businessId: e.target.value,
+                        })
+                      }
+                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-[#0D93AA] focus:border-[#0D93AA] cursor-pointer"
+                    >
+                      <option value="UNALLOCATED">
+                        Central Depot Inventory (Unallocated)
+                      </option>
+                      {registeredBusinesses.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name} ({b.id})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </>
+              )}
 
-              <div>
-                <label className="block text-gray-700 font-semibold mb-1">
-                  Initial Business Allocation
-                </label>
-                <select
-                  value={registerForm.businessId}
-                  onChange={(e) => setRegisterForm({ ...registerForm, businessId: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-[#0D93AA] focus:border-[#0D93AA] cursor-pointer"
-                >
-                  <option value="UNALLOCATED">Central Depot Inventory (Unallocated)</option>
-                  {registeredBusinesses.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name} ({b.id})
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {registerFormError && (
+                <div className="flex items-start gap-2 p-2.5 rounded-lg border border-red-200 bg-red-50 text-red-800">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <p className="font-medium leading-snug">{registerFormError}</p>
+                </div>
+              )}
 
               <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-gray-100">
                 <button
                   type="button"
                   onClick={() => setShowRegisterModal(false)}
-                  className="px-4 py-2 text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg font-semibold cursor-pointer transition-colors"
+                  disabled={isSubmittingRegister}
+                  className="px-4 py-2 text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg font-semibold cursor-pointer transition-colors disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 text-white bg-[#0D93AA] hover:bg-[#0B7C90] rounded-lg font-semibold shadow-2xs cursor-pointer transition-all"
+                  disabled={isSubmittingRegister}
+                  className="px-4 py-2 text-white bg-[#0D93AA] hover:bg-[#0B7C90] rounded-lg font-semibold shadow-2xs cursor-pointer transition-all disabled:opacity-50 inline-flex items-center gap-1.5"
                 >
-                  Enroll Device
+                  {isSubmittingRegister
+                    ? 'Saving…'
+                    : liveSuperAdmin
+                      ? 'Register Device'
+                      : 'Enroll Device'}
                 </button>
               </div>
             </form>
@@ -1962,9 +3480,9 @@ export const AdminDeviceAllocationPage: React.FC = () => {
       )}
 
       {/* ========================================== */}
-      {/* MODAL: ALLOCATE / REALLOCATE DEVICE */}
+      {/* MODAL: ALLOCATE TO BUSINESS (live qty) / REALLOCATE (mock) */}
       {/* ========================================== */}
-      {showAllocateModal && selectedDevice && (
+      {showAllocateModal && (liveSuperAdmin || selectedDevice) && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-2xs p-4 animate-in fade-in duration-150"
           role="dialog"
@@ -1972,12 +3490,26 @@ export const AdminDeviceAllocationPage: React.FC = () => {
         >
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-100 space-y-4 animate-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-              <h3 className="font-bold text-gray-900 text-base">
-                {selectedDevice.status === 'Assigned' ? 'Reallocate Device' : 'Allocate Device'}
-              </h3>
+              <div>
+                <h3 className="font-bold text-gray-900 text-base">
+                  {liveSuperAdmin
+                    ? 'Allocate to Business'
+                    : selectedDevice?.status === 'Assigned'
+                      ? 'Reallocate Device'
+                      : 'Allocate Device'}
+                </h3>
+                {liveSuperAdmin && (
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    Pull Available devices from the Global depot (
+                    {depotCount} available).
+                  </p>
+                )}
+              </div>
               <button
                 type="button"
-                onClick={() => setShowAllocateModal(false)}
+                onClick={() =>
+                  !isSubmittingAllocation && setShowAllocateModal(false)
+                }
                 className="text-gray-400 hover:text-gray-600 p-1 cursor-pointer"
               >
                 <X size={18} />
@@ -1985,64 +3517,192 @@ export const AdminDeviceAllocationPage: React.FC = () => {
             </div>
 
             <form onSubmit={handleConfirmAllocation} className="space-y-3.5 text-xs">
-              <div className="p-3 bg-gray-50 border border-gray-200 rounded-xl space-y-1">
-                <div className="font-bold text-gray-900 text-sm">{selectedDevice.deviceName}</div>
-                <div className="text-gray-500 font-mono text-[11px] flex items-center gap-2">
-                  <span className="font-semibold text-gray-700">{selectedDevice.deviceId || selectedDevice.id}</span>
-                  <span>•</span>
-                  <span>{selectedDevice.deviceType}</span>
-                  <span>•</span>
-                  <span>{selectedDevice.serialNumber}</span>
-                </div>
-                <div className="text-[11px] text-gray-600 mt-1">
-                  Current: <strong className="text-gray-800">{getBusinessName(selectedDevice.allocatedBusinessId) || 'Central Depot Inventory'}</strong>
-                </div>
-              </div>
+              {liveSuperAdmin ? (
+                <>
+                  <div>
+                    <label className="block text-gray-700 font-semibold mb-1">
+                      Active Business <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      value={targetBusinessId}
+                      onChange={(e) => {
+                        if (allocationUncertain) return;
+                        setTargetBusinessId(e.target.value);
+                      }}
+                      disabled={
+                        isSubmittingAllocation ||
+                        isLoadingBusinesses ||
+                        allocationUncertain
+                      }
+                      required
+                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-[#0D93AA] focus:border-[#0D93AA] cursor-pointer disabled:opacity-60"
+                    >
+                      <option value="" disabled>
+                        {isLoadingBusinesses
+                          ? 'Loading Active Businesses…'
+                          : businessesLoadError
+                            ? 'Active Businesses could not be loaded'
+                            : registeredBusinesses.length === 0
+                              ? 'No Active Businesses'
+                              : 'Select an Active Business'}
+                      </option>
+                      {!isLoadingBusinesses &&
+                        !businessesLoadError &&
+                        registeredBusinesses.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.name} ({b.id})
+                          </option>
+                        ))}
+                    </select>
+                    {businessesLoadError && !isLoadingBusinesses && (
+                      <div className="flex items-start justify-between gap-2 mt-1.5">
+                        <p className="text-[11px] text-red-700 font-medium leading-snug">
+                          {businessesLoadError}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => void loadLiveActiveBusinesses()}
+                          disabled={isSubmittingAllocation || allocationUncertain}
+                          className="text-[11px] font-semibold text-[#0D93AA] hover:text-[#0B7C90] cursor-pointer disabled:opacity-50 shrink-0"
+                        >
+                          Retry
+                        </button>
+                      </div>
+                    )}
+                  </div>
 
-              <div>
-                <label className="block text-gray-700 font-semibold mb-1">
-                  Target Business Assignment <span className="text-red-500">*</span>
-                </label>
-                <select
-                  value={targetBusinessId}
-                  onChange={(e) => setTargetBusinessId(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-[#0D93AA] focus:border-[#0D93AA] cursor-pointer"
-                >
-                  <option value="UNALLOCATED">Central Depot Inventory (Unallocated)</option>
-                  {registeredBusinesses.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name} ({b.id})
-                    </option>
-                  ))}
-                </select>
-              </div>
+                  <div>
+                    <label className="block text-gray-700 font-semibold mb-1">
+                      Quantity <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={Math.min(MAX_DEVICE_ALLOCATION_QUANTITY, Math.max(depotCount, 1))}
+                      required
+                      value={allocateQuantity}
+                      onChange={(e) => {
+                        if (allocationUncertain) return;
+                        setAllocateQuantity(
+                          Math.max(1, Number.parseInt(e.target.value, 10) || 1)
+                        );
+                      }}
+                      disabled={isSubmittingAllocation || allocationUncertain}
+                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-gray-900 font-mono focus:outline-none focus:ring-1 focus:ring-[#0D93AA] focus:border-[#0D93AA] disabled:opacity-60"
+                    />
+                    <p className="text-[11px] text-gray-500 mt-1">
+                      Max {MAX_DEVICE_ALLOCATION_QUANTITY} per request · Global
+                      depot Available: {depotCount}
+                    </p>
+                  </div>
 
-              <div>
-                <label className="block text-gray-700 font-semibold mb-1">
-                  Reallocation Reason
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Deployment for agency counter expansion"
-                  value={allocationReason}
-                  onChange={(e) => setAllocationReason(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-[#0D93AA] focus:border-[#0D93AA]"
-                />
-              </div>
+                  {allocationUncertain && (
+                    <div className="flex items-start gap-2 p-2.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-950">
+                      <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                      <p className="font-medium leading-snug">
+                        Prior result was uncertain. Retry uses the same
+                        idempotency key and payload.
+                      </p>
+                    </div>
+                  )}
+                </>
+              ) : (
+                selectedDevice && (
+                  <>
+                    <div className="p-3 bg-gray-50 border border-gray-200 rounded-xl space-y-1">
+                      <div className="font-bold text-gray-900 text-sm">
+                        {selectedDevice.deviceName}
+                      </div>
+                      <div className="text-gray-500 font-mono text-[11px] flex items-center gap-2">
+                        <span className="font-semibold text-gray-700">
+                          {selectedDevice.deviceId || selectedDevice.id}
+                        </span>
+                        <span>•</span>
+                        <span>{selectedDevice.deviceType}</span>
+                        <span>•</span>
+                        <span>{selectedDevice.serialNumber}</span>
+                      </div>
+                      <div className="text-[11px] text-gray-600 mt-1">
+                        Current:{' '}
+                        <strong className="text-gray-800">
+                          {getBusinessName(selectedDevice.allocatedBusinessId) ||
+                            'Central Depot Inventory'}
+                        </strong>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-gray-700 font-semibold mb-1">
+                        Target Business Assignment{' '}
+                        <span className="text-red-500">*</span>
+                      </label>
+                      <select
+                        value={targetBusinessId}
+                        onChange={(e) => setTargetBusinessId(e.target.value)}
+                        className="w-full px-3 py-2 border border-gray-200 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-[#0D93AA] focus:border-[#0D93AA] cursor-pointer"
+                      >
+                        <option value="UNALLOCATED">
+                          Central Depot Inventory (Unallocated)
+                        </option>
+                        {registeredBusinesses.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.name} ({b.id})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-gray-700 font-semibold mb-1">
+                        Reallocation Reason
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Deployment for agency counter expansion"
+                        value={allocationReason}
+                        onChange={(e) => setAllocationReason(e.target.value)}
+                        className="w-full px-3 py-2 border border-gray-200 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-[#0D93AA] focus:border-[#0D93AA]"
+                      />
+                    </div>
+                  </>
+                )
+              )}
+
+              {allocateFormError && (
+                <div className="flex items-start gap-2 p-2.5 rounded-lg border border-red-200 bg-red-50 text-red-800">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <p className="font-medium leading-snug">{allocateFormError}</p>
+                </div>
+              )}
 
               <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-gray-100">
                 <button
                   type="button"
                   onClick={() => setShowAllocateModal(false)}
-                  className="px-4 py-2 text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg font-semibold cursor-pointer transition-colors"
+                  disabled={isSubmittingAllocation}
+                  className="px-4 py-2 text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg font-semibold cursor-pointer transition-colors disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 text-white bg-[#0D93AA] hover:bg-[#0B7C90] rounded-lg font-semibold shadow-2xs cursor-pointer transition-all"
+                  disabled={
+                    isSubmittingAllocation ||
+                    (liveSuperAdmin &&
+                      (isLoadingBusinesses ||
+                        Boolean(businessesLoadError) ||
+                        !targetBusinessId ||
+                        registeredBusinesses.length === 0))
+                  }
+                  className="px-4 py-2 text-white bg-[#0D93AA] hover:bg-[#0B7C90] rounded-lg font-semibold shadow-2xs cursor-pointer transition-all disabled:opacity-50 inline-flex items-center gap-1.5"
                 >
-                  Confirm Allocation
+                  {isSubmittingAllocation
+                    ? allocationUncertain
+                      ? 'Retrying…'
+                      : 'Allocating…'
+                    : allocationUncertain
+                      ? 'Retry Allocation'
+                      : 'Confirm Allocation'}
                 </button>
               </div>
             </form>
@@ -2065,34 +3725,95 @@ export const AdminDeviceAllocationPage: React.FC = () => {
                 <XCircle size={22} />
               </div>
               <div className="flex-1 min-w-0">
-                <h3 className="font-bold text-gray-900 text-base">Decommission Device?</h3>
+                <h3 className="font-bold text-gray-900 text-base">
+                  Decommission Device?
+                </h3>
                 <p className="text-xs text-gray-600 mt-1 leading-relaxed">
-                  Are you sure you want to permanently decommission <strong className="text-gray-900">{selectedDeviceForDecommission.deviceName}</strong>? This device will be removed from active allocation and cannot be assigned to a business again.
+                  Permanently remove{' '}
+                  <strong className="text-gray-900">
+                    {selectedDeviceForDecommission.deviceName}
+                  </strong>{' '}
+                  (
+                  <span className="font-mono">
+                    {selectedDeviceForDecommission.deviceId ||
+                      selectedDeviceForDecommission.id}
+                  </span>
+                  ) from allocatable stock. This cannot be undone for
+                  allocation or assignment.
                 </p>
               </div>
             </div>
 
             <div className="p-3 bg-gray-50 border border-gray-200 rounded-xl space-y-1.5 text-xs">
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-3">
                 <span className="text-gray-500 font-medium">Device ID:</span>
-                <span className="font-mono font-bold text-gray-800">{selectedDeviceForDecommission.deviceId || selectedDeviceForDecommission.id}</span>
+                <span className="font-mono font-bold text-gray-800 text-right">
+                  {selectedDeviceForDecommission.deviceId ||
+                    selectedDeviceForDecommission.id}
+                </span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-gray-500 font-medium">Serial Number:</span>
-                <span className="font-mono text-gray-700">{selectedDeviceForDecommission.serialNumber}</span>
+              <div className="flex justify-between gap-3">
+                <span className="text-gray-500 font-medium">Serial / IMEI:</span>
+                <span className="font-mono text-gray-700 text-right">
+                  {selectedDeviceForDecommission.serialNumber}
+                </span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-gray-500 font-medium">Previous Assignment:</span>
-                <span className="font-semibold text-gray-800">
-                  {getBusinessName(selectedDeviceForDecommission.allocatedBusinessId) || 'Central Depot Inventory'}
+              <div className="flex justify-between gap-3">
+                <span className="text-gray-500 font-medium">Status:</span>
+                <span className="font-semibold text-gray-800 text-right">
+                  {decommissionExpectedStatus ||
+                    selectedDeviceForDecommission.status}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-gray-500 font-medium">
+                  Current Business:
+                </span>
+                <span className="font-semibold text-gray-800 text-right">
+                  {getBusinessName(
+                    selectedDeviceForDecommission.allocatedBusinessId
+                  ) || 'Central Depot Inventory'}
                 </span>
               </div>
             </div>
 
-            <form onSubmit={handleConfirmDecommission} className="space-y-3 text-xs">
+            <div className="p-3 bg-red-50 border border-red-200/90 rounded-xl flex items-start gap-2.5 text-red-900">
+              <AlertTriangle
+                size={16}
+                className="text-red-600 shrink-0 mt-0.5"
+              />
+              <p className="text-[11.5px] leading-relaxed">
+                {selectedDeviceForDecommission.status === 'Assigned' ? (
+                  <>
+                    <strong>Assigned device:</strong> Decommissioning will end
+                    the current Agent assignment and permanently remove this
+                    device from allocatable stock.
+                  </>
+                ) : selectedDeviceForDecommission.status ===
+                  'Under Maintenance' ? (
+                  <>
+                    <strong>Under Maintenance:</strong> Decommissioning will
+                    close the open maintenance record and permanently remove
+                    this device from allocatable stock.
+                  </>
+                ) : (
+                  <>
+                    <strong>Notice:</strong> Decommissioning permanently removes
+                    this device from allocatable stock. Any retained Business
+                    allocation is kept as history only.
+                  </>
+                )}
+              </p>
+            </div>
+
+            <form
+              onSubmit={handleConfirmDecommission}
+              className="space-y-3 text-xs"
+            >
               <div>
                 <label className="block text-gray-700 font-semibold mb-1">
-                  Reason for decommissioning <span className="text-red-500">*</span>
+                  Reason for decommissioning{' '}
+                  <span className="text-red-500">*</span>
                 </label>
                 <textarea
                   rows={2}
@@ -2100,9 +3821,28 @@ export const AdminDeviceAllocationPage: React.FC = () => {
                   placeholder="e.g. Touchscreen failure, battery swelling, device returned for warranty repair..."
                   value={decommissionReason}
                   onChange={(e) => setDecommissionReason(e.target.value)}
-                  className="w-full px-3 py-2 text-xs border border-gray-200 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-red-500 focus:border-red-500 resize-none"
+                  disabled={isDecommissioning}
+                  className="w-full px-3 py-2 text-xs border border-gray-200 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-red-500 focus:border-red-500 resize-none disabled:opacity-60"
                 />
               </div>
+
+              {decommissionStaleNotice && (
+                <div className="p-2.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-950 flex items-start gap-2">
+                  <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+                  <p className="font-medium leading-snug">
+                    {decommissionStaleNotice}
+                  </p>
+                </div>
+              )}
+
+              {decommissionFormError && (
+                <div className="p-2.5 rounded-lg border border-red-200 bg-red-50 text-red-800 flex items-start gap-2">
+                  <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+                  <p className="font-medium leading-snug">
+                    {decommissionFormError}
+                  </p>
+                </div>
+              )}
 
               <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-gray-100">
                 <button
@@ -2118,7 +3858,9 @@ export const AdminDeviceAllocationPage: React.FC = () => {
                   disabled={!decommissionReason.trim() || isDecommissioning}
                   className="px-4 py-2 text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 rounded-lg font-semibold shadow-2xs cursor-pointer inline-flex items-center gap-1.5"
                 >
-                  {isDecommissioning ? 'Decommissioning...' : 'Decommission Device'}
+                  {isDecommissioning
+                    ? 'Decommissioning…'
+                    : 'Confirm Decommission'}
                 </button>
               </div>
             </form>

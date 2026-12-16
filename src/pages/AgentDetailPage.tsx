@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { adminService } from '../services/mockAdminService';
@@ -6,10 +6,21 @@ import { AgentRecord } from '../types/admin';
 import { AgentAvailabilityBadge } from '../components/agents/AgentAvailabilityBadge';
 import { AgentAssignmentBadge } from '../components/agents/AgentAssignmentBadge';
 import { AgentAttendanceBadge } from '../components/agents/AgentAttendanceBadge';
+import { OwnerAgentDetailPanel } from '../components/agents/OwnerAgentDetailPanel';
+import { BusinessAdminAgentDetailPanel } from '../components/agents/BusinessAdminAgentDetailPanel';
 import {
   getAgentOperationalHistory,
   AgentOperationalRecord,
+  LIVE_PORTAL_MOCK_AGENT_HISTORY_BLOCKED_MESSAGE,
 } from '../utils/agentHistoryUtils';
+import { isLiveFirebaseSession } from '../auth/liveFinancialSession';
+import { isLiveFirebaseBusinessAdminSession } from '../auth/liveOwnerSession';
+import { getBusinessOwnerAgent } from '../services/businessOwnerAgentsService';
+import { getBusinessAdminAgent } from '../services/businessAdminAgentsService';
+import { mapBusinessOwnerAgentsError } from '../auth/businessOwnerAgents';
+import { mapBusinessAdminAgentsError } from '../auth/businessAdminAgents';
+import type { BusinessOwnerAgentView } from '../types/businessOwnerAgents';
+import type { BusinessAdminAgentView } from '../types/businessAdminAgents';
 import {
   ArrowLeft,
   Building2,
@@ -18,9 +29,6 @@ import {
   Banknote,
   Wallet,
   Activity,
-  Calendar,
-  ShieldCheck,
-  CheckCircle2,
   Repeat,
   Store,
   ChevronRight,
@@ -29,6 +37,164 @@ import {
 } from 'lucide-react';
 
 export const AgentDetailPage: React.FC = () => {
+  const { currentUser } = useAuth();
+  const liveOwnerAgents =
+    currentUser?.role === 'business_owner' &&
+    currentUser.authSource === 'firebase';
+
+  if (liveOwnerAgents) {
+    return <LiveOwnerAgentDetailPage />;
+  }
+
+  // Live Business Admin: BA getBusinessAdminAgent only — never mount demo Agents.
+  if (isLiveFirebaseBusinessAdminSession(currentUser)) {
+    return <LiveBaAgentDetailPage />;
+  }
+
+  // Any other live Firebase session must not mount demo Agent history /
+  // wallet / activity as real profile facts.
+  if (isLiveFirebaseSession(currentUser)) {
+    return <LiveAgentProfileHistoryUnavailablePage />;
+  }
+
+  return <DemoAgentDetailPage />;
+};
+
+/** Live Business Admin Agent detail via getBusinessAdminAgent. */
+const LiveBaAgentDetailPage: React.FC = () => {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const [agent, setAgent] = useState<BusinessAdminAgentView | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const detailRequestIdRef = useRef(0);
+
+  const loadAgent = useCallback(async () => {
+    const requestId = ++detailRequestIdRef.current;
+    if (!id) {
+      setAgent(null);
+      setError('Agent was not found for this Business Admin.');
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await getBusinessAdminAgent(id);
+      if (requestId !== detailRequestIdRef.current) return;
+      setAgent(res.agent);
+    } catch (err) {
+      if (requestId !== detailRequestIdRef.current) return;
+      // Missing, foreign, or stale detail: never keep a substituted Agent.
+      setAgent(null);
+      setError(mapBusinessAdminAgentsError(err).message);
+    } finally {
+      if (requestId === detailRequestIdRef.current) {
+        setLoading(false);
+        setIsRefreshing(false);
+      }
+    }
+  }, [id]);
+
+  useEffect(() => {
+    void loadAgent();
+  }, [loadAgent]);
+
+  return (
+    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+      <BusinessAdminAgentDetailPanel
+        agent={agent}
+        loading={loading && !agent}
+        error={error}
+        onBack={() => navigate('/business-owner/agents')}
+        onRefresh={() => {
+          setIsRefreshing(true);
+          void loadAgent();
+        }}
+        isRefreshing={isRefreshing}
+      />
+    </div>
+  );
+};
+
+/** Live non-Owner Agent profile: no scoped Agent-history contract. */
+const LiveAgentProfileHistoryUnavailablePage: React.FC = () => {
+  const navigate = useNavigate();
+  return (
+    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+      <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
+        <h1 className="text-base font-bold text-[#102025]">
+          Agent operational history unavailable
+        </h1>
+        <p className="text-xs text-gray-600 leading-relaxed">
+          {LIVE_PORTAL_MOCK_AGENT_HISTORY_BLOCKED_MESSAGE}
+        </p>
+        <button
+          type="button"
+          onClick={() => navigate('/business-owner/agents')}
+          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0D93AA] hover:bg-[#0B7A8D] rounded-lg transition-colors cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Back to Agents</span>
+        </button>
+      </div>
+    </div>
+  );
+};
+
+const LiveOwnerAgentDetailPage: React.FC = () => {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const [agent, setAgent] = useState<BusinessOwnerAgentView | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const loadAgent = useCallback(async () => {
+    if (!id) {
+      setAgent(null);
+      setError('Agent was not found for this Business Owner.');
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await getBusinessOwnerAgent(id);
+      setAgent(res.agent);
+    } catch (err) {
+      setAgent(null);
+      setError(mapBusinessOwnerAgentsError(err).message);
+    } finally {
+      setLoading(false);
+      setIsRefreshing(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    void loadAgent();
+  }, [loadAgent]);
+
+  return (
+    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+      <OwnerAgentDetailPanel
+        agent={agent}
+        loading={loading && !agent}
+        error={error}
+        onBack={() => navigate('/business-owner/agents')}
+        onRefresh={() => {
+          setIsRefreshing(true);
+          void loadAgent();
+        }}
+        isRefreshing={isRefreshing}
+      />
+    </div>
+  );
+};
+
+/** Local/demo Agent detail. Live Firebase Owners never mount this tree. */
+const DemoAgentDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { currentUser } = useAuth();
@@ -48,23 +214,39 @@ export const AgentDetailPage: React.FC = () => {
     const fetchAgent = async () => {
       if (!id) return;
       try {
-        const found = await adminService.getAgentById(id, businessIdScope);
+        const found = await adminService.getAgentById(id, businessIdScope, {
+          role: currentUser?.role,
+          authSource: currentUser?.authSource,
+        });
         setAgent(found);
       } catch (err) {
         console.error('Failed to fetch agent details:', err);
+        setAgent(null);
       } finally {
         setLoading(false);
       }
     };
 
     fetchAgent();
-  }, [id, businessIdScope]);
+  }, [id, businessIdScope, currentUser?.role, currentUser?.authSource]);
 
-  // Retrieve complete historical records dynamically
+  // Demo/local only — live Firebase never mounts this tree. Session is still
+  // passed so a direct utility call cannot return empty-as-no-activity.
+  const historyResult = useMemo(() => {
+    if (!agent) {
+      return {
+        available: true as const,
+        records: [] as AgentOperationalRecord[],
+      };
+    }
+    return getAgentOperationalHistory(agent, {
+      authSource: currentUser?.authSource,
+    });
+  }, [agent, currentUser?.authSource]);
+
   const operationalHistory = useMemo<AgentOperationalRecord[]>(() => {
-    if (!agent) return [];
-    return getAgentOperationalHistory(agent);
-  }, [agent]);
+    return historyResult.available ? historyResult.records : [];
+  }, [historyResult]);
 
   // Paginated slice of operational records
   const paginatedHistory = useMemo(() => {
@@ -369,13 +551,19 @@ export const AgentDetailPage: React.FC = () => {
             <h2 className="text-sm font-bold text-gray-900 uppercase tracking-wider">
               OPERATIONAL HISTORY
             </h2>
-            <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-gray-100 text-gray-700 font-mono">
-              {operationalHistory.length} records
-            </span>
+            {historyResult.available ? (
+              <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-gray-100 text-gray-700 font-mono">
+                {operationalHistory.length} records
+              </span>
+            ) : (
+              <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                Unavailable
+              </span>
+            )}
           </div>
 
           {/* Page size selector */}
-          {operationalHistory.length > 0 && (
+          {historyResult.available && operationalHistory.length > 0 && (
             <div className="flex items-center gap-2 text-xs text-gray-600">
               <span className="font-medium">Show:</span>
               <select
@@ -394,8 +582,18 @@ export const AgentDetailPage: React.FC = () => {
           )}
         </div>
 
-        {/* Operational Records List */}
-        {paginatedHistory.length > 0 ? (
+        {/* Operational Records List — unavailable ≠ empty activity */}
+        {historyResult.available === false ? (
+          <div className="p-12 text-center text-xs text-gray-500 space-y-2">
+            <History className="w-8 h-8 text-gray-300 mx-auto" />
+            <h3 className="font-bold text-gray-700 text-sm">
+              Agent operational history unavailable
+            </h3>
+            <p className="text-gray-400 max-w-lg mx-auto leading-relaxed">
+              {historyResult.message}
+            </p>
+          </div>
+        ) : paginatedHistory.length > 0 ? (
           <div className="divide-y divide-gray-100">
             {paginatedHistory.map((record) => (
               <div
@@ -448,7 +646,7 @@ export const AgentDetailPage: React.FC = () => {
         )}
 
         {/* Card Footer: Pagination Controls */}
-        {operationalHistory.length > 0 && (
+        {historyResult.available && operationalHistory.length > 0 && (
           <div className="p-4 sm:px-6 border-t border-gray-100 bg-gray-50/50 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
             <span className="text-gray-500 font-medium">
               Showing{' '}

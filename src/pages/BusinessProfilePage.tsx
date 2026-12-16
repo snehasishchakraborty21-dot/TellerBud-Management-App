@@ -18,28 +18,48 @@ import {
   ChevronLeft,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import {
+  isLiveFirebaseBusinessAdminSession,
+  isLiveFirebaseBusinessOwnerSession,
+  isLiveFirebaseOwnerPortalSession,
+} from '../auth/liveOwnerSession';
 import { adminService } from '../services/mockAdminService';
 import { BusinessProfile } from '../types/businessProfile';
+import { BusinessAdminBusinessProfilePanel } from '../components/organization/BusinessAdminBusinessProfilePanel';
+import { BusinessOwnerBusinessProfilePanel } from '../components/organization/BusinessOwnerBusinessProfilePanel';
 
 export const BusinessProfilePage: React.FC = () => {
   const { currentUser } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const { id: paramId } = useParams<{ id?: string }>();
-  const businessId = paramId || currentUser?.businessId || 'BIZ-LUS-001';
+  const liveBaProfile = isLiveFirebaseBusinessAdminSession(currentUser);
+  const liveOwnerProfileOnly = isLiveFirebaseBusinessOwnerSession(currentUser);
+  const liveOwnerPortal = isLiveFirebaseOwnerPortalSession(currentUser);
+  // Live sessions must never invent BIZ-LUS-001 when businessId is missing.
+  const businessId = liveOwnerPortal
+    ? paramId || currentUser?.businessId || ''
+    : paramId || currentUser?.businessId || 'BIZ-LUS-001';
 
   const [profile, setProfile] = useState<BusinessProfile | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(!liveOwnerPortal);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   // Role behaviour check
   // Business Owner: Can view and edit permitted fields for their own business
   // Admin / Super Admin: Can view only
   const isBusinessOwner = currentUser?.role === 'business_owner';
-  const canEditProfile = isBusinessOwner && (!paramId || paramId === currentUser?.businessId);
+  const canEditProfile =
+    !liveOwnerPortal &&
+    isBusinessOwner &&
+    (!paramId || paramId === currentUser?.businessId);
 
-  // Check if returning from edit page with a success message
+  // Check if returning from edit page with a success message (demo only)
   useEffect(() => {
+    if (liveOwnerPortal) {
+      setSuccessMessage(null);
+      return;
+    }
     if (location.state?.successMessage) {
       setSuccessMessage(location.state.successMessage);
       window.history.replaceState({}, document.title);
@@ -48,19 +68,30 @@ export const BusinessProfilePage: React.FC = () => {
       }, 5000);
       return () => clearTimeout(timer);
     }
-  }, [location.state]);
+  }, [location.state, liveOwnerPortal]);
 
   useEffect(() => {
+    if (liveOwnerPortal) {
+      setProfile(null);
+      setLoading(false);
+      setSuccessMessage(null);
+      return;
+    }
+
     let isMounted = true;
     const loadProfile = async () => {
       setLoading(true);
       try {
-        const data = await adminService.getBusinessProfile(businessId);
-        if (isMounted && data) {
+        const data = await adminService.getBusinessProfile(businessId, {
+          role: currentUser?.role,
+          authSource: currentUser?.authSource,
+        });
+        if (isMounted) {
           setProfile(data);
         }
       } catch (err) {
         console.error('Failed to load business profile:', err);
+        if (isMounted) setProfile(null);
       } finally {
         if (isMounted) setLoading(false);
       }
@@ -72,12 +103,18 @@ export const BusinessProfilePage: React.FC = () => {
       isMounted = false;
       unsubscribe();
     };
-  }, [businessId]);
+  }, [
+    businessId,
+    liveOwnerPortal,
+    currentUser?.role,
+    currentUser?.authSource,
+  ]);
 
   const [isStickyScrolled, setIsStickyScrolled] = useState<boolean>(false);
   const profileContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (liveOwnerPortal) return;
     const scrollContainer = profileContainerRef.current?.closest('main') || window;
     const handleScroll = () => {
       const scrollY = scrollContainer instanceof HTMLElement ? scrollContainer.scrollTop : window.scrollY;
@@ -89,7 +126,37 @@ export const BusinessProfilePage: React.FC = () => {
     return () => {
       scrollContainer.removeEventListener('scroll', handleScroll);
     };
-  }, []);
+  }, [liveOwnerPortal]);
+
+  // Live Firebase BA: getBusinessAdminBusinessProfile only.
+  if (liveBaProfile) {
+    const sessionKey = [
+      currentUser?.authSource || 'firebase',
+      currentUser?.role || 'business_admin',
+      currentUser?.businessId || '',
+      currentUser?.uid || '',
+    ].join(':');
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5 overflow-auto">
+        <BusinessAdminBusinessProfilePanel sessionKey={sessionKey} />
+      </div>
+    );
+  }
+
+  // Live Firebase Owner: getBusinessOwnerBusinessProfile only (read-only).
+  if (liveOwnerProfileOnly) {
+    const sessionKey = [
+      currentUser?.authSource || 'firebase',
+      currentUser?.role || 'business_owner',
+      currentUser?.businessId || '',
+      currentUser?.uid || '',
+    ].join(':');
+    return (
+      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5 overflow-auto">
+        <BusinessOwnerBusinessProfilePanel sessionKey={sessionKey} />
+      </div>
+    );
+  }
 
   if (loading || !profile) {
     return (
