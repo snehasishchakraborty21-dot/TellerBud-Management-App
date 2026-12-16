@@ -1735,10 +1735,6 @@ export const BusinessDetailsPage: React.FC = () => {
                       <h3 className="font-bold text-base text-gray-900">
                         Shared Wallet Summary
                       </h3>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        Read-only balances for {business.name}. Business Status
-                        is separate from wallet provisioning.
-                      </p>
                     </div>
                     <div className="text-right">
                       <span className="text-[11px] font-bold uppercase text-slate-500 block mb-1">
@@ -1852,6 +1848,29 @@ export const BusinessDetailsPage: React.FC = () => {
                     </div>
                   ) : null}
                 </div>
+
+                {walletSummary?.walletProvisioningState === 'provisioned' &&
+                walletSummary.wallet &&
+                walletSummary.businessStatus === 'Active' ? (
+                  <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h3 className="font-bold text-base text-gray-900">
+                        Manual business wallet credit
+                      </h3>
+                      <p className="text-xs text-slate-600 mt-1">
+                        Available when the secure credit service is activated.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled
+                      title="Manual business wallet credit is not yet available"
+                      className="px-4 py-2 rounded-lg bg-slate-100 text-slate-500 text-sm font-semibold cursor-not-allowed"
+                    >
+                      Credit wallet
+                    </button>
+                  </div>
+                ) : null}
 
                 <div className="bg-white border border-amber-100 rounded-2xl p-5 text-sm text-amber-900 bg-amber-50/60">
                   Recent ledger entries are not available from
