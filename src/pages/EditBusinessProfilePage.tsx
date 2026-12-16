@@ -454,9 +454,6 @@ export const EditBusinessProfilePage: React.FC = () => {
             <h1 className="text-xl sm:text-2xl font-bold text-[#102025] tracking-tight">
               Edit Business Profile
             </h1>
-            <p className="text-xs sm:text-sm text-gray-500 mt-0.5">
-              Update authorized contact and address details
-            </p>
           </div>
         </div>
 
@@ -502,9 +499,6 @@ export const EditBusinessProfilePage: React.FC = () => {
             <h2 className="text-sm font-bold text-[#102025] uppercase tracking-wider">
               Section 1: Business Logo
             </h2>
-            <p className="text-xs text-gray-500 mt-0.5">
-              Manage your company emblem and branding displayed across agent interfaces and receipts.
-            </p>
           </div>
 
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5 pt-2">

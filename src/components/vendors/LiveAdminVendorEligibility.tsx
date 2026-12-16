@@ -38,13 +38,11 @@ function statusTone(status: AdminVendorEligibilityStatus): string {
 
 function DimensionCard({
   title,
-  subtitle,
   status,
   reason,
   extra,
 }: {
   title: string;
-  subtitle: string;
   status: AdminVendorEligibilityStatus;
   reason: string | null;
   extra?: React.ReactNode;
@@ -52,12 +50,7 @@ function DimensionCard({
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
       <div className="flex items-start justify-between gap-3">
-        <div>
-          <h2 className="text-xs font-bold text-[#102025]">{title}</h2>
-          <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-            {subtitle}
-          </p>
-        </div>
+        <h2 className="text-xs font-bold text-[#102025]">{title}</h2>
         <span
           className={`shrink-0 inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusTone(status)}`}
         >
@@ -440,8 +433,7 @@ export const LiveAdminVendorEligibility: React.FC = () => {
           </p>
 
           <DimensionCard
-            title="platformCatalog"
-            subtitle="Membership in the Phase 1 CASH_PICKUP_VENDORS code catalog."
+            title="Platform catalog"
             status={eligibility.platformCatalog.status}
             reason={eligibility.platformCatalog.reason}
             extra={
@@ -453,8 +445,7 @@ export const LiveAdminVendorEligibility: React.FC = () => {
           />
 
           <DimensionCard
-            title="businessApprovedProvider"
-            subtitle="Business-scoped Cash Pickup providers list (permissions/cashPickupProviders). Requires an explicit Business selection."
+            title="Business approved provider"
             status={eligibility.businessApprovedProvider.status}
             reason={eligibility.businessApprovedProvider.reason}
             extra={
@@ -472,8 +463,7 @@ export const LiveAdminVendorEligibility: React.FC = () => {
           />
 
           <DimensionCard
-            title="walkInPurchaseOperationalRule"
-            subtitle="Transaction-specific Walk-In purchase rule: purchase activity requires an MNO vendor (code rule in resolveWalkInVendor)."
+            title="Walk-In purchase"
             status={eligibility.walkInPurchaseOperationalRule.status}
             reason={eligibility.walkInPurchaseOperationalRule.reason}
             extra={
@@ -484,15 +474,13 @@ export const LiveAdminVendorEligibility: React.FC = () => {
           />
 
           <DimensionCard
-            title="platformServiceMatrix"
-            subtitle="Per-service platform eligibility matrix (prototype Management services have no saved platform equivalent)."
+            title="Service eligibility"
             status={eligibility.platformServiceMatrix.status}
             reason={eligibility.platformServiceMatrix.reason}
           />
 
           <DimensionCard
-            title="supportedTransactionUsesCatalog"
-            subtitle="Per-vendor supported transaction uses list on CASH_PICKUP_VENDORS."
+            title="Supported transactions"
             status={eligibility.supportedTransactionUsesCatalog.status}
             reason={eligibility.supportedTransactionUsesCatalog.reason}
           />

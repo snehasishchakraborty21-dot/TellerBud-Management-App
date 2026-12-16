@@ -242,15 +242,12 @@ describe('live Super Admin Vendors + Vendor Eligibility (22W)', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('platformCatalog')).toBeTruthy();
+      expect(screen.getByText('Platform catalog')).toBeTruthy();
     });
-    expect(screen.getByText('businessApprovedProvider')).toBeTruthy();
-    expect(screen.getByText('walkInPurchaseOperationalRule')).toBeTruthy();
-    expect(screen.getByText('platformServiceMatrix')).toBeTruthy();
-    expect(screen.getByText('supportedTransactionUsesCatalog')).toBeTruthy();
-    expect(
-      screen.getByText(/Transaction-specific Walk-In purchase rule/i)
-    ).toBeTruthy();
+    expect(screen.getByText('Business approved provider')).toBeTruthy();
+    expect(screen.getByText('Walk-In purchase')).toBeTruthy();
+    expect(screen.getByText('Service eligibility')).toBeTruthy();
+    expect(screen.getByText('Supported transactions')).toBeTruthy();
 
     await waitFor(() => {
       expect(mockGetEligibility).toHaveBeenCalledWith({
