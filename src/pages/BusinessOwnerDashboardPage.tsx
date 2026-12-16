@@ -11,7 +11,6 @@ import {
   ChevronRight,
   AlertTriangle,
   ArrowLeftRight,
-  AlertCircle,
   CalendarCheck,
 } from 'lucide-react';
 import { adminService } from '../services/mockAdminService';
@@ -463,15 +462,6 @@ export const BusinessOwnerDashboardPage: React.FC = () => {
         </div>
 
         <div className="px-4 sm:px-6 lg:px-8 pt-3 pb-6 sm:pb-8 space-y-6 max-w-7xl mx-auto">
-          <div className="flex items-start gap-2.5 p-3 bg-cyan-50 border border-cyan-200 rounded-xl text-xs text-cyan-900">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#0D93AA]" />
-            <p>
-              Live dashboard shows only figures backed by Firebase Owner reads.
-              Prototype wallet, revenue, Mobile Money, transaction, and agent-presence
-              numbers are unavailable here.
-            </p>
-          </div>
-
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
             <BusinessMetricCard
               label="Today’s Transactions"
@@ -652,20 +642,11 @@ export const BusinessOwnerDashboardPage: React.FC = () => {
                       <div className="text-xs font-bold text-gray-900">
                         Assigned Cash Pickup
                       </div>
-                      <div className="text-[11px] text-gray-600">
-                        Assigned to your business. Unassigned “Finding an Agent”
-                        requests are not included.
-                      </div>
                     </div>
                   </div>
                   <ChevronRight className="w-4 h-4 text-[#0D93AA] shrink-0" />
                 </div>
 
-                <p className="text-[11px] text-gray-400 pt-1">
-                  Prototype EOD, device, booth, transaction, and unassigned
-                  “Finding an Agent” alerts remain unavailable — they are outside
-                  Owner-assigned Cash Pickup scope.
-                </p>
               </div>
             </div>
 
@@ -676,11 +657,6 @@ export const BusinessOwnerDashboardPage: React.FC = () => {
                   Agent Availability
                 </h3>
               </div>
-              <p className="text-xs text-gray-500 leading-relaxed">
-                Unavailable in the live portal. Prototype agent-online and
-                availability figures are not shown. Open Attendance for
-                Agent-recorded shifts.
-              </p>
               <button
                 type="button"
                 onClick={() =>
@@ -694,25 +670,6 @@ export const BusinessOwnerDashboardPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="bg-white border border-gray-100 rounded-xl p-5 shadow-xs">
-            <h3 className="text-sm font-bold text-[#102025] mb-2">
-              Monthly Revenue Overview
-            </h3>
-            <p className="text-xs text-gray-500">
-              Unavailable in the live portal. Prototype revenue charts are not
-              shown for Firebase Business Owner sessions.
-            </p>
-          </div>
-
-          <div className="bg-white border border-gray-100 rounded-xl p-5 shadow-xs">
-            <h3 className="text-sm font-bold text-[#102025] mb-2">
-              Mobile Money Transactions
-            </h3>
-            <p className="text-xs text-gray-500">
-              Unavailable in the live portal. Prototype Mobile Money matrices are
-              not shown for Firebase Business Owner sessions.
-            </p>
-          </div>
         </div>
       </div>
     );

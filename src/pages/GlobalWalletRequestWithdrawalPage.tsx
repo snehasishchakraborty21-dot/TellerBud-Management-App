@@ -400,9 +400,6 @@ export const GlobalWalletRequestWithdrawalPage: React.FC = () => {
               </div>
               <div>
                 <h1 className="text-lg sm:text-xl font-bold text-white">Request Global Wallet Withdrawal</h1>
-                <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
-                  Payout funds from your central business wallet to an authorized Mobile Money destination
-                </p>
               </div>
             </div>
 

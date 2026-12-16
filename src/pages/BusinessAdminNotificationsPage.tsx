@@ -228,10 +228,6 @@ export const BusinessAdminNotificationsPage: React.FC = () => {
             <Bell size={16} className="text-[#0D93AA] flex-shrink-0" />
             <div className="min-w-0">
               <h1 className="text-sm font-bold text-[#102025]">Notifications</h1>
-              <p className="text-[11px] text-gray-500 truncate">
-                Business Admin inbox for Cash / Float, peer liquidity, and cash
-                pickup updates.
-              </p>
             </div>
           </div>
           <button

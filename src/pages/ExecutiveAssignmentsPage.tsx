@@ -128,9 +128,6 @@ export const ExecutiveAssignmentsPage: React.FC = () => {
         <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-100">
             <h1 className="text-sm font-bold text-slate-900">My Assignments</h1>
-            <p className="text-[11.5px] text-slate-500 mt-0.5">
-              Open an assigned onboarding package on the Executive tablet.
-            </p>
           </div>
 
           {isLoading ? (

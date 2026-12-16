@@ -398,9 +398,6 @@ export const GlobalWalletAddFundsPage: React.FC = () => {
               </div>
               <div>
                 <h1 className="text-lg sm:text-xl font-bold text-white">Add Funds to Global Wallet</h1>
-                <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
-                  Top up your central business balance directly via MTN Mobile Money or Airtel Money
-                </p>
               </div>
             </div>
 

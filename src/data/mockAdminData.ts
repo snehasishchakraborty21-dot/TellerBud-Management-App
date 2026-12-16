@@ -46,7 +46,7 @@ export const MOCK_REQUIRES_ATTENTION: RequiresAttentionItem[] = [
   },
 ];
 
-export const MOCK_LIVE_PICKUP_OPERATIONS: PickupRequest[] = [
+export const MOCK_LIVE_PICKUP_OPERATIONS: PickupRequest[] = import.meta.env.PROD ? [] : [
   {
     id: 'TB-REQ-1052',
     customerId: 'TB-CUS-001052',
@@ -492,7 +492,7 @@ export const MOCK_AGENT_AVAILABILITY: AgentAvailabilitySummary = {
   offline: 2,
 };
 
-export const MOCK_RECENT_FINANCIAL_ACTIVITY: FinancialActivityRecord[] = [
+export const MOCK_RECENT_FINANCIAL_ACTIVITY: FinancialActivityRecord[] = import.meta.env.PROD ? [] : [
   {
     id: 'FIN-ACT-003',
     reference: 'TB-WDR-8812',

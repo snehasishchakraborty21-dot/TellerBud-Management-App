@@ -155,9 +155,6 @@ export const OrganizationAuditTrailPage: React.FC = () => {
             <span className="text-slate-500">Compliance & Forensics</span>
           </div>
           <h1 className="text-2xl font-bold text-slate-900 mt-1">Organization Audit Trail</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Immutable log of all administrative actions, staff assignments, device allocations, and float adjustments.
-          </p>
         </div>
 
         <div className="flex items-center gap-2.5">

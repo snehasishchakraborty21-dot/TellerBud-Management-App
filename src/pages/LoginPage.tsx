@@ -450,9 +450,6 @@ export const LoginPage: React.FC = () => {
               <h1 className="text-xl sm:text-2xl font-bold text-[#102025] tracking-tight">
                 Select Your Portal
               </h1>
-              <p className="text-xs sm:text-sm text-gray-600 font-normal mt-1 leading-normal max-w-md mx-auto">
-                Choose the appropriate portal to securely access your TellerBud account.
-              </p>
             </div>
 
             {/* 5 & 6. Full-Width Portal Cards Container */}
