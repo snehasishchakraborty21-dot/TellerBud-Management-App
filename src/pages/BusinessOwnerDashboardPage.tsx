@@ -462,12 +462,7 @@ export const BusinessOwnerDashboardPage: React.FC = () => {
         </div>
 
         <div className="px-4 sm:px-6 lg:px-8 pt-3 pb-6 sm:pb-8 space-y-6 max-w-7xl mx-auto">
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
-            <BusinessMetricCard
-              label="Today’s Transactions"
-              icon={ArrowLeftRight}
-              unavailable
-            />
+          <div className="max-w-xs">
             {liveOpenShiftsCount !== null && !liveOpenShiftsLoading ? (
               <BusinessMetricCard
                 label="Attendance open"
@@ -487,33 +482,10 @@ export const BusinessOwnerDashboardPage: React.FC = () => {
                 unavailable
               />
             )}
-            <BusinessMetricCard
-              label="Active Trading Capital"
-              icon={Banknote}
-              iconBgColor="bg-teal-50 text-teal-600"
-              unavailable
-            />
-            <BusinessMetricCard
-              label="Global Wallet Balance"
-              icon={Wallet}
-              unavailable
-            />
-            <BusinessMetricCard
-              label="Service Charges & Earnings"
-              icon={Coins}
-              iconBgColor="bg-indigo-50 text-indigo-600"
-              unavailable
-            />
-            <BusinessMetricCard
-              label="Commissions Earned"
-              isBadge
-              icon={Award}
-              iconBgColor="bg-amber-50 text-amber-600"
-            />
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-6 bg-white border border-gray-100 rounded-xl p-5 shadow-xs flex flex-col min-h-0">
+          <div className="grid grid-cols-1 gap-6 items-start">
+            <div className="bg-white border border-gray-100 rounded-xl p-5 shadow-xs flex flex-col min-h-0">
               <div className="flex items-center justify-between pb-3 border-b border-gray-100 shrink-0">
                 <h3 className="text-sm font-bold text-[#102025] flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 text-amber-500" />
@@ -650,24 +622,6 @@ export const BusinessOwnerDashboardPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="lg:col-span-6 bg-white border border-gray-100 rounded-xl p-5 shadow-xs space-y-3">
-              <div className="flex items-center gap-2 pb-3 border-b border-gray-100">
-                <Users className="w-4 h-4 text-[#0D93AA]" />
-                <h3 className="text-sm font-bold text-[#102025]">
-                  Agent Availability
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() =>
-                  navigate('/business-owner/attendance-end-of-day?tab=attendance')
-                }
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0D93AA] hover:text-[#0b8296] cursor-pointer"
-              >
-                <span>Open Attendance</span>
-                <ChevronRight size={13} />
-              </button>
-            </div>
           </div>
 
         </div>
