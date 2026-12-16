@@ -47,9 +47,6 @@ export const BusinessWalletFundingRequestsTab: React.FC<BusinessWalletFundingReq
             <Inbox size={16} className="text-[#0D93AA]" />
             Agent Funding Requests
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Operational liquidity float replenishment requests submitted by registered business agents.
-          </p>
         </div>
       </div>
 

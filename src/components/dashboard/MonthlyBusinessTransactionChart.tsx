@@ -131,9 +131,6 @@ export const MonthlyBusinessTransactionChart: React.FC<MonthlyBusinessTransactio
               Monthly Business Transaction Amount
             </h2>
           </div>
-          <p className="text-xs text-gray-500 mt-0.5">
-            Total completed transaction volume processed across all registered business agencies
-          </p>
         </div>
 
         {/* Right Header Controls: Year Selector & Annual Total */}

@@ -48,9 +48,6 @@ export const BusinessWalletAgentsTab: React.FC<BusinessWalletAgentsTabProps> = (
             <Users size={16} className="text-[#0D93AA]" />
             Associated Business Agents
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Operational agents authorized under this business global wallet.
-          </p>
         </div>
 
         <div className="flex items-center gap-2">
