@@ -29,6 +29,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { businessService } from '../services/businessService';
+import { AdminBusinessWalletCredit } from '../components/AdminBusinessWalletCredit';
 import {
   getAdminBusiness,
   getAdminBusinessAgent,
@@ -1852,24 +1853,12 @@ export const BusinessDetailsPage: React.FC = () => {
                 {walletSummary?.walletProvisioningState === 'provisioned' &&
                 walletSummary.wallet &&
                 walletSummary.businessStatus === 'Active' ? (
-                  <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <h3 className="font-bold text-base text-gray-900">
-                        Manual business wallet credit
-                      </h3>
-                      <p className="text-xs text-slate-600 mt-1">
-                        Available when the secure credit service is activated.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      disabled
-                      title="Manual business wallet credit is not yet available"
-                      className="px-4 py-2 rounded-lg bg-slate-100 text-slate-500 text-sm font-semibold cursor-not-allowed"
-                    >
-                      Credit wallet
-                    </button>
-                  </div>
+                  <AdminBusinessWalletCredit
+                    key={activeId}
+                    businessId={activeId}
+                    businessName={business.name}
+                    onCredited={() => loadWalletSummary(activeId)}
+                  />
                 ) : null}
 
                 <div className="bg-white border border-amber-100 rounded-2xl p-5 text-sm text-amber-900 bg-amber-50/60">
