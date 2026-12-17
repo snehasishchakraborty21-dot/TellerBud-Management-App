@@ -5,8 +5,40 @@ import type {
   BusinessOwnerCashPickupConversationAssignedView,
   BusinessOwnerCashPickupConversationView,
   ListBusinessOwnerCashPickupConversationsResponse,
+  ListBusinessOwnerCashPickupChatMessagesResponse,
   OwnerCashPickupConversationStatus,
 } from '../types/businessOwnerCashPickupChat';
+
+export function parseOwnerCashPickupChatMessagesResponse(
+  value: unknown,
+  expectedRequestId: string
+): ListBusinessOwnerCashPickupChatMessagesResponse {
+  const root = asRecord(value);
+  if (!root || root.requestId !== expectedRequestId || !Array.isArray(root.messages)) {
+    throw { kind: 'service_unavailable', message: 'Transcript response is invalid.' };
+  }
+  const nextPageToken = root.nextPageToken;
+  if (nextPageToken !== null &&
+    (typeof nextPageToken !== 'string' || !nextPageToken)) {
+    throw { kind: 'service_unavailable', message: 'Transcript cursor is invalid.' };
+  }
+  const messages = root.messages.map((item: unknown) => {
+    const row = asRecord(item);
+    if (!row || typeof row.messageId !== 'string' || !row.messageId ||
+      (row.senderRole !== 'customer' && row.senderRole !== 'agent') ||
+      typeof row.text !== 'string' || typeof row.createdAt !== 'string' ||
+      !row.createdAt) {
+      throw { kind: 'service_unavailable', message: 'Transcript message is invalid.' };
+    }
+    return {
+      messageId: row.messageId,
+      senderRole: row.senderRole as 'customer' | 'agent',
+      text: row.text,
+      createdAt: row.createdAt,
+    };
+  });
+  return { requestId: expectedRequestId, messages, nextPageToken: nextPageToken as string | null };
+}
 import {
   OWNER_CASH_PICKUP_CHAT_TYPE,
   OWNER_CASH_PICKUP_STATUS_AGENT_ASSIGNED,
@@ -255,7 +287,7 @@ export const LIVE_OWNER_CASH_PICKUP_CHAT_SCOPE_LABEL =
   'Cash Pickup Conversations for requests assigned to your business';
 
 export const LIVE_OWNER_CASH_PICKUP_CHAT_METADATA_NOTE =
-  'This directory lists saved conversation metadata only. Message transcripts are not available in this live view.';
+  'Open a request to read its messages.';
 
 export const LIVE_OWNER_CASH_PICKUP_CHAT_SORT_NOTE =
   'Sorted by assignment time (newest first), not by recent chat activity.';
