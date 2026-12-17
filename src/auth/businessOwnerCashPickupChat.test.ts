@@ -121,7 +121,7 @@ describe('Owner Cash Pickup conversation labels', () => {
       'Cairo Road · Counter 1'
     );
     expect(LIVE_OWNER_CASH_PICKUP_CHAT_METADATA_NOTE).toMatch(
-      /transcripts are not available/i
+      /open a request to read its messages/i
     );
   });
 
