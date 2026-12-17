@@ -215,17 +215,22 @@ describe('AttendanceEndOfDayPage live Owner attendance', () => {
   });
 
   it('hides mock EOD financial list and actions in live mode', async () => {
-    renderPage();
-    await waitFor(() => expect(mockListPage).toHaveBeenCalled());
-    fireEvent.click(screen.getByRole('button', { name: /End-of-Day/i }));
-    expect(screen.getByText(/Live End-of-Day unavailable/i)).toBeTruthy();
-    expect(screen.getByText(/Approve, reject, reconcile/i)).toBeTruthy();
+    renderPage('/business-owner/attendance-end-of-day?tab=eod');
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /No agent attendance shifts/i })).toBeTruthy();
+    });
+    expect(screen.getByText(/Cash reconciliation is unavailable/i)).toBeTruthy();
     expect(mockBaEodList).not.toHaveBeenCalled();
     expect(mockGetEndOfDayRecords).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Live End-of-Day unavailable/i)).toBeNull();
     expect(screen.queryByRole('columnheader', { name: /Expected Cash/i })).toBeNull();
     expect(screen.queryByText(/^Pending Review$/i)).toBeNull();
     expect(screen.queryByRole('button', { name: /Approve/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /Reconcile/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
+    for (const call of mockListPage.mock.calls) {
+      expect(call[0]).not.toHaveProperty('businessId');
+    }
   });
 
   it('preserves demo mock path for non-live sessions', async () => {
@@ -282,6 +287,88 @@ describe('AttendanceEndOfDayPage live Owner attendance', () => {
     expect(mockListPage).not.toHaveBeenCalled();
     expect(screen.getByText('Demo Agent')).toBeTruthy();
     expect(screen.getAllByText('Checked In').length).toBeGreaterThan(0);
+  });
+});
+
+describe('AttendanceEndOfDayPage live Owner End-of-Day', () => {
+  it('lists the selected business date with status and agent filters', async () => {
+    mockListPage.mockResolvedValue({
+      shifts: [OPEN_SHIFT],
+      nextPageToken: null,
+    });
+    renderPage('/business-owner/attendance-end-of-day?tab=eod');
+    await waitFor(() => screen.getByText('Synth BoothAgent'));
+    expect(screen.getByText('TB-SHF-000001')).toBeTruthy();
+    expect(screen.getAllByText('Attendance open').length).toBeGreaterThan(0);
+    expect(screen.getByText(/Cash reconciliation is unavailable/i)).toBeTruthy();
+    expect(mockListPage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        businessDate: '2026-12-06',
+        status: null,
+        pageToken: null,
+      })
+    );
+    expect(mockBaEodList).not.toHaveBeenCalled();
+    expect(mockGetEndOfDayRecords).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText('Agent public ID'), {
+      target: { value: 'TB-AGT-000002' },
+    });
+    fireEvent.change(screen.getByLabelText('Attendance status'), {
+      target: { value: 'completed_shift' },
+    });
+    await waitFor(() => {
+      expect(mockListPage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          businessDate: '2026-12-06',
+          agentPublicId: 'TB-AGT-000002',
+          status: 'completed_shift',
+          pageToken: null,
+        })
+      );
+    });
+    for (const call of mockListPage.mock.calls) {
+      expect(call[0]).not.toHaveProperty('businessId');
+    }
+  });
+
+  it('pages with the server cursor and retries a failed list', async () => {
+    mockListPage.mockResolvedValue({
+      shifts: [OPEN_SHIFT],
+      nextPageToken: 'page-2',
+    });
+    renderPage('/business-owner/attendance-end-of-day?tab=eod');
+    await waitFor(() => screen.getByText('Synth BoothAgent'));
+    expect(screen.getByText(/more available/i)).toBeTruthy();
+
+    mockListPage.mockResolvedValue({
+      shifts: [COMPLETED_SHIFT],
+      nextPageToken: null,
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+    await waitFor(() => {
+      expect(mockListPage).toHaveBeenCalledWith(
+        expect.objectContaining({ pageToken: 'page-2', businessDate: '2026-12-06' })
+      );
+    });
+    expect(screen.getByText('Ended Agent')).toBeTruthy();
+    expect(screen.getAllByText('Attendance ended').length).toBeGreaterThan(0);
+
+    mockListPage.mockRejectedValueOnce({
+      code: 'functions/unavailable',
+      message: 'unavailable',
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Refresh agent attendance shifts/i }));
+    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
+    mockListPage.mockResolvedValue({
+      shifts: [OPEN_SHIFT],
+      nextPageToken: null,
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Retry$/i }));
+    await waitFor(() => expect(screen.getByText('Synth BoothAgent')).toBeTruthy());
+    expect(screen.queryByText(/Expected Cash/i)).toBeNull();
+    expect(screen.queryByText(/Declared Cash/i)).toBeNull();
+    expect(screen.queryByText(/Variance/i)).toBeNull();
   });
 });
 
@@ -611,6 +698,7 @@ describe('AttendanceEndOfDayPage live Business Admin End-of-Day', () => {
       expect(screen.getByRole('heading', { name: /No agent attendance shifts/i })).toBeTruthy();
     });
     expect(mockGetEndOfDayRecords).not.toHaveBeenCalled();
+    expect(mockListPage).not.toHaveBeenCalled();
     expect(screen.queryByText(/Expected Cash/i)).toBeNull();
   });
 

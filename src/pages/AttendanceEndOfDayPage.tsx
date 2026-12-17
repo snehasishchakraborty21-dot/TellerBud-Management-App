@@ -11,7 +11,6 @@ import { useAuth } from '../context/AuthContext';
 import { useBusinessOwnerDate } from '../context/BusinessOwnerDateContext';
 import {
   LIVE_ATTENDANCE_HONESTY_NOTICE,
-  LIVE_EOD_UNAVAILABLE_NOTICE,
   mapBusinessOwnerAgentWorkShiftError,
   summarizeLiveAttendanceShifts,
 } from '../auth/businessOwnerAgentWorkShift';
@@ -61,6 +60,7 @@ import {
 import { LiveAttendanceMetricCards } from '../components/attendance/LiveAttendanceMetricCards';
 import { LiveAttendanceTable } from '../components/attendance/LiveAttendanceTable';
 import { LiveBusinessAdminEndOfDayPanel } from '../components/attendance/LiveBusinessAdminEndOfDayPanel';
+import { LiveBusinessOwnerEndOfDayPanel } from '../components/attendance/LiveBusinessOwnerEndOfDayPanel';
 import { exportAttendanceToCsv, exportEndOfDayToCsv } from '../utils/attendanceExport';
 
 const EMPTY_LIVE_METRICS: LiveAttendanceShiftMetrics = {
@@ -904,20 +904,14 @@ const AttendanceEndOfDayPageBody: React.FC = () => {
             }}
           />
         ) : liveOwnerAttendance ? (
-          <div className="flex-1 flex items-center justify-center p-8">
-            <div className="max-w-md text-center space-y-3">
-              <FileCheck2 className="w-10 h-10 text-gray-300 mx-auto" />
-              <h3 className="text-sm font-bold text-gray-900">
-                Live End-of-Day unavailable
-              </h3>
-              <p className="text-xs text-gray-500 leading-relaxed">
-                {LIVE_EOD_UNAVAILABLE_NOTICE}
-              </p>
-              <p className="text-xs text-gray-400">
-                Approve, reject, reconcile, and edit actions from the prototype are disabled for live Business Owner sessions.
-              </p>
-            </div>
-          </div>
+          <LiveBusinessOwnerEndOfDayPanel
+            businessDate={selectedDate}
+            onView={(shift) => {
+              navigate(
+                `/business-owner/attendance-end-of-day/end-of-day/${encodeURIComponent(shift.shiftId)}`
+              );
+            }}
+          />
         ) : (
           <>
             <EndOfDayTable

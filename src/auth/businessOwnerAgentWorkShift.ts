@@ -390,3 +390,6 @@ export const LIVE_ATTENDANCE_HONESTY_NOTICE =
 
 export const LIVE_EOD_UNAVAILABLE_NOTICE =
   'Cash End-of-Day reconciliation is not available in the live portal yet. Live Attendance shows Agent-recorded shifts only — not expected cash, declared cash/float, variance, or Reconciled status.';
+
+export const LIVE_OWNER_EOD_CASH_UNAVAILABLE_NOTICE =
+  'Cash reconciliation is unavailable until a declaration contract exists.';

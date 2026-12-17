@@ -14,9 +14,16 @@ vi.mock('../services/mockAdminService', () => ({
   },
 }));
 
+const mockGetOwnerShift = vi.fn();
+
 vi.mock('../services/businessAdminEndOfDayService', () => ({
   getBusinessAdminEndOfDayClosure: (...args: unknown[]) =>
     mockGetClosure(...args),
+}));
+
+vi.mock('../services/businessOwnerAgentWorkShiftService', () => ({
+  getBusinessOwnerAgentWorkShift: (...args: unknown[]) =>
+    mockGetOwnerShift(...args),
 }));
 
 const authState = vi.hoisted(() => ({
@@ -70,18 +77,106 @@ beforeEach(() => {
   };
 });
 
+const OWNER_SHIFT = {
+  shiftId: 'TB-SHF-000801',
+  status: 'completed_shift' as const,
+  attendanceKind: 'agent_attendance_shift' as const,
+  statusLabel: 'Attendance ended',
+  statusDescription: 'Attendance ended by the Agent.',
+  businessId: 'TB-BIZ-009901',
+  businessDate: '2026-12-06',
+  timeZone: 'Africa/Lusaka' as const,
+  publicAgentId: 'TB-AGT-000801',
+  agentDisplayName: 'Owner Detail Agent',
+  storeId: 'TB-STR-000001',
+  boothId: 'TB-BTH-000001',
+  storeName: 'Cairo Road',
+  boothName: 'Booth A',
+  servicePointName: null,
+  startedAt: '2026-12-06T05:45:00.000Z',
+  endedAt: '2026-12-06T14:10:00.000Z',
+  durationMs: 30_300_000,
+  expectedCash: 9000,
+  declaredCash: 8000,
+  variance: -1000,
+};
+
 describe('EndOfDayDetailPage live Owner', () => {
-  it('keeps financial EOD honestly unavailable without mock load', async () => {
-    renderDetail();
+  it('loads the route shiftId directly and ignores financial fields', async () => {
+    mockGetOwnerShift.mockResolvedValue({ shift: OWNER_SHIFT });
+    renderDetail(
+      '/business-owner/attendance-end-of-day/end-of-day/TB-SHF-000801'
+    );
     await waitFor(() => {
-      expect(
-        screen.getByRole('heading', { name: /Live End-of-Day unavailable/i })
-      ).toBeTruthy();
+      expect(mockGetOwnerShift).toHaveBeenCalledWith('TB-SHF-000801');
     });
+    expect(screen.getByText('Owner Detail Agent')).toBeTruthy();
+    expect(screen.getByText('TB-SHF-000801')).toBeTruthy();
+    expect(screen.getByText('Attendance ended')).toBeTruthy();
+    expect(screen.getByText(/Agent attendance shift/i)).toBeTruthy();
+    expect(screen.getByText(/Cash reconciliation is unavailable/i)).toBeTruthy();
     expect(mockGetByRef).not.toHaveBeenCalled();
     expect(mockGetClosure).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Expected Cash/i)).toBeNull();
+    expect(screen.queryByText('9000')).toBeNull();
     expect(screen.queryByText(/^ZMW /)).toBeNull();
-    expect(screen.queryByText('Cash Position')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Approve/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
+  });
+
+  it('loads the same shiftId again on a fresh mount', async () => {
+    mockGetOwnerShift.mockResolvedValue({ shift: OWNER_SHIFT });
+    renderDetail(
+      '/business-owner/people/attendance/end-of-day/TB-SHF-000801'
+    );
+    await waitFor(() => expect(mockGetOwnerShift).toHaveBeenCalledTimes(1));
+    cleanup();
+    renderDetail(
+      '/business-owner/people/attendance/end-of-day/TB-SHF-000801'
+    );
+    await waitFor(() => expect(mockGetOwnerShift).toHaveBeenCalledTimes(2));
+    expect(mockGetOwnerShift).toHaveBeenLastCalledWith('TB-SHF-000801');
+  });
+
+  it('shows not-found for a missing or other-business shift without mock data', async () => {
+    mockGetOwnerShift.mockRejectedValueOnce({
+      code: 'functions/not-found',
+      message: 'Work shift was not found.',
+    });
+    renderDetail(
+      '/business-owner/attendance-end-of-day/end-of-day/TB-SHF-000999'
+    );
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /Work shift was not found/i })).toBeTruthy();
+    });
+    expect(screen.queryByText('Owner Detail Agent')).toBeNull();
+    expect(mockGetByRef).not.toHaveBeenCalled();
+    expect(mockGetClosure).not.toHaveBeenCalled();
+    expect(mockGetOwnerShift).toHaveBeenCalledWith('TB-SHF-000999');
+  });
+
+  it('does not show a shift whose id does not match the route', async () => {
+    mockGetOwnerShift.mockResolvedValue({
+      shift: { ...OWNER_SHIFT, shiftId: 'TB-SHF-000802', agentDisplayName: 'Other Agent' },
+    });
+    renderDetail(
+      '/business-owner/attendance-end-of-day/end-of-day/TB-SHF-000801'
+    );
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /Work shift was not found/i })).toBeTruthy();
+    });
+    expect(screen.queryByText('Other Agent')).toBeNull();
+    expect(screen.queryByText('Owner Detail Agent')).toBeNull();
+  });
+
+  it('does not call the shift read for a non-shift reference', async () => {
+    renderDetail();
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /Work shift was not found/i })).toBeTruthy();
+    });
+    expect(mockGetOwnerShift).not.toHaveBeenCalled();
+    expect(mockGetByRef).not.toHaveBeenCalled();
+    expect(mockGetClosure).not.toHaveBeenCalled();
   });
 });
 

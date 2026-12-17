@@ -188,6 +188,41 @@ describe('ProtectedRoute Business Admin isolation', () => {
     }
   });
 
+  it('keeps Owner End-of-Day away from Super Admin and Executive', () => {
+    for (const role of ['super_admin', 'executive'] as const) {
+      cleanup();
+      authState.currentUser = {
+        role,
+        authSource: 'firebase',
+        businessId: 'TB-BIZ-009901',
+        fullName: 'Other Role',
+      };
+      render(
+        <MemoryRouter
+          initialEntries={['/business-owner/attendance-end-of-day/end-of-day/TB-SHF-000001']}
+        >
+          <Routes>
+            <Route
+              path="/business-owner/attendance-end-of-day/end-of-day/:reference"
+              element={
+                <ProtectedRoute allowedRoles={['business_owner', 'business_admin']}>
+                  <div>Owner End-of-Day</div>
+                </ProtectedRoute>
+              }
+            />
+            <Route path="/super-admin/wallets/credit-customer-wallet" element={<div>SA Home</div>} />
+            <Route path="/super-admin/dashboard" element={<div>SA Dashboard</div>} />
+            <Route path="/executive/assignments" element={<div>Executive Landing</div>} />
+          </Routes>
+        </MemoryRouter>
+      );
+      expect(screen.queryByText('Owner End-of-Day')).toBeNull();
+      expect(
+        screen.getByText(role === 'executive' ? 'Executive Landing' : 'SA Dashboard')
+      ).toBeTruthy();
+    }
+  });
+
   it('preserves unauthenticated redirect to BA portal login for BA-only gates', () => {
     authState.currentUser = null;
     render(
