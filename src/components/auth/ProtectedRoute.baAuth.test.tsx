@@ -112,6 +112,50 @@ describe('ProtectedRoute Business Admin isolation', () => {
     expect(screen.getByText('BA Landing')).toBeTruthy();
   });
 
+  it('keeps Super Admin notification routes away from other roles', () => {
+    const notifications = '/super-admin/configuration/notifications';
+    const detail = `${notifications}/notif_sa_${'a'.repeat(32)}`;
+    for (const role of ['business_owner', 'business_admin', 'executive'] as const) {
+      cleanup();
+      authState.currentUser = {
+        role,
+        authSource: 'firebase',
+        businessId: 'TB-BIZ-009901',
+        fullName: 'Other Role',
+      };
+      render(
+        <MemoryRouter initialEntries={[role === 'executive' ? detail : notifications]}>
+          <Routes>
+            <Route
+              path="/super-admin/configuration/notifications"
+              element={
+                <ProtectedRoute allowedRoles={['super_admin']}>
+                  <div>SA Notifications</div>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/super-admin/configuration/notifications/:notificationId"
+              element={
+                <ProtectedRoute allowedRoles={['super_admin']}>
+                  <div>SA Notification Detail</div>
+                </ProtectedRoute>
+              }
+            />
+            <Route path="/business-owner/dashboard" element={<div>Owner Landing</div>} />
+            <Route path="/executive/assignments" element={<div>Executive Landing</div>} />
+            <Route path="/login" element={<div>Login Page</div>} />
+          </Routes>
+        </MemoryRouter>
+      );
+      expect(screen.queryByText('SA Notifications')).toBeNull();
+      expect(screen.queryByText('SA Notification Detail')).toBeNull();
+      expect(
+        screen.getByText(role === 'executive' ? 'Executive Landing' : 'Owner Landing')
+      ).toBeTruthy();
+    }
+  });
+
   it('preserves unauthenticated redirect to BA portal login for BA-only gates', () => {
     authState.currentUser = null;
     render(

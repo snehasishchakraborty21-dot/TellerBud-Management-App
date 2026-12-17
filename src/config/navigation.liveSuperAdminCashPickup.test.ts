@@ -258,7 +258,7 @@ describe('live Super Admin Cash Pickup navigation', () => {
       '/super-admin/configuration/revenue-split'
     );
     expect(items.find((i) => i.id === 'notifications-config')?.label).toBe(
-      'Notifications (Unavailable)'
+      'Notifications'
     );
     expect(items.find((i) => i.id === 'system-settings')?.label).toBe(
       'System Settings (Unavailable)'

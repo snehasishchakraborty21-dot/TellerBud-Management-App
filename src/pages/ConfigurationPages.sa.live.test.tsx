@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 const authState = vi.hoisted(() => ({
@@ -9,6 +9,19 @@ const authState = vi.hoisted(() => ({
     role: 'super_admin' as string,
     authSource: 'firebase' as 'firebase' | 'local',
   },
+}));
+
+const notificationCalls = vi.hoisted(() => ({
+  list: vi.fn(async (_input?: unknown) => ({ notifications: [], nextPageToken: null })),
+  get: vi.fn(async (_notificationId?: string) => undefined),
+}));
+
+vi.mock('../services/superAdminNotificationsService', () => ({
+  listSuperAdminNotifications: (input?: unknown) => notificationCalls.list(input),
+  getSuperAdminNotification: (notificationId?: string) =>
+    notificationCalls.get(notificationId),
+  getSuperAdminUnreadNotificationCount: vi.fn(async () => ({ unreadCount: 0 })),
+  markSuperAdminNotificationRead: vi.fn(),
 }));
 
 vi.mock('../context/AuthContext', () => ({
@@ -59,7 +72,7 @@ beforeEach(() => {
 });
 
 describe('live Super Admin Configuration unavailable pages (post-23A)', () => {
-  it('gates Notifications list and detail', () => {
+  it('uses the live Notifications inbox and does not fall back to demo', async () => {
     render(
       <MemoryRouter
         initialEntries={['/super-admin/configuration/notifications']}
@@ -67,9 +80,10 @@ describe('live Super Admin Configuration unavailable pages (post-23A)', () => {
         <NotificationsPage />
       </MemoryRouter>
     );
-    expect(
-      screen.getByRole('heading', { name: /Notifications unavailable/i })
-    ).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Notifications' })).toBeTruthy();
+    expect(await screen.findByText('No notifications')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: /Notifications unavailable/i })).toBeNull();
+    expect(notificationCalls.list).toHaveBeenCalled();
     cleanup();
 
     render(
@@ -87,8 +101,12 @@ describe('live Super Admin Configuration unavailable pages (post-23A)', () => {
       </MemoryRouter>
     );
     expect(
-      screen.getByRole('heading', { name: /Notifications unavailable/i })
+      screen.getByRole('heading', { name: 'Notification was not found.' })
     ).toBeTruthy();
+    expect(notificationCalls.get).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(notificationCalls.get).not.toHaveBeenCalled();
+    });
   });
 
   it('gates System Settings', () => {

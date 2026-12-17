@@ -48,6 +48,8 @@ interface AdminHeaderProps {
   liveBaNotifications?: boolean;
   /** Live Owner bell uses the server unread total, not the five-row preview. */
   liveOwnerNotifications?: boolean;
+  /** Live Super Admin bell uses getSuperAdminUnreadNotificationCount. */
+  liveSaNotifications?: boolean;
   serverUnreadCount?: number | null;
   ownerListLoading?: boolean;
   ownerCountLoading?: boolean;
@@ -70,6 +72,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
   suppressNotificationUnreadTotal = false,
   liveBaNotifications = false,
   liveOwnerNotifications = false,
+  liveSaNotifications = false,
   serverUnreadCount = null,
   ownerListLoading = false,
   ownerCountLoading = false,
@@ -267,22 +270,23 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
   const unreadNotificationsCount = suppressNotificationUnreadTotal
     ? 0
     : previewUnreadCount;
-  const liveOwnerBadgeCount =
-    liveOwnerNotifications && typeof serverUnreadCount === 'number'
+  const usesServerUnreadCount = liveOwnerNotifications || liveSaNotifications;
+  const serverBadgeCount =
+    usesServerUnreadCount && typeof serverUnreadCount === 'number'
       ? serverUnreadCount
       : null;
-  const notificationBellLabel = liveOwnerNotifications
+  const notificationBellLabel = usesServerUnreadCount
     ? ownerCountLoading && serverUnreadCount === null
       ? 'Notifications, loading unread count'
       : serverUnreadCount === null
         ? 'Notifications, unread count unavailable'
         : `Notifications, ${serverUnreadCount} unread`
     : `Notifications, ${unreadNotificationsCount} unread`;
-  const showNotificationBadge = liveOwnerNotifications
-    ? liveOwnerBadgeCount !== null && liveOwnerBadgeCount > 0
+  const showNotificationBadge = usesServerUnreadCount
+    ? serverBadgeCount !== null && serverBadgeCount > 0
     : unreadNotificationsCount > 0;
-  const notificationBadgeValue = liveOwnerNotifications
-    ? liveOwnerBadgeCount || 0
+  const notificationBadgeValue = usesServerUnreadCount
+    ? serverBadgeCount || 0
     : unreadNotificationsCount;
   const notificationPanelProps = {
     notifications,
@@ -291,6 +295,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
     suppressUnreadTotal: suppressNotificationUnreadTotal,
     liveBaMode: liveBaNotifications,
     liveOwnerMode: liveOwnerNotifications,
+    liveSaMode: liveSaNotifications,
     serverUnreadCount,
     ownerListLoading,
     ownerCountLoading,

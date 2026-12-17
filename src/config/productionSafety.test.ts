@@ -114,7 +114,6 @@ describe('production path allow-list', () => {
       '/super-admin/wallets/reconciliation',
       '/super-admin/transactions/commissions',
       '/super-admin/operations/agent-to-agent-liquidity',
-      '/super-admin/configuration/notifications',
       '/super-admin/configuration/settings',
       '/super-admin/mobile-money-transactions',
     ];
@@ -193,6 +192,64 @@ describe('production path allow-list', () => {
     expect(PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES).toContain(
       '/super-admin/configuration/devices'
     );
+    expect(PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES).toContain(
+      '/super-admin/configuration/notifications'
+    );
+  });
+
+  it('allows Super Admin notification list and detail without shared aliases', () => {
+    const detail =
+      '/super-admin/configuration/notifications/notif_sa_' + 'a'.repeat(32);
+    expect(
+      isPathAllowedInProduction('/super-admin/configuration/notifications', true)
+    ).toBe(true);
+    expect(isPathAllowedInProduction(detail, true)).toBe(true);
+    expect(
+      getProductionBlockedRedirect(
+        '/super-admin/configuration/notifications',
+        true,
+        true
+      )
+    ).toBeNull();
+    expect(getProductionBlockedRedirect(detail, true, true)).toBeNull();
+    expect(
+      isMockBackedAdminPath('/super-admin/configuration/notifications', true)
+    ).toBe(false);
+    expect(isMockBackedAdminPath(detail, true)).toBe(false);
+    for (const blocked of [
+      '/notifications',
+      '/notifications/notif_sa_' + 'a'.repeat(32),
+      '/configuration/notifications',
+      '/super-admin/notifications',
+      '/super-admin/configuration/settings',
+      '/super-admin/configuration/notifications-archive',
+    ]) {
+      expect(isPathAllowedInProduction(blocked, true)).toBe(false);
+    }
+    expect(
+      isPathAllowedInProduction(
+        '/business-owner/communication/notifications',
+        true
+      )
+    ).toBe(true);
+    const ownerPaths = getNavigationConfigForRole(
+      'business_owner',
+      true,
+      'firebase'
+    ).flatMap((group) => group.items.map((item) => item.path));
+    const adminPaths = getNavigationConfigForRole(
+      'business_admin',
+      true,
+      'firebase'
+    ).flatMap((group) => group.items.map((item) => item.path));
+    expect(ownerPaths).not.toContain('/super-admin/configuration/notifications');
+    expect(adminPaths).not.toContain('/super-admin/configuration/notifications');
+    const saPaths = getNavigationConfigForRole(
+      'super_admin',
+      true,
+      'firebase'
+    ).flatMap((group) => group.items.map((item) => item.path));
+    expect(saPaths).toContain('/super-admin/configuration/notifications');
   });
 
   it('allows TellerBud Employees list and detail routes in production', () => {

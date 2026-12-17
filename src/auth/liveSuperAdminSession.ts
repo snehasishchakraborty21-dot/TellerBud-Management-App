@@ -235,7 +235,7 @@ export function refuseLiveSuperAdminMockRevenueSplitWrite(
  * from Owner/BA communication notification callables.
  */
 export const LIVE_SUPER_ADMIN_MOCK_NOTIFICATIONS_CONFIG_BLOCKED_MESSAGE =
-  'Mock Configuration Notifications are not available in a live Super Admin session. There is no Firebase Super Admin callable for the Configuration → Notifications inbox, mark-read, or resolution flows.';
+  'Mock Configuration → Notifications are not available in a live Super Admin session.';
 
 export function refuseLiveSuperAdminMockNotificationsConfigRead(
   actor: ActorAuth

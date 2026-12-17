@@ -30,6 +30,12 @@ import {
   listBusinessAdminNotifications,
   markBusinessAdminNotificationRead,
 } from '../services/businessAdminNotificationsService';
+import { mapSuperAdminNotificationsError } from '../auth/superAdminNotifications';
+import {
+  getSuperAdminUnreadNotificationCount,
+  markSuperAdminNotificationRead,
+} from '../services/superAdminNotificationsService';
+import { SA_NOTIFICATIONS_CHANGED_EVENT } from '../types/superAdminNotifications';
 
 import { boNotificationService } from '../services/notificationService';
 import { tellerBudNotificationService } from '../services/tellerBudNotificationService';
@@ -111,6 +117,10 @@ export const AdminLayout: React.FC = () => {
   const [isDesktopCollapsed, setIsDesktopCollapsed] = useState(false);
   // Live BA: load BA callables only — never seed from mock SA/BO stores.
   const [notifications, setNotifications] = useState<AdminNotification[]>([]);
+  const saCountRequestIdRef = useRef(0);
+  const [saUnreadCount, setSaUnreadCount] = useState<number | null>(null);
+  const [saCountLoading, setSaCountLoading] = useState(false);
+  const [saCountError, setSaCountError] = useState<string | null>(null);
 
   const navigationConfig = getNavigationConfigForRole(
     currentUser?.role,
@@ -121,6 +131,40 @@ export const AdminLayout: React.FC = () => {
   const liveSaSession =
     currentUser?.role === 'super_admin' &&
     currentUser.authSource === 'firebase';
+
+  const refreshSaUnreadCount = useCallback(async () => {
+    if (!liveSaSession) return;
+    const requestId = ++saCountRequestIdRef.current;
+    setSaCountLoading(true);
+    try {
+      const result = await getSuperAdminUnreadNotificationCount();
+      if (requestId !== saCountRequestIdRef.current) return;
+      setSaUnreadCount(result.unreadCount);
+      setSaCountError(null);
+    } catch (err) {
+      if (requestId !== saCountRequestIdRef.current) return;
+      setSaUnreadCount(null);
+      setSaCountError(mapSuperAdminNotificationsError(err).message);
+    } finally {
+      if (requestId === saCountRequestIdRef.current) setSaCountLoading(false);
+    }
+  }, [liveSaSession]);
+
+  useEffect(() => {
+    if (!liveSaSession) {
+      saCountRequestIdRef.current += 1;
+      setSaUnreadCount(null);
+      setSaCountError(null);
+      setSaCountLoading(false);
+      return;
+    }
+    void refreshSaUnreadCount();
+    const onChanged = () => {
+      void refreshSaUnreadCount();
+    };
+    window.addEventListener(SA_NOTIFICATIONS_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(SA_NOTIFICATIONS_CHANGED_EVENT, onChanged);
+  }, [liveSaSession, refreshSaUnreadCount]);
 
   const refreshOwnerBell = useCallback(async (sessionAtStart: string) => {
     const requestId = ++ownerBellRequestIdRef.current;
@@ -304,7 +348,6 @@ export const AdminLayout: React.FC = () => {
           return;
         }
         if (liveSaSession) {
-          // No Configuration → Notifications callable for live SA — clear mock badges.
           setNotifications([]);
           return;
         }
@@ -832,6 +875,15 @@ export const AdminLayout: React.FC = () => {
       }
       return;
     }
+    if (liveSaSession) {
+      try {
+        await markSuperAdminNotificationRead({ notificationId: id });
+        await refreshSaUnreadCount();
+      } catch (e) {
+        setSaCountError(mapSuperAdminNotificationsError(e).message);
+      }
+      return;
+    }
     await adminService.markNotificationAsRead(id, currentUser);
     setNotifications((prev) =>
       prev.map((n) => (n.id === id ? { ...n, read: true } : n))
@@ -843,7 +895,7 @@ export const AdminLayout: React.FC = () => {
       await handleOwnerMarkAll();
       return;
     }
-    if (liveBaSession) return;
+    if (liveBaSession || liveSaSession) return;
     await adminService.markAllNotificationsAsRead(
       currentUser?.role === 'business_owner'
         ? currentUser.businessName
@@ -1161,11 +1213,12 @@ export const AdminLayout: React.FC = () => {
           suppressNotificationUnreadTotal={liveBaSession}
           liveBaNotifications={liveBaSession}
           liveOwnerNotifications={liveOwnerSession}
-          serverUnreadCount={ownerUnreadCount}
+          liveSaNotifications={liveSaSession}
+          serverUnreadCount={liveSaSession ? saUnreadCount : ownerUnreadCount}
           ownerListLoading={ownerListLoading}
-          ownerCountLoading={ownerCountLoading}
+          ownerCountLoading={liveSaSession ? saCountLoading : ownerCountLoading}
           ownerListError={ownerListError}
-          ownerCountError={ownerCountError}
+          ownerCountError={liveSaSession ? saCountError : ownerCountError}
           ownerMarkAllError={ownerMarkAllError}
           ownerMarkAllPending={ownerMarkAllPending}
           ownerMarkAllRetry={Boolean(ownerMarkAllToken)}

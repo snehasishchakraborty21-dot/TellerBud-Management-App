@@ -19,6 +19,8 @@ interface NotificationPanelProps {
   liveBaMode?: boolean;
   /** Live Owner: server unread total and callable preview. Never the mock modal. */
   liveOwnerMode?: boolean;
+  /** Live Super Admin: server unread count only. No preview rows or mark-all. */
+  liveSaMode?: boolean;
   serverUnreadCount?: number | null;
   ownerListLoading?: boolean;
   ownerCountLoading?: boolean;
@@ -40,6 +42,7 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
   suppressUnreadTotal = false,
   liveBaMode = false,
   liveOwnerMode = false,
+  liveSaMode = false,
   serverUnreadCount = null,
   ownerListLoading = false,
   ownerCountLoading = false,
@@ -89,14 +92,16 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
   if (!isOpen) return null;
 
   const previewUnreadCount = notifications.filter((n) => !n.read).length;
-  const unreadCount = liveOwnerMode
+  const unreadCount = liveOwnerMode || liveSaMode
     ? typeof serverUnreadCount === 'number'
       ? serverUnreadCount
       : 0
     : suppressUnreadTotal
       ? 0
       : previewUnreadCount;
-  const showMarkAll = liveOwnerMode
+  const showMarkAll = liveSaMode
+    ? false
+    : liveOwnerMode
     ? ownerMarkAllPending ||
       ownerMarkAllRetry ||
       (typeof serverUnreadCount === 'number' && serverUnreadCount > 0)
@@ -107,6 +112,7 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
   const { currentUser } = useAuth();
 
   const handleItemClick = (item: AdminNotification) => {
+    if (liveSaMode) return;
     if (liveOwnerMode) {
       onMarkAsRead(item.id);
       return;
@@ -182,11 +188,11 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
         <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 bg-white">
           <div className="flex items-center gap-2">
             <span className="font-bold text-sm text-[#102025]">Notifications</span>
-            {liveOwnerMode && ownerCountLoading && serverUnreadCount === null ? (
+            {(liveOwnerMode || liveSaMode) && ownerCountLoading && serverUnreadCount === null ? (
               <span className="px-2 py-0.5 text-[10px] font-bold text-gray-500">
-                Loading unread total…
+                Loading unread count
               </span>
-            ) : liveOwnerMode && serverUnreadCount === null ? (
+            ) : (liveOwnerMode || liveSaMode) && serverUnreadCount === null ? (
               <span className="px-2 py-0.5 text-[10px] font-bold text-rose-700">
                 Unread total unavailable
               </span>
@@ -220,7 +226,17 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
 
         {/* Notification List (5 latest items) */}
         <div className="max-h-[360px] overflow-y-auto divide-y divide-gray-50">
-          {liveOwnerMode && ownerListError ? (
+          {liveSaMode ? (
+            <div className="py-8 px-4 text-center text-xs text-gray-500">
+              {ownerCountLoading && serverUnreadCount === null
+                ? 'Loading unread count'
+                : serverUnreadCount === null
+                  ? 'Unread count unavailable'
+                  : serverUnreadCount === 0
+                    ? 'No unread notifications.'
+                    : `${serverUnreadCount} unread`}
+            </div>
+          ) : liveOwnerMode && ownerListError ? (
             <div className="py-6 px-4 text-center text-xs text-rose-700" role="alert">
               Could not load notifications. {ownerListError}
             </div>
@@ -300,9 +316,11 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
           )}
         <div className="px-4 py-2.5 bg-gray-50 border-t border-gray-100 flex items-center justify-between">
           <span className="text-[11px] text-gray-500">
-            {liveOwnerMode
-              ? `Latest ${latestFive.length}`
-              : `Showing latest ${latestFive.length} of ${notifications.length}`}
+            {liveSaMode
+              ? 'Onboarding notifications'
+              : liveOwnerMode
+                ? `Latest ${latestFive.length}`
+                : `Showing latest ${latestFive.length} of ${notifications.length}`}
           </span>
           <button
             type="button"

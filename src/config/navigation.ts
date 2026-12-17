@@ -832,7 +832,7 @@ export function applyLiveSuperAdminNavigation(config: NavGroup[]): NavGroup[] {
       if (item.id === 'notifications-config') {
         return {
           ...item,
-          label: 'Notifications (Unavailable)',
+          label: 'Notifications',
           badge: undefined,
         };
       }

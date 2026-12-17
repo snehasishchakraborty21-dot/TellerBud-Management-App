@@ -12,11 +12,8 @@ import { NotificationsTable } from '../components/notifications/NotificationsTab
 import { NotificationsPagination } from '../components/notifications/NotificationsPagination';
 import { NotificationsMarkAllModal } from '../components/notifications/NotificationsMarkAllModal';
 import { useAuth } from '../context/AuthContext';
-import {
-  isLiveFirebaseSuperAdminSession,
-  LIVE_SUPER_ADMIN_MOCK_NOTIFICATIONS_CONFIG_BLOCKED_MESSAGE,
-} from '../auth/liveSuperAdminSession';
-import { LiveSuperAdminConfigUnavailable } from '../components/configuration/LiveSuperAdminConfigUnavailable';
+import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
+import { LiveSuperAdminNotificationsPanel } from '../components/notifications/LiveSuperAdminNotificationsPanel';
 
 const DEFAULT_FILTERS: NotificationFiltersState = {
   search: '',
@@ -32,16 +29,7 @@ const STORAGE_STATE_KEY = 'tellerbud_notifications_list_state';
 export const NotificationsPage: React.FC = () => {
   const { currentUser } = useAuth();
   if (isLiveFirebaseSuperAdminSession(currentUser)) {
-    return (
-      <LiveSuperAdminConfigUnavailable
-        feature="Notifications"
-        message={LIVE_SUPER_ADMIN_MOCK_NOTIFICATIONS_CONFIG_BLOCKED_MESSAGE}
-        liveHint={{
-          label: 'Provinces & Cities',
-          to: '/super-admin/configuration/provinces-cities',
-        }}
-      />
-    );
+    return <LiveSuperAdminNotificationsPanel />;
   }
   return <DemoNotificationsPage />;
 };

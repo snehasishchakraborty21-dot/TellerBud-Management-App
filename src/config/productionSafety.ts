@@ -18,6 +18,9 @@
  * Provinces & Cities in the local production allow-list. Step 27H.1 enables
  * Device Allocation (`/super-admin/configuration/devices`) in the local
  * production allow-list.
+ * Super Admin Notifications (`/super-admin/configuration/notifications` and
+ * its detail route) are live after the four inbox callables and two
+ * Firestore indexes. Shared `/notifications` aliases stay off this list.
  */
 
 export const PRODUCTION_SUPER_ADMIN_HOME =
@@ -47,6 +50,7 @@ export const PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES = [
   '/super-admin/configuration/revenue-split-settings',
   '/super-admin/configuration/provinces-cities',
   '/super-admin/configuration/devices',
+  '/super-admin/configuration/notifications',
 ] as const;
 
 /**
@@ -64,6 +68,8 @@ export const PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES = [
  * operating-city contracts were wired to a truthful Super Admin UI.
  * Device Allocation moved to PRODUCTION_LIVE in Step 27H.1 after the seven
  * global-device callables were wired to the Super Admin Device Allocation UI.
+ * Super Admin Notifications moved to PRODUCTION_LIVE after
+ * list/get/count/mark-read shipped in tellerbud-65534/us-central1.
  */
 export const PRODUCTION_DEFERRED_SUPER_ADMIN_PATH_PREFIXES = [] as const;
 
