@@ -534,10 +534,6 @@ export const CreditCustomerWalletPage: React.FC = () => {
               <h2 className="text-lg font-bold text-emerald-950 tracking-tight">
                 Customer wallet credited
               </h2>
-              <p className="text-xs text-emerald-800/90 mt-1 leading-relaxed">
-                The live Firebase ledger accepted this credit. Mock listing balances were
-                not updated.
-              </p>
             </div>
           </div>
 

@@ -366,9 +366,6 @@ export const LiveAdminDashboardSummary: React.FC = () => {
           <h1 className="text-base sm:text-lg font-bold text-[#102025] tracking-tight">
             Dashboard
           </h1>
-          <p className="text-xs text-gray-500 mt-0.5">
-            Saved-status counts from the live Super Admin summary.
-          </p>
         </div>
         <button
           type="button"
@@ -493,11 +490,6 @@ export const LiveAdminDashboardSummary: React.FC = () => {
             >
               Not available yet
             </h2>
-            <p className="text-xs text-gray-500 mt-1 mb-3 leading-relaxed">
-              These platform metrics are not wired to an authoritative live
-              summary field. They are listed for honesty — not as zeros or live
-              cards.
-            </p>
             <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-1.5">
               {[...unavailableFromSummary, ...PLATFORM_STUBS].map((row) => (
                 <li

@@ -3,20 +3,15 @@ import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   AlertTriangle,
-  ArrowLeftRight,
-  Award,
   Banknote,
   Building2,
   CalendarCheck,
   ChevronRight,
-  Coins,
   RefreshCw,
   Users,
-  Wallet,
 } from 'lucide-react';
 import {
   LIVE_BA_DASHBOARD_COUNT_SCOPE_NOTES,
-  LIVE_BA_DASHBOARD_SCOPE_NOTE,
   dashboardCountDisplayValue,
   mapBusinessAdminDashboardSummaryError,
 } from '../../auth/businessAdminDashboardSummary';
@@ -120,27 +115,14 @@ const SummaryMetricCard: React.FC<SummaryMetricCardProps> = ({
   );
 };
 
-const PrototypeUnavailableCard: React.FC<{
-  label: string;
-  icon: React.ComponentType<{ className?: string; size?: number }>;
-  iconBgColor?: string;
-  reason: string;
-}> = ({ label, icon: Icon, iconBgColor = 'bg-gray-50 text-gray-500', reason }) => (
-  <div className="bg-white border border-gray-100 rounded-xl p-3.5 sm:p-4 shadow-xs flex flex-col justify-between min-h-[114px] h-full cursor-default">
-    <div className="flex items-start justify-between gap-2 mb-1.5">
-      <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider line-clamp-2 leading-snug">
-        {label}
-      </span>
-      <div className={`p-1.5 sm:p-2 rounded-lg shrink-0 ${iconBgColor}`}>
-        <Icon size={16} />
-      </div>
-    </div>
-    <div className="mt-auto space-y-1">
-      <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-gray-50 text-gray-500 border border-gray-200">
-        Unavailable
-      </span>
-      <p className="text-[11px] text-gray-500 leading-snug">{reason}</p>
-    </div>
+const UnavailableMetricCard: React.FC<{ label: string }> = ({ label }) => (
+  <div className="bg-white border border-gray-100 rounded-xl p-3.5 sm:p-4 shadow-xs flex flex-col justify-between min-h-[114px] h-full">
+    <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+      {label}
+    </span>
+    <span className="inline-flex self-start items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-gray-50 text-gray-500 border border-gray-200">
+      Unavailable
+    </span>
   </div>
 );
 
@@ -301,11 +283,6 @@ export const BusinessAdminDashboardSummaryPanel: React.FC<
       </div>
 
       <div className="px-4 sm:px-6 lg:px-8 pt-3 pb-6 sm:pb-8 space-y-6 max-w-7xl mx-auto">
-        <div className="flex items-start gap-2.5 p-3 bg-cyan-50 border border-cyan-200 rounded-xl text-xs text-cyan-900">
-          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#0D93AA]" />
-          <p>{LIVE_BA_DASHBOARD_SCOPE_NOTE}</p>
-        </div>
-
         {error && (
           <div className="flex items-start gap-2.5 p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -442,60 +419,10 @@ export const BusinessAdminDashboardSummaryPanel: React.FC<
               }
               onClick={() => navigate('/business-owner/agents')}
             />
-            <PrototypeUnavailableCard
-              label="Online Agents"
-              icon={Users}
-              reason="Online / availability Agent counts are not returned by the BA dashboard summary."
-            />
+            <UnavailableMetricCard label="Online Agents" />
           </div>
         </section>
 
-        <section className="space-y-3">
-          <h3 className="text-sm font-bold text-[#102025]">
-            Prototype metrics (unavailable)
-          </h3>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
-            <PrototypeUnavailableCard
-              label="Today’s Transactions"
-              icon={ArrowLeftRight}
-              reason="Not included in getBusinessAdminDashboardSummary."
-            />
-            <PrototypeUnavailableCard
-              label="Active Trading Capital"
-              icon={Banknote}
-              iconBgColor="bg-teal-50 text-teal-600"
-              reason="Trading capital is not available on the live BA dashboard."
-            />
-            <PrototypeUnavailableCard
-              label="Global Wallet Balance"
-              icon={Wallet}
-              reason="Wallet balances are not available on the live BA dashboard."
-            />
-            <PrototypeUnavailableCard
-              label="Service Charges & Earnings"
-              icon={Coins}
-              iconBgColor="bg-indigo-50 text-indigo-600"
-              reason="Fee and revenue figures are not available on the live BA dashboard."
-            />
-            <PrototypeUnavailableCard
-              label="Commissions Earned"
-              icon={Award}
-              iconBgColor="bg-amber-50 text-amber-600"
-              reason="Commission totals are not available on the live BA dashboard."
-            />
-            <PrototypeUnavailableCard
-              label="Mobile Money settlement"
-              icon={ArrowLeftRight}
-              reason="Mobile Money settlement is not available on the live BA dashboard."
-            />
-            <PrototypeUnavailableCard
-              label="Financial End-of-Day"
-              icon={CalendarCheck}
-              iconBgColor="bg-emerald-50 text-emerald-600"
-              reason="Financial EOD metrics are not available on the live BA dashboard."
-            />
-          </div>
-        </section>
       </div>
     </div>
   );

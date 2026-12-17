@@ -222,6 +222,7 @@ function AppRoutes() {
     '/super-admin/walk-in-transactions',
     '/super-admin/operations/walk-in',
     '/super-admin/people/customers',
+    '/super-admin/people/agents',
     '/super-admin/customers',
     '/super-admin/people/businesses',
     '/super-admin/people/business-onboarding',
@@ -247,6 +248,7 @@ function AppRoutes() {
     '/super-admin/vendor-eligibility',
     '/vendor-eligibility',
     '/super-admin/configuration/service-modes',
+    '/super-admin/configuration/revenue-split',
     '/configuration/service-modes',
     '/super-admin/configuration/service-modes/:serviceId',
     '/configuration/service-modes/:serviceId',
@@ -307,6 +309,7 @@ function AppRoutes() {
     '/business-owner/transactions/commissions',
     '/business-owner/transactions/charges-commissions',
     '/business-owner/communication/notifications',
+    '/business-owner/communication/chat-report',
     '/business-owner/notifications',
   ];
 

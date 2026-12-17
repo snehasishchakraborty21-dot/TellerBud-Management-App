@@ -29,6 +29,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { businessService } from '../services/businessService';
+import { AdminBusinessWalletCredit } from '../components/AdminBusinessWalletCredit';
 import {
   getAdminBusiness,
   getAdminBusinessAgent,
@@ -1735,10 +1736,6 @@ export const BusinessDetailsPage: React.FC = () => {
                       <h3 className="font-bold text-base text-gray-900">
                         Shared Wallet Summary
                       </h3>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        Read-only balances for {business.name}. Business Status
-                        is separate from wallet provisioning.
-                      </p>
                     </div>
                     <div className="text-right">
                       <span className="text-[11px] font-bold uppercase text-slate-500 block mb-1">
@@ -1852,6 +1849,17 @@ export const BusinessDetailsPage: React.FC = () => {
                     </div>
                   ) : null}
                 </div>
+
+                {walletSummary?.walletProvisioningState === 'provisioned' &&
+                walletSummary.wallet &&
+                walletSummary.businessStatus === 'Active' ? (
+                  <AdminBusinessWalletCredit
+                    key={activeId}
+                    businessId={activeId}
+                    businessName={business.name}
+                    onCredited={() => loadWalletSummary(activeId)}
+                  />
+                ) : null}
 
                 <div className="bg-white border border-amber-100 rounded-2xl p-5 text-sm text-amber-900 bg-amber-50/60">
                   Recent ledger entries are not available from
