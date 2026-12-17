@@ -839,7 +839,7 @@ export function applyLiveSuperAdminNavigation(config: NavGroup[]): NavGroup[] {
       if (item.id === 'system-settings') {
         return {
           ...item,
-          label: 'System Settings (Unavailable)',
+          label: 'System Settings',
           badge: undefined,
         };
       }

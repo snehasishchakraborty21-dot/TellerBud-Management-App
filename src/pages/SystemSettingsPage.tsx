@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Settings,
   Shield,
@@ -26,11 +26,7 @@ import { SettingsChangeHistoryTable } from '../components/settings/SettingsChang
 import { SettingsConfirmModal } from '../components/settings/SettingsConfirmModal';
 import { DiscardUnsavedChangesModal } from '../components/settings/DiscardUnsavedChangesModal';
 import { useAuth } from '../context/AuthContext';
-import {
-  isLiveFirebaseSuperAdminSession,
-  LIVE_SUPER_ADMIN_MOCK_SYSTEM_SETTINGS_BLOCKED_MESSAGE,
-} from '../auth/liveSuperAdminSession';
-import { LiveSuperAdminConfigUnavailable } from '../components/configuration/LiveSuperAdminConfigUnavailable';
+import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
 
 // Critical setting keys that require explicit warning/confirmation
 const CRITICAL_KEYS: Array<keyof SystemSettingsState> = [
@@ -46,19 +42,55 @@ const CRITICAL_KEYS: Array<keyof SystemSettingsState> = [
   'reversalProtection',
 ];
 
+const LIVE_CONFIGURATION_LINKS = [
+  { label: 'Vendors', to: '/super-admin/configuration/vendors' },
+  { label: 'Vendor Eligibility', to: '/super-admin/configuration/vendor-eligibility' },
+  { label: 'Service Modes', to: '/super-admin/configuration/service-modes' },
+  { label: 'Revenue Split', to: '/super-admin/configuration/revenue-split' },
+  { label: 'Provinces & Cities', to: '/super-admin/configuration/provinces-cities' },
+  { label: 'Devices', to: '/super-admin/configuration/devices' },
+  { label: 'Notifications', to: '/super-admin/configuration/notifications' },
+] as const;
+
+const UNAVAILABLE_CONTROL_GROUPS = [
+  'Platform settings',
+  'Session policy',
+  'Withdrawal controls',
+  'Reconciliation',
+  'Notification rules',
+  'Change history',
+] as const;
+
+const LiveSuperAdminSettingsHub: React.FC = () => (
+  <div className="p-4 sm:p-6 max-w-3xl mx-auto space-y-6">
+    <h1 className="text-base font-bold text-[#102025]">System Settings</h1>
+    <ul className="bg-white rounded-xl border border-gray-200 divide-y divide-gray-100">
+      {LIVE_CONFIGURATION_LINKS.map((item) => (
+        <li key={item.to}>
+          <Link
+            to={item.to}
+            className="block px-4 py-3 text-sm font-semibold text-[#0D93AA] hover:bg-gray-50"
+          >
+            {item.label}
+          </Link>
+        </li>
+      ))}
+    </ul>
+    <ul className="bg-white rounded-xl border border-gray-200 divide-y divide-gray-100">
+      {UNAVAILABLE_CONTROL_GROUPS.map((label) => (
+        <li key={label} className="flex items-center justify-between gap-3 px-4 py-3">
+          <span className="text-sm text-gray-800">{label}</span>
+          <span className="text-xs font-semibold text-gray-500">Unavailable</span>
+        </li>
+      ))}
+    </ul>
+  </div>
+);
+
 export const SystemSettingsPage: React.FC = () => {
   const { currentUser } = useAuth();
   if (isLiveFirebaseSuperAdminSession(currentUser)) {
-    return (
-      <LiveSuperAdminConfigUnavailable
-        feature="System Settings"
-        message={LIVE_SUPER_ADMIN_MOCK_SYSTEM_SETTINGS_BLOCKED_MESSAGE}
-        liveHint={{
-          label: 'Provinces & Cities',
-          to: '/super-admin/configuration/provinces-cities',
-        }}
-      />
-    );
+    return <LiveSuperAdminSettingsHub />;
   }
   return <DemoSystemSettingsPage />;
 };

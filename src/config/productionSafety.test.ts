@@ -114,7 +114,6 @@ describe('production path allow-list', () => {
       '/super-admin/wallets/reconciliation',
       '/super-admin/transactions/commissions',
       '/super-admin/operations/agent-to-agent-liquidity',
-      '/super-admin/configuration/settings',
       '/super-admin/mobile-money-transactions',
     ];
     for (const path of blocked) {
@@ -195,6 +194,9 @@ describe('production path allow-list', () => {
     expect(PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES).toContain(
       '/super-admin/configuration/notifications'
     );
+    expect(PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES).toContain(
+      '/super-admin/configuration/settings'
+    );
   });
 
   it('allows Super Admin notification list and detail without shared aliases', () => {
@@ -221,7 +223,6 @@ describe('production path allow-list', () => {
       '/notifications/notif_sa_' + 'a'.repeat(32),
       '/configuration/notifications',
       '/super-admin/notifications',
-      '/super-admin/configuration/settings',
       '/super-admin/configuration/notifications-archive',
     ]) {
       expect(isPathAllowedInProduction(blocked, true)).toBe(false);
@@ -250,6 +251,41 @@ describe('production path allow-list', () => {
       'firebase'
     ).flatMap((group) => group.items.map((item) => item.path));
     expect(saPaths).toContain('/super-admin/configuration/notifications');
+  });
+
+  it('allows the Super Admin settings hub and its live configuration links', () => {
+    const hub = '/super-admin/configuration/settings';
+    expect(isPathAllowedInProduction(hub, true)).toBe(true);
+    expect(getProductionBlockedRedirect(hub, true, true)).toBeNull();
+    expect(isMockBackedAdminPath(hub, true)).toBe(false);
+    expect(isPathAllowedInProduction('/settings', true)).toBe(false);
+    expect(isPathAllowedInProduction('/configuration/settings', true)).toBe(false);
+    expect(
+      isPathAllowedInProduction('/super-admin/configuration/settings-archive', true)
+    ).toBe(false);
+    for (const path of [
+      '/super-admin/configuration/vendors',
+      '/super-admin/configuration/vendor-eligibility',
+      '/super-admin/configuration/service-modes',
+      '/super-admin/configuration/revenue-split',
+      '/super-admin/configuration/provinces-cities',
+      '/super-admin/configuration/devices',
+      '/super-admin/configuration/notifications',
+    ]) {
+      expect(isPathAllowedInProduction(path, true)).toBe(true);
+    }
+    const ownerPaths = getNavigationConfigForRole(
+      'business_owner',
+      true,
+      'firebase'
+    ).flatMap((group) => group.items.map((item) => item.path));
+    const adminPaths = getNavigationConfigForRole(
+      'business_admin',
+      true,
+      'firebase'
+    ).flatMap((group) => group.items.map((item) => item.path));
+    expect(ownerPaths).not.toContain(hub);
+    expect(adminPaths).not.toContain(hub);
   });
 
   it('allows TellerBud Employees list and detail routes in production', () => {

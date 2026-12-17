@@ -261,7 +261,7 @@ describe('live Super Admin Cash Pickup navigation', () => {
       'Notifications'
     );
     expect(items.find((i) => i.id === 'system-settings')?.label).toBe(
-      'System Settings (Unavailable)'
+      'System Settings'
     );
     expect(items.find((i) => i.id === 'provinces-cities')?.label).toBe(
       'Provinces & Cities'

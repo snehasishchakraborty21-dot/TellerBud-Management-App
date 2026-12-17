@@ -257,7 +257,7 @@ export function refuseLiveSuperAdminMockNotificationsConfigWrite(
  * Honest copy when a live Firebase Super Admin tries mock System Settings.
  */
 export const LIVE_SUPER_ADMIN_MOCK_SYSTEM_SETTINGS_BLOCKED_MESSAGE =
-  'Mock System Settings are not available in a live Super Admin session. There is no Firebase Super Admin callable for platform settings, security controls, or settings change history.';
+  'Mock System Settings are not available in a live Super Admin session.';
 
 export function refuseLiveSuperAdminMockSystemSettingsRead(
   actor: ActorAuth

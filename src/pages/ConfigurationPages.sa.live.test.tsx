@@ -109,15 +109,16 @@ describe('live Super Admin Configuration unavailable pages (post-23A)', () => {
     });
   });
 
-  it('gates System Settings', () => {
+  it('shows the live System Settings hub without demo settings', () => {
     render(
       <MemoryRouter initialEntries={['/super-admin/configuration/settings']}>
         <SystemSettingsPage />
       </MemoryRouter>
     );
-    expect(
-      screen.getByRole('heading', { name: /System Settings unavailable/i })
-    ).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'System Settings' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Vendors' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Save/i })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /System Settings unavailable/i })).toBeNull();
   });
 
   it('uses authSource for live-to-demo gate switching', async () => {
@@ -126,11 +127,7 @@ describe('live Super Admin Configuration unavailable pages (post-23A)', () => {
         <SystemSettingsPage />
       </MemoryRouter>
     );
-    expect(
-      screen.getByRole('heading', {
-        name: /System Settings unavailable/i,
-      })
-    ).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'System Settings' })).toBeTruthy();
 
     const { isLiveFirebaseSuperAdminSession } = await import(
       '../auth/liveSuperAdminSession'

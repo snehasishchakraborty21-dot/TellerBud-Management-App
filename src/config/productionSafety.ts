@@ -21,6 +21,8 @@
  * Super Admin Notifications (`/super-admin/configuration/notifications` and
  * its detail route) are live after the four inbox callables and two
  * Firestore indexes. Shared `/notifications` aliases stay off this list.
+ * System Settings (`/super-admin/configuration/settings`) is the live
+ * configuration hub. Shared `/settings` aliases stay off this list.
  */
 
 export const PRODUCTION_SUPER_ADMIN_HOME =
@@ -51,6 +53,7 @@ export const PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES = [
   '/super-admin/configuration/provinces-cities',
   '/super-admin/configuration/devices',
   '/super-admin/configuration/notifications',
+  '/super-admin/configuration/settings',
 ] as const;
 
 /**
