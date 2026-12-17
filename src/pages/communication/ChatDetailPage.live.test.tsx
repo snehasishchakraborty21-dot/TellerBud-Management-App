@@ -12,6 +12,12 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 const mockGetByRef = vi.fn();
 const mockExportTranscript = vi.fn();
+const mockListMessages = vi.fn();
+
+vi.mock('../../services/businessOwnerCashPickupChatService', () => ({
+  listBusinessOwnerCashPickupChatMessagesPage: (...args: unknown[]) =>
+    mockListMessages(...args),
+}));
 
 vi.mock('../../services/chatReportService', () => ({
   chatReportService: {
@@ -72,23 +78,56 @@ beforeEach(() => {
     uid: 'owner-1',
   };
   mockGetByRef.mockReturnValue(null);
+  mockListMessages.mockResolvedValue({
+    requestId: 'REQ-123456',
+    messages: [{ messageId: 'm-1', senderRole: 'agent', text: 'Ready', createdAt: '2026-12-17T02:00:00Z' }],
+    nextPageToken: null,
+  });
 });
 
 describe('ChatDetailPage live Firebase Owner', () => {
-  it('blocks stale transcript routes without calling mock Chat Report', async () => {
-    renderLive();
+  it('loads an authorized read-only transcript without using demo data', async () => {
+    renderLive('/business-owner/communication/chat-report/REQ-123456');
     await waitFor(() => {
-      expect(screen.getByText(/Conversation unavailable/i)).toBeTruthy();
+      expect(screen.getByText('Ready')).toBeTruthy();
     });
+    expect(mockListMessages).toHaveBeenCalledWith({ requestId: 'REQ-123456' });
     expect(mockGetByRef).not.toHaveBeenCalled();
     expect(mockExportTranscript).not.toHaveBeenCalled();
-    expect(screen.queryByText(/Secret body|\+260977|Export Transcript/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: /send|export/i })).toBeNull();
     fireEvent.click(
       screen.getByRole('button', { name: /Back to Cash Pickup Conversations/i })
     );
     await waitFor(() => {
       expect(screen.getByText('Conversations directory')).toBeTruthy();
     });
+  });
+
+  it('loads older messages once and keeps newest first', async () => {
+    mockListMessages.mockResolvedValueOnce({
+      requestId: 'REQ-123456',
+      messages: [{ messageId: 'new', senderRole: 'agent', text: 'New', createdAt: '2026-12-17T02:00:00Z' }],
+      nextPageToken: 'next',
+    }).mockResolvedValueOnce({
+      requestId: 'REQ-123456',
+      messages: [{ messageId: 'old', senderRole: 'customer', text: 'Old', createdAt: '2026-12-17T01:00:00Z' }],
+      nextPageToken: null,
+    });
+    renderLive('/business-owner/communication/chat-report/REQ-123456');
+    await waitFor(() => expect(screen.getByText('New')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Load older messages' }));
+    await waitFor(() => expect(screen.getByText('Old')).toBeTruthy());
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      expect.stringContaining('New'), expect.stringContaining('Old'),
+    ]);
+    expect(mockListMessages).toHaveBeenLastCalledWith({ requestId: 'REQ-123456', pageToken: 'next' });
+  });
+
+  it('does not call the Owner transcript for a live Business Admin', async () => {
+    authState.currentUser = { ...authState.currentUser, role: 'business_admin' };
+    renderLive();
+    expect(screen.getByText(/Conversation unavailable/i)).toBeTruthy();
+    expect(mockListMessages).not.toHaveBeenCalled();
   });
 });
 
