@@ -62,6 +62,19 @@ export interface ListBusinessOwnerCashPickupConversationsInput {
   pageToken?: string | null;
 }
 
+export interface BusinessOwnerCashPickupChatMessage {
+  messageId: string;
+  senderRole: 'customer' | 'agent';
+  text: string;
+  createdAt: string;
+}
+
+export interface ListBusinessOwnerCashPickupChatMessagesResponse {
+  requestId: string;
+  messages: BusinessOwnerCashPickupChatMessage[];
+  nextPageToken: string | null;
+}
+
 export type BusinessOwnerCashPickupChatErrorKind =
   | 'unauthenticated'
   | 'permission'
