@@ -223,6 +223,40 @@ describe('ProtectedRoute Business Admin isolation', () => {
     }
   });
 
+  it('keeps declaration detail away from Super Admin and Executive', () => {
+    for (const role of ['super_admin', 'executive'] as const) {
+      cleanup();
+      authState.currentUser = {
+        role,
+        authSource: 'firebase',
+        businessId: 'TB-BIZ-009901',
+        fullName: 'Other Role',
+      };
+      render(
+        <MemoryRouter
+          initialEntries={['/business-owner/attendance-end-of-day/declarations/TB-SHF-000001']}
+        >
+          <Routes>
+            <Route
+              path="/business-owner/attendance-end-of-day/declarations/:shiftId"
+              element={
+                <ProtectedRoute allowedRoles={['business_owner', 'business_admin']}>
+                  <div>Declaration Detail</div>
+                </ProtectedRoute>
+              }
+            />
+            <Route path="/super-admin/dashboard" element={<div>SA Dashboard</div>} />
+            <Route path="/executive/assignments" element={<div>Executive Landing</div>} />
+          </Routes>
+        </MemoryRouter>
+      );
+      expect(screen.queryByText('Declaration Detail')).toBeNull();
+      expect(
+        screen.getByText(role === 'executive' ? 'Executive Landing' : 'SA Dashboard')
+      ).toBeTruthy();
+    }
+  });
+
   it('preserves unauthenticated redirect to BA portal login for BA-only gates', () => {
     authState.currentUser = null;
     render(

@@ -31,6 +31,7 @@ import { AdminTellerBudEmployeeDetailPage } from './pages/AdminTellerBudEmployee
 import { AttendanceEndOfDayPage } from './pages/AttendanceEndOfDayPage';
 import { AttendanceDetailPage } from './pages/AttendanceDetailPage';
 import { EndOfDayDetailPage } from './pages/EndOfDayDetailPage';
+import { EndOfDayDeclarationDetailPage } from './pages/EndOfDayDeclarationDetailPage';
 import { BusinessProfilePage } from './pages/BusinessProfilePage';
 import { EditBusinessProfilePage } from './pages/EditBusinessProfilePage';
 import { GlobalWalletPage } from './pages/GlobalWalletPage';
@@ -595,11 +596,19 @@ function AppRoutes() {
         <Route path="attendance-end-of-day/attendance/:agentId/:date" element={<AttendanceDetailPage />} />
         <Route path="attendance-end-of-day/attendance/:agentId" element={<AttendanceDetailPage />} />
         <Route path="attendance-end-of-day/end-of-day/:reference" element={<EndOfDayDetailPage />} />
+        <Route
+          path="attendance-end-of-day/declarations/:shiftId"
+          element={<EndOfDayDeclarationDetailPage />}
+        />
         <Route path="people/attendance" element={<AttendanceEndOfDayPage />} />
         <Route path="people/attendance/attendance/shift/:shiftId" element={<AttendanceDetailPage />} />
         <Route path="people/attendance/attendance/:agentId/:date" element={<AttendanceDetailPage />} />
         <Route path="people/attendance/attendance/:agentId" element={<AttendanceDetailPage />} />
         <Route path="people/attendance/end-of-day/:reference" element={<EndOfDayDetailPage />} />
+        <Route
+          path="people/attendance/declarations/:shiftId"
+          element={<EndOfDayDeclarationDetailPage />}
+        />
 
         {/* Business Profile (Scoped to Business) */}
         <Route path="people/business-profile" element={<BusinessProfilePage />} />

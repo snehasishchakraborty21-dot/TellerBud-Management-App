@@ -17,6 +17,8 @@ import {
   DEFAULT_BA_END_OF_DAY_PAGE_SIZE,
 } from '../../types/businessAdminEndOfDay';
 import type { BusinessAdminEndOfDayClosureView } from '../../types/businessAdminEndOfDay';
+import { subscribeEndOfDayDeclarationsChanged } from '../../auth/endOfDayDeclaration';
+import { LiveDeclarationStateCell } from './LiveEndOfDayDeclarationList';
 import { LiveAttendanceStatusBadge } from './LiveAttendanceTable';
 
 export interface LiveBaEndOfDayFilters {
@@ -41,7 +43,8 @@ function isCalendarDate(value: string): boolean {
 export const LiveBusinessAdminEndOfDayPanel: React.FC<{
   businessDate: string;
   onView: (closure: BusinessAdminEndOfDayClosureView) => void;
-}> = ({ businessDate, onView }) => {
+  onViewDeclaration?: (closure: BusinessAdminEndOfDayClosureView) => void;
+}> = ({ businessDate, onView, onViewDeclaration }) => {
   const [filters, setFilters] = useState<LiveBaEndOfDayFilters>({
     businessDate,
     agentPublicId: '',
@@ -55,6 +58,8 @@ export const LiveBusinessAdminEndOfDayPanel: React.FC<{
   const [pageIndex, setPageIndex] = useState(0);
   const [pageSize, setPageSize] = useState(DEFAULT_BA_END_OF_DAY_PAGE_SIZE);
   const requestIdRef = useRef(0);
+  const pageIndexRef = useRef(0);
+  const pageTokenStackRef = useRef<Array<string | null>>([null]);
 
   useEffect(() => {
     setFilters((prev) =>
@@ -107,8 +112,11 @@ export const LiveBusinessAdminEndOfDayPanel: React.FC<{
         setClosures(page.closures);
         setNextPageToken(page.nextPageToken);
         setPageIndex(opts.pageIndex);
+        pageIndexRef.current = opts.pageIndex;
         if (opts.replaceStack) {
-          setPageTokenStack([opts.pageToken]);
+          const stack = [opts.pageToken];
+          setPageTokenStack(stack);
+          pageTokenStackRef.current = stack;
         }
       } catch (err) {
         if (requestId !== requestIdRef.current) return;
@@ -124,6 +132,15 @@ export const LiveBusinessAdminEndOfDayPanel: React.FC<{
 
   useEffect(() => {
     void loadPage({ pageToken: null, pageIndex: 0, replaceStack: true });
+  }, [loadPage]);
+
+  useEffect(() => {
+    return subscribeEndOfDayDeclarationsChanged(() => {
+      void loadPage({
+        pageToken: pageTokenStackRef.current[pageIndexRef.current] ?? null,
+        pageIndex: pageIndexRef.current,
+      });
+    });
   }, [loadPage]);
 
   const retry = () => {
@@ -256,24 +273,25 @@ export const LiveBusinessAdminEndOfDayPanel: React.FC<{
               <th className="py-2 px-3.5">Duration</th>
               <th className="py-2 px-3.5">Location</th>
               <th className="py-2 px-3.5">Status</th>
+              <th className="py-2 px-3.5">Declaration</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100 bg-white">
             {isLoading ? (
               <tr>
-                <td colSpan={9} className="py-16 text-center text-gray-500">
+                <td colSpan={10} className="py-16 text-center text-gray-500">
                   Loading agent attendance shifts...
                 </td>
               </tr>
             ) : loadError ? (
               <tr>
-                <td colSpan={9} className="py-10 text-center text-xs text-gray-500">
+                <td colSpan={10} className="py-10 text-center text-xs text-gray-500">
                   Agent attendance shifts were not loaded.
                 </td>
               </tr>
             ) : closures.length === 0 ? (
               <tr>
-                <td colSpan={9} className="py-16 text-center">
+                <td colSpan={10} className="py-16 text-center">
                   <Users className="w-8 h-8 text-gray-300 mx-auto mb-2" />
                   <h3 className="text-sm font-semibold text-gray-800">
                     No agent attendance shifts
@@ -332,6 +350,16 @@ export const LiveBusinessAdminEndOfDayPanel: React.FC<{
                   <td className="py-3 px-3.5">
                     <LiveAttendanceStatusBadge status={closure.attendanceStatus} />
                   </td>
+                  <td className="py-3 px-3.5">
+                    <LiveDeclarationStateCell
+                      presence={closure.declarationPresence}
+                      onView={
+                        onViewDeclaration
+                          ? () => onViewDeclaration(closure)
+                          : undefined
+                      }
+                    />
+                  </td>
                 </tr>
               ))
             )}
@@ -386,6 +414,7 @@ export const LiveBusinessAdminEndOfDayPanel: React.FC<{
                 setPageTokenStack((prev) => {
                   const next = prev.slice(0, pageIndex + 1);
                   next.push(nextPageToken);
+                  pageTokenStackRef.current = next;
                   return next;
                 });
                 void loadPage({ pageToken: nextPageToken, pageIndex: nextIndex });

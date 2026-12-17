@@ -17,9 +17,10 @@ import {
   AGENT_WORK_SHIFT_STATUS_COMPLETED,
   AGENT_WORK_SHIFT_STATUS_OPEN,
 } from '../types/businessAdminEndOfDay';
+import { readEndOfDayDeclarationPresence } from './endOfDayDeclaration';
 
 export const LIVE_BA_EOD_CASH_UNAVAILABLE_NOTICE =
-  'Cash reconciliation is unavailable until the declaration contract exists.';
+  'Cash reconciliation is unavailable. Acknowledging a declared count does not reconcile it.';
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -234,6 +235,7 @@ export function parseBusinessAdminEndOfDayClosureView(
     startedAt,
     endedAt,
     durationMs,
+    declarationPresence: readEndOfDayDeclarationPresence(root),
   };
 }
 

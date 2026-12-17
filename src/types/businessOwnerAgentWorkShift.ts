@@ -1,3 +1,5 @@
+import type { EndOfDayDeclarationPresence } from './endOfDayDeclarationPresence';
+
 /**
  * Business Owner Agent attendance work-shift DTOs
  * (listBusinessOwnerAgentWorkShifts / getBusinessOwnerAgentWorkShift).
@@ -59,6 +61,8 @@ export interface BusinessOwnerAgentWorkShiftView {
   endedAt: string | null;
   /** Wall-clock ms when completed; null while open. Not verified presence. */
   durationMs: number | null;
+  /** Server overlay. Null when the attendance response does not include it. */
+  declarationPresence: EndOfDayDeclarationPresence | null;
 }
 
 export interface ListBusinessOwnerAgentWorkShiftsResponse {

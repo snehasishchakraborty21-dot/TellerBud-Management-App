@@ -60,7 +60,9 @@ import {
 import { LiveAttendanceMetricCards } from '../components/attendance/LiveAttendanceMetricCards';
 import { LiveAttendanceTable } from '../components/attendance/LiveAttendanceTable';
 import { LiveBusinessAdminEndOfDayPanel } from '../components/attendance/LiveBusinessAdminEndOfDayPanel';
+import { LiveBusinessAdminEndOfDayDeclarationPanel } from '../components/attendance/LiveBusinessAdminEndOfDayDeclarationPanel';
 import { LiveBusinessOwnerEndOfDayPanel } from '../components/attendance/LiveBusinessOwnerEndOfDayPanel';
+import { LiveBusinessOwnerEndOfDayDeclarationPanel } from '../components/attendance/LiveBusinessOwnerEndOfDayDeclarationPanel';
 import { exportAttendanceToCsv, exportEndOfDayToCsv } from '../utils/attendanceExport';
 
 const EMPTY_LIVE_METRICS: LiveAttendanceShiftMetrics = {
@@ -895,23 +897,53 @@ const AttendanceEndOfDayPageBody: React.FC = () => {
             </>
           )
         ) : liveBaAttendance ? (
-          <LiveBusinessAdminEndOfDayPanel
-            businessDate={selectedDate}
-            onView={(closure) => {
-              navigate(
-                `/business-owner/attendance-end-of-day/end-of-day/${encodeURIComponent(closure.closureId)}`
-              );
-            }}
-          />
+          <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
+            <LiveBusinessAdminEndOfDayPanel
+              businessDate={selectedDate}
+              onView={(closure) => {
+                navigate(
+                  `/business-owner/attendance-end-of-day/end-of-day/${encodeURIComponent(closure.closureId)}`
+                );
+              }}
+              onViewDeclaration={(closure) => {
+                navigate(
+                  `/business-owner/attendance-end-of-day/declarations/${encodeURIComponent(closure.closureId)}`
+                );
+              }}
+            />
+            <LiveBusinessAdminEndOfDayDeclarationPanel
+              businessDate={selectedDate}
+              onView={(declaration) => {
+                navigate(
+                  `/business-owner/attendance-end-of-day/declarations/${encodeURIComponent(declaration.shiftId)}`
+                );
+              }}
+            />
+          </div>
         ) : liveOwnerAttendance ? (
-          <LiveBusinessOwnerEndOfDayPanel
-            businessDate={selectedDate}
-            onView={(shift) => {
-              navigate(
-                `/business-owner/attendance-end-of-day/end-of-day/${encodeURIComponent(shift.shiftId)}`
-              );
-            }}
-          />
+          <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
+            <LiveBusinessOwnerEndOfDayPanel
+              businessDate={selectedDate}
+              onView={(shift) => {
+                navigate(
+                  `/business-owner/attendance-end-of-day/end-of-day/${encodeURIComponent(shift.shiftId)}`
+                );
+              }}
+              onViewDeclaration={(shift) => {
+                navigate(
+                  `/business-owner/attendance-end-of-day/declarations/${encodeURIComponent(shift.shiftId)}`
+                );
+              }}
+            />
+            <LiveBusinessOwnerEndOfDayDeclarationPanel
+              businessDate={selectedDate}
+              onView={(declaration) => {
+                navigate(
+                  `/business-owner/attendance-end-of-day/declarations/${encodeURIComponent(declaration.shiftId)}`
+                );
+              }}
+            />
+          </div>
         ) : (
           <>
             <EndOfDayTable

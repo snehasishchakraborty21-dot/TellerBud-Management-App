@@ -32,6 +32,23 @@ vi.mock('../services/businessAdminEndOfDayService', () => ({
   getBusinessAdminEndOfDayClosure: vi.fn(),
 }));
 
+const mockOwnerDeclarations = vi.fn();
+const mockAdminDeclarations = vi.fn();
+
+vi.mock('../services/businessOwnerEndOfDayDeclarationService', () => ({
+  listBusinessOwnerEndOfDayDeclarationsPage: (...args: unknown[]) =>
+    mockOwnerDeclarations(...args),
+  getBusinessOwnerEndOfDayDeclaration: vi.fn(),
+  reviewBusinessOwnerEndOfDayDeclaration: vi.fn(),
+}));
+
+vi.mock('../services/businessAdminEndOfDayDeclarationService', () => ({
+  listBusinessAdminEndOfDayDeclarationsPage: (...args: unknown[]) =>
+    mockAdminDeclarations(...args),
+  getBusinessAdminEndOfDayDeclaration: vi.fn(),
+  reviewBusinessAdminEndOfDayDeclaration: vi.fn(),
+}));
+
 vi.mock('../services/mockAdminService', () => ({
   adminService: {
     getAttendanceRecords: (...args: unknown[]) =>
@@ -128,6 +145,14 @@ beforeEach(() => {
     closures: [],
     nextPageToken: null,
   });
+  const emptyDeclarations = {
+    businessDate: '2026-12-06',
+    timeZone: 'Africa/Lusaka' as const,
+    declarations: [],
+    nextPageToken: null,
+  };
+  mockOwnerDeclarations.mockResolvedValue(emptyDeclarations);
+  mockAdminDeclarations.mockResolvedValue(emptyDeclarations);
 });
 
 describe('AttendanceEndOfDayPage live Owner attendance', () => {

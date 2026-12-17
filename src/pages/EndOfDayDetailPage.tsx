@@ -9,6 +9,7 @@ import {
   formatOwnerWorkShiftStoreBoothSnapshot,
   mapBusinessOwnerAgentWorkShiftError,
 } from '../auth/businessOwnerAgentWorkShift';
+import { declarationPresenceHasDocument } from '../auth/endOfDayDeclaration';
 import {
   LIVE_BA_EOD_CASH_UNAVAILABLE_NOTICE,
   mapBusinessAdminEndOfDayError,
@@ -147,6 +148,25 @@ const LiveOwnerEndOfDayDetailPage: React.FC = () => {
             <div>
               <dt className="text-[11px] font-bold uppercase text-gray-400">Status</dt>
               <dd>{shift.statusLabel}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-bold uppercase text-gray-400">Declaration</dt>
+              <dd>
+                {shift.declarationPresence?.declarationStateLabel || '—'}
+                {declarationPresenceHasDocument(shift.declarationPresence) && (
+                  <button
+                    type="button"
+                    className="ml-2 text-xs font-semibold text-[#0D93AA] underline"
+                    onClick={() =>
+                      navigate(
+                        `/business-owner/attendance-end-of-day/declarations/${encodeURIComponent(shift.shiftId)}`
+                      )
+                    }
+                  >
+                    View declaration
+                  </button>
+                )}
+              </dd>
             </div>
             <div>
               <dt className="text-[11px] font-bold uppercase text-gray-400">Business date</dt>
@@ -289,6 +309,25 @@ const LiveBaEndOfDayDetailPage: React.FC = () => {
             <div>
               <dt className="text-[11px] font-bold uppercase text-gray-400">Status</dt>
               <dd>{closure.statusLabel}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-bold uppercase text-gray-400">Declaration</dt>
+              <dd>
+                {closure.declarationPresence?.declarationStateLabel || '—'}
+                {declarationPresenceHasDocument(closure.declarationPresence) && (
+                  <button
+                    type="button"
+                    className="ml-2 text-xs font-semibold text-[#0D93AA] underline"
+                    onClick={() =>
+                      navigate(
+                        `/business-owner/attendance-end-of-day/declarations/${encodeURIComponent(closure.closureId)}`
+                      )
+                    }
+                  >
+                    View declaration
+                  </button>
+                )}
+              </dd>
             </div>
             <div>
               <dt className="text-[11px] font-bold uppercase text-gray-400">Business date</dt>
