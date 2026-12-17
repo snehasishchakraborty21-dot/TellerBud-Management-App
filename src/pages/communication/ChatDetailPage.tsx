@@ -21,6 +21,9 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { listBusinessOwnerCashPickupChatMessagesPage } from '../../services/businessOwnerCashPickupChatService';
+import { mapBusinessOwnerCashPickupChatError } from '../../auth/businessOwnerCashPickupChat';
+import type { BusinessOwnerCashPickupChatMessage } from '../../types/businessOwnerCashPickupChat';
 import {
   ChatReportConversation,
   ChatReportMessage,
@@ -35,6 +38,7 @@ import {
 
 export const ChatDetailPage: React.FC = () => {
   const { currentUser } = useAuth();
+  const { chatReference } = useParams<{ chatReference: string }>();
   const liveOwnerChat =
     currentUser?.role === 'business_owner' &&
     currentUser.authSource === 'firebase';
@@ -42,11 +46,107 @@ export const ChatDetailPage: React.FC = () => {
     currentUser?.role === 'business_admin' &&
     currentUser.authSource === 'firebase';
 
-  if (liveOwnerChat || liveAdminUnavailable) {
+  if (liveOwnerChat) {
+    return <LiveOwnerChatDetail key={chatReference || ''} />;
+  }
+  if (liveAdminUnavailable) {
     return <LiveChatTranscriptUnavailable />;
   }
 
   return <DemoChatDetailPage />;
+};
+
+const LiveOwnerChatDetail: React.FC = () => {
+  const { chatReference } = useParams<{ chatReference: string }>();
+  const navigate = useNavigate();
+  const requestId = chatReference || '';
+  const [messages, setMessages] = useState<BusinessOwnerCashPickupChatMessage[]>([]);
+  const [nextPageToken, setNextPageToken] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [retrySeq, setRetrySeq] = useState(0);
+
+  useEffect(() => {
+    document.title = 'Cash Pickup Conversation | TellerBud';
+    let active = true;
+    setMessages([]);
+    setNextPageToken(null);
+    setLoading(true);
+    setError('');
+    if (!requestId) {
+      setError('Conversation not found.');
+      setLoading(false);
+      return () => { active = false; };
+    }
+    void listBusinessOwnerCashPickupChatMessagesPage({ requestId }).then(
+      (page) => {
+        if (!active) return;
+        setMessages(page.messages);
+        setNextPageToken(page.nextPageToken);
+      },
+      (cause) => {
+        if (active) setError(mapBusinessOwnerCashPickupChatError(cause).message);
+      }
+    ).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [requestId, retrySeq]);
+
+  const loadOlder = async () => {
+    if (!nextPageToken || loading) return;
+    setLoading(true);
+    setError('');
+    try {
+      const page = await listBusinessOwnerCashPickupChatMessagesPage({
+        requestId, pageToken: nextPageToken,
+      });
+      setMessages((current) => {
+        const seen = new Set(current.map((message) => message.messageId));
+        return [...current, ...page.messages.filter((message) => !seen.has(message.messageId))];
+      });
+      setNextPageToken(page.nextPageToken);
+    } catch (cause) {
+      setError(mapBusinessOwnerCashPickupChatError(cause).message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 py-5 space-y-4">
+      <button type="button" onClick={() => navigate('/business-owner/communication/chat-report')}
+        className="inline-flex items-center gap-2 text-sm font-semibold text-slate-600">
+        <ArrowLeft className="w-4 h-4" /> Back to Cash Pickup Conversations
+      </button>
+      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="font-bold text-slate-900">Cash Pickup Conversation</h1>
+          <span className="text-xs text-slate-500">Read only</span>
+        </div>
+        <p className="font-mono text-xs text-slate-500">{requestId}</p>
+        {error && <div role="alert" className="text-sm text-red-700">{error}
+          <button type="button" onClick={() => setRetrySeq((value) => value + 1)}
+            className="ml-2 underline">Retry</button>
+        </div>}
+        {!loading && !error && messages.length === 0 &&
+          <p className="text-sm text-slate-500">No saved messages.</p>}
+        <ol className="space-y-3" aria-label="Messages, newest first">
+          {messages.map((message) => (
+            <li key={message.messageId} className="border border-slate-100 rounded-lg p-3">
+              <div className="flex justify-between text-xs text-slate-500 mb-1">
+                <span className="capitalize">{message.senderRole}</span>
+                <time dateTime={message.createdAt}>{message.createdAt}</time>
+              </div>
+              <p className="text-sm text-slate-900 whitespace-pre-wrap break-words">{message.text}</p>
+            </li>
+          ))}
+        </ol>
+        {loading && <p role="status" className="text-sm text-slate-500">Loading messages…</p>}
+        {nextPageToken && !error &&
+          <button type="button" disabled={loading} onClick={() => void loadOlder()}
+            className="px-4 py-2 rounded-lg border text-sm disabled:opacity-50">Load older messages</button>}
+      </div>
+    </div>
+  );
 };
 
 /**
