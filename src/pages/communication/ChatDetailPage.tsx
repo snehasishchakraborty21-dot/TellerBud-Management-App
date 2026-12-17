@@ -42,14 +42,12 @@ export const ChatDetailPage: React.FC = () => {
   const liveOwnerChat =
     currentUser?.role === 'business_owner' &&
     currentUser.authSource === 'firebase';
-  const liveAdminUnavailable =
-    currentUser?.role === 'business_admin' &&
-    currentUser.authSource === 'firebase';
+  const liveOtherUnavailable = currentUser?.authSource === 'firebase';
 
   if (liveOwnerChat) {
     return <LiveOwnerChatDetail key={chatReference || ''} />;
   }
-  if (liveAdminUnavailable) {
+  if (liveOtherUnavailable) {
     return <LiveChatTranscriptUnavailable />;
   }
 
@@ -150,13 +148,9 @@ const LiveOwnerChatDetail: React.FC = () => {
 };
 
 /**
- * Live Firebase Owner/Admin: no transcript callable exists. Stale detail
- * routes must not fall through to mock Chat Report transcripts.
+ * Other live roles must not fall through to demo transcripts on direct routes.
  */
 const LiveChatTranscriptUnavailable: React.FC = () => {
-  const navigate = useNavigate();
-  const { chatReference } = useParams<{ chatReference: string }>();
-
   useEffect(() => {
     document.title = 'Conversation Unavailable | TellerBud';
   }, []);
@@ -164,35 +158,13 @@ const LiveChatTranscriptUnavailable: React.FC = () => {
   return (
     <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
       <div className="space-y-4 max-w-xl">
-        <button
-          type="button"
-          onClick={() =>
-            navigate('/business-owner/communication/chat-report')
-          }
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-600 hover:text-[#0D93AA] cursor-pointer"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Back to Cash Pickup Conversations
-        </button>
         <div className="bg-white rounded-xl border border-gray-100 p-5 shadow-2xs space-y-2">
           <h1 className="text-base font-bold text-[#102025]">
             Conversation unavailable
           </h1>
           <p className="text-xs text-gray-600 leading-relaxed">
-            Message transcripts are not available in the live Business Owner
-            view. The Cash Pickup Conversations directory lists saved
-            conversation metadata only
-            {chatReference ? ` (reference ${chatReference}).` : '.'}
+            This account cannot view the requested transcript.
           </p>
-          <button
-            type="button"
-            onClick={() =>
-              navigate('/business-owner/communication/chat-report')
-            }
-            className="inline-flex items-center gap-1.5 mt-2 px-3 py-1.5 text-xs font-semibold text-white bg-[#0D93AA] hover:bg-[#0B7A8D] rounded-lg cursor-pointer"
-          >
-            Refresh directory
-          </button>
         </div>
       </div>
     </div>
