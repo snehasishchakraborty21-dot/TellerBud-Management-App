@@ -2,6 +2,7 @@ import { httpsCallable } from 'firebase/functions';
 import {
   mapBusinessOwnerCashPickupChatError,
   parseListBusinessOwnerCashPickupConversationsResponse,
+  parseOwnerCashPickupChatMessagesResponse,
 } from '../auth/businessOwnerCashPickupChat';
 import {
   getFirebaseAuth,
@@ -12,6 +13,7 @@ import type {
   BusinessOwnerCashPickupChatError,
   ListBusinessOwnerCashPickupConversationsInput,
   ListBusinessOwnerCashPickupConversationsResponse,
+  ListBusinessOwnerCashPickupChatMessagesResponse,
 } from '../types/businessOwnerCashPickupChat';
 import {
   DEFAULT_OWNER_CASH_PICKUP_CHAT_PAGE_SIZE,
@@ -33,6 +35,33 @@ async function assertSignedInOwnerSession(): Promise<void> {
         'Sign in as an active Business Owner to view Cash Pickup conversations.',
       code: 'unauthenticated',
     } satisfies BusinessOwnerCashPickupChatError;
+  }
+}
+
+/** Live Business Owner transcript, scoped by the server-owned business session. */
+export async function listBusinessOwnerCashPickupChatMessagesPage(input: {
+  requestId: string;
+  pageSize?: number;
+  pageToken?: string | null;
+}): Promise<ListBusinessOwnerCashPickupChatMessagesResponse> {
+  try {
+    await assertSignedInOwnerSession();
+    if (!/^[A-Za-z0-9_-]{6,128}$/.test(input.requestId)) {
+      throw { kind: 'invalid_argument', message: 'Invalid Cash Pickup request ID.' };
+    }
+    const payload: Record<string, unknown> = {
+      requestId: input.requestId,
+      pageSize: clampPageSize(input.pageSize),
+    };
+    if (input.pageToken) payload.pageToken = input.pageToken;
+    const callable = httpsCallable(
+      getFirebaseFunctions(),
+      'listBusinessOwnerCashPickupChatMessages'
+    );
+    const result = await callable(payload);
+    return parseOwnerCashPickupChatMessagesResponse(result.data, input.requestId);
+  } catch (err) {
+    throw mapBusinessOwnerCashPickupChatError(err);
   }
 }
 
