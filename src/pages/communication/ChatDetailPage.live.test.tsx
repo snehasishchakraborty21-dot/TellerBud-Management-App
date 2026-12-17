@@ -129,6 +129,14 @@ describe('ChatDetailPage live Firebase Owner', () => {
     expect(screen.getByText(/Conversation unavailable/i)).toBeTruthy();
     expect(mockListMessages).not.toHaveBeenCalled();
   });
+
+  it('does not expose demo transcripts to a live Super Admin direct route', () => {
+    authState.currentUser = { ...authState.currentUser, role: 'super_admin' };
+    renderLive();
+    expect(screen.getByText(/Conversation unavailable/i)).toBeTruthy();
+    expect(mockListMessages).not.toHaveBeenCalled();
+    expect(mockGetByRef).not.toHaveBeenCalled();
+  });
 });
 
 describe('ChatDetailPage demo isolation', () => {
