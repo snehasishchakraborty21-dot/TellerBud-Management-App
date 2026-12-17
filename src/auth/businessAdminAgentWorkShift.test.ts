@@ -104,7 +104,8 @@ describe('businessAdminAgentWorkShift auth parsers', () => {
     expect(LIVE_BA_ATTENDANCE_HONESTY_NOTICE).toMatch(
       /not financial reconciliation/i
     );
-    expect(LIVE_BA_EOD_UNAVAILABLE_NOTICE).toMatch(/End-of-Day/i);
-    expect(LIVE_BA_EOD_UNAVAILABLE_NOTICE).toMatch(/expected cash/i);
+    expect(LIVE_BA_EOD_UNAVAILABLE_NOTICE).toMatch(
+      /Cash reconciliation is unavailable until the declaration contract exists/i
+    );
   });
 });

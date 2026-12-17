@@ -17,7 +17,6 @@ import {
 } from '../auth/businessOwnerAgentWorkShift';
 import {
   LIVE_BA_ATTENDANCE_HONESTY_NOTICE,
-  LIVE_BA_EOD_UNAVAILABLE_NOTICE,
   mapBusinessAdminAgentWorkShiftError,
 } from '../auth/businessAdminAgentWorkShift';
 import { isLiveFirebaseBusinessAdminSession } from '../auth/liveOwnerSession';
@@ -61,6 +60,7 @@ import {
 } from '../components/attendance/LiveAttendanceFilterBar';
 import { LiveAttendanceMetricCards } from '../components/attendance/LiveAttendanceMetricCards';
 import { LiveAttendanceTable } from '../components/attendance/LiveAttendanceTable';
+import { LiveBusinessAdminEndOfDayPanel } from '../components/attendance/LiveBusinessAdminEndOfDayPanel';
 import { exportAttendanceToCsv, exportEndOfDayToCsv } from '../utils/attendanceExport';
 
 const EMPTY_LIVE_METRICS: LiveAttendanceShiftMetrics = {
@@ -608,7 +608,7 @@ const AttendanceEndOfDayPageBody: React.FC = () => {
   return (
     <div className="attendance-page h-full flex flex-col min-h-0 p-3 sm:p-4 lg:p-5 gap-3 sm:gap-4 overflow-hidden">
       <div className="attendance-fixed-content shrink-0 bg-[#FAFAFA] z-10 flex flex-col gap-3 sm:gap-4">
-        {liveAttendance && (
+        {liveAttendance && !(liveBaAttendance && activeTab === 'End-of-Day') && (
           <div className="flex items-start gap-2.5 p-3 bg-cyan-50 border border-cyan-200 rounded-xl text-xs text-cyan-900">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#0D93AA]" />
             <p>
@@ -894,7 +894,16 @@ const AttendanceEndOfDayPageBody: React.FC = () => {
               )}
             </>
           )
-        ) : liveAttendance ? (
+        ) : liveBaAttendance ? (
+          <LiveBusinessAdminEndOfDayPanel
+            businessDate={selectedDate}
+            onView={(closure) => {
+              navigate(
+                `/business-owner/attendance-end-of-day/end-of-day/${encodeURIComponent(closure.closureId)}`
+              );
+            }}
+          />
+        ) : liveOwnerAttendance ? (
           <div className="flex-1 flex items-center justify-center p-8">
             <div className="max-w-md text-center space-y-3">
               <FileCheck2 className="w-10 h-10 text-gray-300 mx-auto" />
@@ -902,14 +911,10 @@ const AttendanceEndOfDayPageBody: React.FC = () => {
                 Live End-of-Day unavailable
               </h3>
               <p className="text-xs text-gray-500 leading-relaxed">
-                {liveBaAttendance
-                  ? LIVE_BA_EOD_UNAVAILABLE_NOTICE
-                  : LIVE_EOD_UNAVAILABLE_NOTICE}
+                {LIVE_EOD_UNAVAILABLE_NOTICE}
               </p>
               <p className="text-xs text-gray-400">
-                {liveBaAttendance
-                  ? 'Cash declaration, expected cash, variance, review, check-in, Start/End, and export controls are not available here.'
-                  : 'Approve, reject, reconcile, and edit actions from the prototype are disabled for live Business Owner sessions.'}
+                Approve, reject, reconcile, and edit actions from the prototype are disabled for live Business Owner sessions.
               </p>
             </div>
           </div>

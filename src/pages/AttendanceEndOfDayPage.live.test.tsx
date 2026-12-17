@@ -8,6 +8,7 @@ const mockListPage = vi.fn();
 const mockListAll = vi.fn();
 const mockBaListPage = vi.fn();
 const mockBaListAll = vi.fn();
+const mockBaEodList = vi.fn();
 const mockGetAttendanceRecords = vi.fn();
 const mockGetEndOfDayRecords = vi.fn();
 
@@ -23,6 +24,12 @@ vi.mock('../services/businessAdminAgentWorkShiftService', () => ({
     mockBaListPage(...args),
   listAllBusinessAdminAgentWorkShifts: (...args: unknown[]) =>
     mockBaListAll(...args),
+}));
+
+vi.mock('../services/businessAdminEndOfDayService', () => ({
+  listBusinessAdminEndOfDayClosuresPage: (...args: unknown[]) =>
+    mockBaEodList(...args),
+  getBusinessAdminEndOfDayClosure: vi.fn(),
 }));
 
 vi.mock('../services/mockAdminService', () => ({
@@ -115,6 +122,12 @@ beforeEach(() => {
   mockListAll.mockResolvedValue([]);
   mockBaListPage.mockResolvedValue({ shifts: [], nextPageToken: null });
   mockBaListAll.mockResolvedValue([]);
+  mockBaEodList.mockResolvedValue({
+    businessDate: '2026-12-06',
+    timeZone: 'Africa/Lusaka',
+    closures: [],
+    nextPageToken: null,
+  });
 });
 
 describe('AttendanceEndOfDayPage live Owner attendance', () => {
@@ -207,6 +220,7 @@ describe('AttendanceEndOfDayPage live Owner attendance', () => {
     fireEvent.click(screen.getByRole('button', { name: /End-of-Day/i }));
     expect(screen.getByText(/Live End-of-Day unavailable/i)).toBeTruthy();
     expect(screen.getByText(/Approve, reject, reconcile/i)).toBeTruthy();
+    expect(mockBaEodList).not.toHaveBeenCalled();
     expect(mockGetEndOfDayRecords).not.toHaveBeenCalled();
     expect(screen.queryByRole('columnheader', { name: /Expected Cash/i })).toBeNull();
     expect(screen.queryByText(/^Pending Review$/i)).toBeNull();
@@ -359,22 +373,62 @@ describe('AttendanceEndOfDayPage live Firebase Business Admin', () => {
     expect(screen.getByText('Ended Agent')).toBeTruthy();
   });
 
-  it('keeps End-of-Day tab unavailable without cash/export controls', async () => {
+  it('keeps End-of-Day on attendance shifts without cash or export controls', async () => {
     authState.currentUser = {
       role: 'business_admin',
       authSource: 'firebase',
       businessId: 'TB-BIZ-009901',
       businessName: 'Live Agency',
     };
+    mockBaEodList.mockResolvedValue({
+      businessDate: '2026-12-06',
+      timeZone: 'Africa/Lusaka',
+      closures: [
+        {
+          closureId: 'TB-SHF-000010',
+          recordKind: 'agent_attendance_shift',
+          attendanceStatus: 'completed_shift',
+          statusLabel: 'Attendance ended',
+          businessId: 'TB-BIZ-009901',
+          businessDate: '2026-12-06',
+          timeZone: 'Africa/Lusaka',
+          publicAgentId: 'TB-AGT-000010',
+          agentDisplayName: 'Shift Agent',
+          storeId: 'TB-STR-000001',
+          boothId: 'TB-BTH-000001',
+          storeName: 'Cairo Road',
+          boothName: 'Booth A',
+          servicePointName: null,
+          startedAt: '2026-12-06T05:45:00.000Z',
+          endedAt: '2026-12-06T14:10:00.000Z',
+          durationMs: 30_300_000,
+          expectedCash: 5000,
+          variance: 12,
+        },
+      ],
+      nextPageToken: null,
+    });
     renderPage('/business-owner/people/attendance?tab=eod');
-    await waitFor(() => expect(mockBaListPage).toHaveBeenCalled());
-    expect(screen.getByText(/Live End-of-Day unavailable/i)).toBeTruthy();
-    expect(screen.getByText(/Cash End-of-Day reconciliation is not available/i)).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /Agent attendance shifts/i })).toBeTruthy();
+    });
+    expect(screen.getByText('Shift Agent')).toBeTruthy();
+    expect(screen.getByText(/Cash reconciliation is unavailable/i)).toBeTruthy();
+    expect(mockBaEodList).toHaveBeenCalledWith(
+      expect.objectContaining({
+        businessDate: '2026-12-06',
+        pageToken: null,
+      })
+    );
+    expect(mockBaEodList.mock.calls[0][0]).not.toHaveProperty('businessId');
+    expect(mockBaEodList.mock.calls[0][0]).not.toHaveProperty('status');
     expect(mockGetEndOfDayRecords).not.toHaveBeenCalled();
     expect(mockListPage).not.toHaveBeenCalled();
     expect(screen.queryByRole('columnheader', { name: /Expected Cash/i })).toBeNull();
+    expect(screen.queryByText(/5000/)).toBeNull();
     expect(screen.queryByRole('button', { name: /Approve/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
+    expect(screen.queryByText(/Live End-of-Day unavailable/i)).toBeNull();
   });
 
   it('clears demo attendance when switching local BA to Firebase BA', async () => {
@@ -505,6 +559,122 @@ describe('AttendanceEndOfDayPage live Firebase Business Admin', () => {
     });
     expect(mockListPage).not.toHaveBeenCalled();
     expect(mockBaListPage).not.toHaveBeenCalled();
+    expect(mockBaEodList).not.toHaveBeenCalled();
     expect(screen.getByText('Demo Agent')).toBeTruthy();
+  });
+});
+
+const OPEN_CLOSURE = {
+  closureId: 'TB-SHF-000011',
+  recordKind: 'agent_attendance_shift' as const,
+  attendanceStatus: 'open_shift' as const,
+  statusLabel: 'Attendance open',
+  businessId: 'TB-BIZ-009901',
+  businessDate: '2026-12-06',
+  timeZone: 'Africa/Lusaka' as const,
+  publicAgentId: 'TB-AGT-000011',
+  agentDisplayName: 'Open Shift Agent',
+  storeId: 'TB-STR-000001',
+  boothId: 'TB-BTH-000001',
+  storeName: 'Cairo Road',
+  boothName: 'Booth A',
+  servicePointName: null,
+  startedAt: '2026-12-06T06:00:00.000Z',
+  endedAt: null,
+  durationMs: null,
+};
+
+const ENDED_CLOSURE = {
+  ...OPEN_CLOSURE,
+  closureId: 'TB-SHF-000012',
+  attendanceStatus: 'completed_shift' as const,
+  statusLabel: 'Attendance ended',
+  publicAgentId: 'TB-AGT-000012',
+  agentDisplayName: 'Ended Shift Agent',
+  endedAt: '2026-12-06T15:00:00.000Z',
+  durationMs: 32_400_000,
+};
+
+describe('AttendanceEndOfDayPage live Business Admin End-of-Day', () => {
+  beforeEach(() => {
+    authState.currentUser = {
+      role: 'business_admin',
+      authSource: 'firebase',
+      businessId: 'TB-BIZ-009901',
+      businessName: 'Live Agency',
+    };
+  });
+
+  it('shows an empty attendance-shift list without mock End-of-Day rows', async () => {
+    renderPage('/business-owner/attendance-end-of-day?tab=eod');
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /No agent attendance shifts/i })).toBeTruthy();
+    });
+    expect(mockGetEndOfDayRecords).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Expected Cash/i)).toBeNull();
+  });
+
+  it('retries a failed list without sending businessId', async () => {
+    mockBaEodList.mockRejectedValueOnce({
+      code: 'functions/unavailable',
+      message: 'unavailable',
+    });
+    renderPage('/business-owner/attendance-end-of-day?tab=eod');
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeTruthy();
+    });
+    mockBaEodList.mockResolvedValue({
+      businessDate: '2026-12-06',
+      timeZone: 'Africa/Lusaka',
+      closures: [OPEN_CLOSURE],
+      nextPageToken: null,
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Retry$/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Open Shift Agent')).toBeTruthy();
+    });
+    expect(mockBaEodList.mock.calls.length).toBeGreaterThanOrEqual(2);
+    for (const call of mockBaEodList.mock.calls) {
+      expect(call[0]).not.toHaveProperty('businessId');
+    }
+  });
+
+  it('applies attendance status and server cursor pagination', async () => {
+    mockBaEodList.mockResolvedValue({
+      businessDate: '2026-12-06',
+      timeZone: 'Africa/Lusaka',
+      closures: [OPEN_CLOSURE],
+      nextPageToken: 'page-2',
+    });
+    renderPage('/business-owner/attendance-end-of-day?tab=eod');
+    await waitFor(() => screen.getByText('Open Shift Agent'));
+    expect(screen.getByText(/more available/i)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Attendance status'), {
+      target: { value: 'completed_shift' },
+    });
+    await waitFor(() => {
+      expect(mockBaEodList).toHaveBeenCalledWith(
+        expect.objectContaining({
+          attendanceStatus: 'completed_shift',
+          businessDate: '2026-12-06',
+          pageToken: null,
+        })
+      );
+    });
+
+    mockBaEodList.mockResolvedValue({
+      businessDate: '2026-12-06',
+      timeZone: 'Africa/Lusaka',
+      closures: [ENDED_CLOSURE],
+      nextPageToken: null,
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+    await waitFor(() => {
+      expect(mockBaEodList).toHaveBeenCalledWith(
+        expect.objectContaining({ pageToken: 'page-2' })
+      );
+    });
+    expect(screen.getByText('Ended Shift Agent')).toBeTruthy();
   });
 });

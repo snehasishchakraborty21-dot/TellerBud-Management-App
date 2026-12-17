@@ -2,9 +2,20 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Building2, Calendar, Phone, Clock, AlertCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { LIVE_EOD_UNAVAILABLE_NOTICE } from '../auth/businessOwnerAgentWorkShift';
-import { LIVE_BA_EOD_UNAVAILABLE_NOTICE } from '../auth/businessAdminAgentWorkShift';
+import {
+  LIVE_EOD_UNAVAILABLE_NOTICE,
+  formatOwnerWorkShiftAttendanceTime,
+  formatOwnerWorkShiftClockTime,
+  formatOwnerWorkShiftStoreBoothSnapshot,
+} from '../auth/businessOwnerAgentWorkShift';
+import {
+  LIVE_BA_EOD_CASH_UNAVAILABLE_NOTICE,
+  mapBusinessAdminEndOfDayError,
+} from '../auth/businessAdminEndOfDay';
 import { isLiveFirebaseBusinessAdminSession } from '../auth/liveOwnerSession';
+import { getBusinessAdminEndOfDayClosure } from '../services/businessAdminEndOfDayService';
+import type { BusinessAdminEndOfDayClosureView } from '../types/businessAdminEndOfDay';
+import { AGENT_WORK_SHIFT_ID_PATTERN } from '../types/businessAdminEndOfDay';
 import { adminService } from '../services/mockAdminService';
 import { EndOfDayRecord } from '../types/attendance';
 import { EndOfDayBadge, formatZMW, formatVariance } from '../components/attendance/EndOfDayTable';
@@ -14,33 +25,154 @@ export const EndOfDayDetailPage: React.FC = () => {
   const { currentUser } = useAuth();
 
   if (isLiveFirebaseBusinessAdminSession(currentUser)) {
-    return <LiveBaEndOfDayUnavailableDetailPage />;
+    return <LiveBaEndOfDayDetailPage />;
   }
 
   return <EndOfDayDetailPageBody />;
 };
 
-const LiveBaEndOfDayUnavailableDetailPage: React.FC = () => {
+const LiveBaEndOfDayDetailPage: React.FC = () => {
+  const { reference } = useParams<{ reference: string }>();
   const navigate = useNavigate();
+  const closureId = reference?.trim() || '';
+  const [closure, setClosure] = useState<BusinessAdminEndOfDayClosureView | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
+  const [error, setError] = useState('');
+  const [retrySeq, setRetrySeq] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    setClosure(null);
+    setError('');
+    setNotFound(false);
+    setLoading(true);
+    if (!AGENT_WORK_SHIFT_ID_PATTERN.test(closureId)) {
+      setNotFound(true);
+      setLoading(false);
+      return () => {
+        active = false;
+      };
+    }
+    void getBusinessAdminEndOfDayClosure(closureId)
+      .then((response) => {
+        if (!active) return;
+        if (response.closure.closureId !== closureId) {
+          setClosure(null);
+          setNotFound(true);
+          return;
+        }
+        setClosure(response.closure);
+      })
+      .catch((cause) => {
+        if (!active) return;
+        setClosure(null);
+        const mapped = mapBusinessAdminEndOfDayError(cause);
+        if (mapped.kind === 'not_found' || mapped.kind === 'invalid_argument') {
+          setNotFound(true);
+          return;
+        }
+        setError(mapped.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [closureId, retrySeq]);
+
   return (
-    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
-      <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
-        <h1 className="text-base font-bold text-[#102025]">
-          End-of-Day unavailable
-        </h1>
-        <p className="text-xs text-gray-600 leading-relaxed">
-          {LIVE_BA_EOD_UNAVAILABLE_NOTICE}
-        </p>
-        <button
-          type="button"
-          onClick={() =>
-            navigate('/business-owner/attendance-end-of-day?tab=eod')
-          }
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0D93AA] hover:bg-[#0B7A8D] rounded-lg transition-colors cursor-pointer"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Back to End-of-Day</span>
-        </button>
+    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5 space-y-4">
+      <button
+        type="button"
+        onClick={() => navigate('/business-owner/attendance-end-of-day?tab=eod')}
+        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA]"
+      >
+        <ArrowLeft className="w-4 h-4" />
+        Back to End-of-Day
+      </button>
+      <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-4 max-w-2xl">
+        <div>
+          <h1 className="text-base font-bold text-[#102025]">Agent attendance shift</h1>
+          <p className="text-xs text-gray-600 mt-1">{LIVE_BA_EOD_CASH_UNAVAILABLE_NOTICE}</p>
+        </div>
+        {loading && (
+          <p role="status" className="text-xs text-gray-500">
+            Loading agent attendance shift...
+          </p>
+        )}
+        {error && (
+          <div role="alert" className="text-sm text-red-700">
+            {error}
+            <button
+              type="button"
+              onClick={() => setRetrySeq((value) => value + 1)}
+              className="ml-2 underline"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+        {notFound && !loading && (
+          <div>
+            <h2 className="text-sm font-bold text-gray-900">End-of-Day record was not found.</h2>
+            <p className="text-xs text-gray-500 mt-1">
+              This closure is not in the signed-in Business Admin session.
+            </p>
+          </div>
+        )}
+        {closure && (
+          <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+            <div>
+              <dt className="text-[11px] font-bold uppercase text-gray-400">Agent</dt>
+              <dd className="font-semibold text-gray-900">
+                {closure.agentDisplayName?.trim() || closure.publicAgentId}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-bold uppercase text-gray-400">Agent ID</dt>
+              <dd className="font-mono text-gray-700">{closure.publicAgentId}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-bold uppercase text-gray-400">Shift</dt>
+              <dd className="font-mono text-gray-700">{closure.closureId}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-bold uppercase text-gray-400">Status</dt>
+              <dd>{closure.statusLabel}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-bold uppercase text-gray-400">Business date</dt>
+              <dd className="font-mono">
+                {closure.businessDate} · {closure.timeZone}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-bold uppercase text-gray-400">Location</dt>
+              <dd>{formatOwnerWorkShiftStoreBoothSnapshot(closure)}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-bold uppercase text-gray-400">Start</dt>
+              <dd className="font-mono">{formatOwnerWorkShiftClockTime(closure.startedAt)}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-bold uppercase text-gray-400">End</dt>
+              <dd className="font-mono">
+                {closure.endedAt ? formatOwnerWorkShiftClockTime(closure.endedAt) : '—'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-bold uppercase text-gray-400">Duration</dt>
+              <dd>
+                {formatOwnerWorkShiftAttendanceTime(
+                  closure.durationMs,
+                  closure.attendanceStatus
+                )}
+              </dd>
+            </div>
+          </dl>
+        )}
       </div>
     </div>
   );

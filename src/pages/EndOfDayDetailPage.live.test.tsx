@@ -5,12 +5,18 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 const mockGetByRef = vi.fn();
+const mockGetClosure = vi.fn();
 
 vi.mock('../services/mockAdminService', () => ({
   adminService: {
     getEndOfDayRecordByReference: (...args: unknown[]) =>
       mockGetByRef(...args),
   },
+}));
+
+vi.mock('../services/businessAdminEndOfDayService', () => ({
+  getBusinessAdminEndOfDayClosure: (...args: unknown[]) =>
+    mockGetClosure(...args),
 }));
 
 const authState = vi.hoisted(() => ({
@@ -73,36 +79,119 @@ describe('EndOfDayDetailPage live Owner', () => {
       ).toBeTruthy();
     });
     expect(mockGetByRef).not.toHaveBeenCalled();
+    expect(mockGetClosure).not.toHaveBeenCalled();
     expect(screen.queryByText(/^ZMW /)).toBeNull();
     expect(screen.queryByText('Cash Position')).toBeNull();
   });
 });
 
+const CLOSURE = {
+  closureId: 'TB-SHF-000801',
+  recordKind: 'agent_attendance_shift' as const,
+  attendanceStatus: 'completed_shift' as const,
+  statusLabel: 'Attendance ended',
+  businessId: 'TB-BIZ-009901',
+  businessDate: '2026-12-06',
+  timeZone: 'Africa/Lusaka' as const,
+  publicAgentId: 'TB-AGT-000801',
+  agentDisplayName: 'Detail Agent',
+  storeId: 'TB-STR-000001',
+  boothId: 'TB-BTH-000001',
+  storeName: 'Cairo Road',
+  boothName: 'Booth A',
+  servicePointName: null,
+  startedAt: '2026-12-06T05:45:00.000Z',
+  endedAt: '2026-12-06T14:10:00.000Z',
+  durationMs: 30_300_000,
+  expectedCash: 9000,
+};
+
 describe('EndOfDayDetailPage live Firebase Business Admin', () => {
-  it('shows unavailable on EOD detail aliases without mock cash facts', async () => {
+  beforeEach(() => {
     authState.currentUser = {
       role: 'business_admin',
       authSource: 'firebase',
       businessId: 'TB-BIZ-009901',
       businessName: 'Live Agency',
     };
-    renderDetail();
+  });
+
+  it('loads the route closureId directly and ignores financial fields', async () => {
+    mockGetClosure.mockResolvedValue({ closure: CLOSURE });
+    renderDetail(
+      '/business-owner/attendance-end-of-day/end-of-day/TB-SHF-000801'
+    );
     await waitFor(() => {
-      expect(
-        screen.getByRole('heading', { name: /^End-of-Day unavailable$/i })
-      ).toBeTruthy();
+      expect(mockGetClosure).toHaveBeenCalledWith('TB-SHF-000801');
     });
+    expect(screen.getByText('Detail Agent')).toBeTruthy();
+    expect(screen.getByText('TB-SHF-000801')).toBeTruthy();
+    expect(screen.getByText(/Agent attendance shift/i)).toBeTruthy();
+    expect(screen.getByText(/Cash reconciliation is unavailable/i)).toBeTruthy();
     expect(mockGetByRef).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Expected Cash/i)).toBeNull();
+    expect(screen.queryByText('9000')).toBeNull();
     expect(screen.queryByText(/^ZMW /)).toBeNull();
-    expect(screen.queryByText('Cash Position')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Approve/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
+  });
+
+  it('loads the same closureId again on a fresh mount', async () => {
+    mockGetClosure.mockResolvedValue({ closure: CLOSURE });
+    renderDetail(
+      '/business-owner/people/attendance/end-of-day/TB-SHF-000801'
+    );
+    await waitFor(() => expect(mockGetClosure).toHaveBeenCalledTimes(1));
+    cleanup();
+    renderDetail(
+      '/business-owner/people/attendance/end-of-day/TB-SHF-000801'
+    );
+    await waitFor(() => expect(mockGetClosure).toHaveBeenCalledTimes(2));
+    expect(mockGetClosure).toHaveBeenLastCalledWith('TB-SHF-000801');
+  });
+
+  it('shows not-found without another closure', async () => {
+    mockGetClosure.mockResolvedValueOnce({ closure: CLOSURE });
+    renderDetail(
+      '/business-owner/attendance-end-of-day/end-of-day/TB-SHF-000801'
+    );
+    await waitFor(() => expect(screen.getByText('Detail Agent')).toBeTruthy());
     cleanup();
 
-    renderDetail('/business-owner/people/attendance/end-of-day/TB-EOD-801');
-    await waitFor(() => {
-      expect(
-        screen.getByRole('heading', { name: /^End-of-Day unavailable$/i })
-      ).toBeTruthy();
+    mockGetClosure.mockRejectedValueOnce({
+      code: 'functions/not-found',
+      message: 'End-of-Day record was not found.',
     });
+    renderDetail(
+      '/business-owner/attendance-end-of-day/end-of-day/TB-SHF-000999'
+    );
+    await waitFor(() => {
+      expect(screen.getByText(/End-of-Day record was not found/i)).toBeTruthy();
+    });
+    expect(screen.queryByText('Detail Agent')).toBeNull();
+    expect(mockGetClosure).toHaveBeenLastCalledWith('TB-SHF-000999');
+  });
+
+  it('does not show a closure whose id does not match the route', async () => {
+    mockGetClosure.mockResolvedValue({
+      closure: { ...CLOSURE, closureId: 'TB-SHF-000802', agentDisplayName: 'Other Agent' },
+    });
+    renderDetail(
+      '/business-owner/attendance-end-of-day/end-of-day/TB-SHF-000801'
+    );
+    await waitFor(() => {
+      expect(screen.getByText(/End-of-Day record was not found/i)).toBeTruthy();
+    });
+    expect(screen.queryByText('Other Agent')).toBeNull();
+    expect(screen.queryByText('Detail Agent')).toBeNull();
+  });
+
+  it('does not call the closure read for a non-shift reference', async () => {
+    renderDetail();
+    await waitFor(() => {
+      expect(screen.getByText(/End-of-Day record was not found/i)).toBeTruthy();
+    });
+    expect(mockGetClosure).not.toHaveBeenCalled();
     expect(mockGetByRef).not.toHaveBeenCalled();
   });
 });
@@ -137,6 +226,7 @@ describe('EndOfDayDetailPage demo preservation', () => {
     await waitFor(() => {
       expect(mockGetByRef).toHaveBeenCalled();
     });
+    expect(mockGetClosure).not.toHaveBeenCalled();
     expect(screen.getByText('Demo Agent')).toBeTruthy();
     expect(screen.getByText(/Expected Cash/i)).toBeTruthy();
   });

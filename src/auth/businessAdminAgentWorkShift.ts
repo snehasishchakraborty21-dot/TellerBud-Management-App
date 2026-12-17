@@ -173,4 +173,4 @@ export const LIVE_BA_ATTENDANCE_HONESTY_NOTICE =
   'Attendance is an Agent-recorded shift. An open shift is not online presence or current booth. An ended shift is not financial reconciliation.';
 
 export const LIVE_BA_EOD_UNAVAILABLE_NOTICE =
-  'Cash End-of-Day reconciliation is not available for Business Admin. Live Attendance shows Agent-recorded shifts only — not expected cash, declared cash/float, variance, check-in, Start/End, or export controls.';
+  'Cash reconciliation is unavailable until the declaration contract exists.';
