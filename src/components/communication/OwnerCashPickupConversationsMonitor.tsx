@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertCircle,
   ChevronLeft,
@@ -22,8 +23,7 @@ import type { BusinessOwnerCashPickupConversationView } from '../../types/busine
 import { DEFAULT_OWNER_CASH_PICKUP_CHAT_PAGE_SIZE } from '../../types/businessOwnerCashPickupChat';
 
 /**
- * Live Firebase Owner Cash Pickup conversation directory (metadata only).
- * Rows are read-only: Assigned Cash Pickup has no requestId deep-link route.
+ * Live Firebase Owner Cash Pickup conversation directory.
  */
 export const OwnerCashPickupConversationsMonitor: React.FC = () => {
   const [conversations, setConversations] = useState<
@@ -190,12 +190,13 @@ export const OwnerCashPickupConversationsMonitor: React.FC = () => {
                 conversations.map((row) => (
                   <tr key={row.conversationId} className="hover:bg-gray-50/60">
                     <td className="py-3 px-3.5">
-                      <div className="font-mono text-[11px] text-[#0D93AA]">
+                      <Link
+                        to={`/business-owner/communication/chat-report/${encodeURIComponent(row.requestId)}`}
+                        className="font-mono text-[11px] text-[#0D93AA] underline"
+                        aria-label={`View messages for ${row.requestId}`}
+                      >
                         {row.requestId}
-                      </div>
-                      <div className="text-[10px] text-gray-400 mt-0.5">
-                        Metadata only
-                      </div>
+                      </Link>
                     </td>
                     <td className="py-3 px-3.5">
                       {ownerCashPickupConversationStatusLabel(row.status)}

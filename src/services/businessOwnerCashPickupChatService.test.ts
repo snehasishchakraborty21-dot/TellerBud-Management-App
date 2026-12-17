@@ -35,7 +35,10 @@ vi.mock('../lib/firebase', () => ({
   isFirebaseClientConfigured: () => mockIsFirebaseClientConfigured(),
 }));
 
-import { listBusinessOwnerCashPickupConversationsPage } from './businessOwnerCashPickupChatService';
+import {
+  listBusinessOwnerCashPickupConversationsPage,
+  listBusinessOwnerCashPickupChatMessagesPage,
+} from './businessOwnerCashPickupChatService';
 
 const CONVERSATION = {
   conversationId: 'cash_pickup:TB-CPR-000001',
@@ -97,5 +100,26 @@ describe('businessOwnerCashPickupChatService callable contracts', () => {
       { kind: 'unauthenticated' }
     );
     expect(mockHttpsCallable).not.toHaveBeenCalled();
+  });
+
+  it('reads only the request transcript and drops unexpected fields', async () => {
+    mockCallable.mockResolvedValue({ data: {
+      requestId: 'TB-CPR-000001',
+      messages: [{ messageId: 'm-1', senderRole: 'agent', text: 'Ready',
+        createdAt: '2026-12-17T02:00:00Z', clientMessageId: 'private', phone: '+260000000000' }],
+      nextPageToken: 'next',
+    } });
+    const page = await listBusinessOwnerCashPickupChatMessagesPage({
+      requestId: 'TB-CPR-000001', pageSize: 1, pageToken: 'previous',
+    });
+    expect(mockHttpsCallable).toHaveBeenCalledWith(
+      expect.anything(), 'listBusinessOwnerCashPickupChatMessages'
+    );
+    expect(mockCallable).toHaveBeenCalledWith({
+      requestId: 'TB-CPR-000001', pageSize: 1, pageToken: 'previous',
+    });
+    expect(page.messages).toEqual([{ messageId: 'm-1', senderRole: 'agent',
+      text: 'Ready', createdAt: '2026-12-17T02:00:00Z' }]);
+    expect(page.nextPageToken).toBe('next');
   });
 });

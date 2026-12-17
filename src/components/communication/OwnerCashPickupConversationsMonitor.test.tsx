@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import React from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   cleanup,
@@ -17,6 +18,10 @@ vi.mock('../../services/businessOwnerCashPickupChatService', () => ({
 }));
 
 import { OwnerCashPickupConversationsMonitor } from './OwnerCashPickupConversationsMonitor';
+
+function renderMonitor() {
+  return render(<MemoryRouter><OwnerCashPickupConversationsMonitor /></MemoryRouter>);
+}
 
 const ASSIGNED_ROW = {
   conversationId: 'cash_pickup:TB-CPR-000001',
@@ -62,14 +67,16 @@ beforeEach(() => {
 
 describe('OwnerCashPickupConversationsMonitor', () => {
   it('loads metadata directory with assignment sort note and no fake KPIs/export', async () => {
-    render(<OwnerCashPickupConversationsMonitor />);
+    renderMonitor();
     await waitFor(() => {
       expect(screen.getByText('TB-CPR-000001')).toBeTruthy();
     });
     expect(screen.getByText('Cash Pickup Conversations')).toBeTruthy();
     expect(
-      screen.getByText(/message transcripts are not available/i)
+      screen.getByText(/Open a request to read its messages/i)
     ).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'View messages for TB-CPR-000001' })
+      .getAttribute('href')).toBe('/business-owner/communication/chat-report/TB-CPR-000001');
     expect(screen.getByText(/Sorted by assignment time/i)).toBeTruthy();
     expect(screen.getByText('Completed')).toBeTruthy();
     expect(screen.getAllByText(/Cairo Road · Counter 1/i).length).toBeGreaterThan(0);
@@ -89,7 +96,7 @@ describe('OwnerCashPickupConversationsMonitor', () => {
       nextPageToken: 'scan-continue',
       parentScanCapped: true,
     });
-    render(<OwnerCashPickupConversationsMonitor />);
+    renderMonitor();
     await waitFor(() => {
       expect(
         screen.getByText(/No qualifying conversations on this page/i)
@@ -107,7 +114,7 @@ describe('OwnerCashPickupConversationsMonitor', () => {
   });
 
   it('paginates with stable page tokens', async () => {
-    render(<OwnerCashPickupConversationsMonitor />);
+    renderMonitor();
     await waitFor(() => expect(screen.getByText('TB-CPR-000001')).toBeTruthy());
 
     mockListPage.mockResolvedValue({
