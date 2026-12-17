@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - codex/portal-ui-cleanup
+      - codex/owner-chat-transcript-ui
   workflow_dispatch:
 
 jobs:
