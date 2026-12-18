@@ -16,6 +16,7 @@ import {
 } from '../../auth/adminCustomers';
 import { getAdminCustomer } from '../../services/adminCustomersService';
 import type { AdminCustomerListItem } from '../../types/adminCustomers';
+import { LiveAdminCustomerWalletSection } from './LiveAdminCustomerWalletSection';
 
 function FlagRow({ label, value, hint }: { label: string; value: boolean; hint: string }) {
   return (
@@ -46,10 +47,6 @@ function Fact({ label, value }: { label: string; value: string }) {
 
 const UNSUPPORTED_SECTIONS = [
   {
-    title: 'Wallet',
-    body: 'Wallet balances, holds, and ledger history are not part of the Customer directory allowlist. Use Credit Customer Wallet for live phone lookup and credit only.',
-  },
-  {
     title: 'Requests',
     body: 'Customer request history is not available on this directory view.',
   },
@@ -72,7 +69,7 @@ const UNSUPPORTED_SECTIONS = [
 ] as const;
 
 /**
- * Live Super Admin Customer detail — getAdminCustomer only.
+ * Live Super Admin Customer detail — getAdminCustomer plus read-only wallet.
  * Never substitutes a list row or mock Customer.
  */
 export const LiveAdminCustomerDetail: React.FC = () => {
@@ -352,6 +349,11 @@ export const LiveAdminCustomerDetail: React.FC = () => {
           hint="Indicates security questions were saved. Answers are never shown."
         />
       </section>
+
+      <LiveAdminCustomerWalletSection
+        customerId={(id || '').trim()}
+        sessionKey={sessionKey}
+      />
 
       <section className="space-y-3">
         <h2 className="text-sm font-bold text-slate-900">

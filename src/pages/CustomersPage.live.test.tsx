@@ -30,6 +30,8 @@ const mockDirectorySummary = vi.fn();
 const mockDirectorySearch = vi.fn();
 const mockLookup = vi.fn();
 const mockCredit = vi.fn();
+const mockWalletSummary = vi.fn();
+const mockWalletActivity = vi.fn();
 
 vi.mock('../services/adminCustomersService', () => ({
   listAdminCustomersPage: (...args: unknown[]) => mockListPage(...args),
@@ -60,6 +62,13 @@ vi.mock('../services/walletCreditService', () => ({
     lookupCustomerForWalletCredit: (...args: unknown[]) => mockLookup(...args),
     creditCustomerWallet: (...args: unknown[]) => mockCredit(...args),
   },
+}));
+
+vi.mock('../services/adminCustomerWalletService', () => ({
+  getAdminCustomerWalletSummary: (...args: unknown[]) =>
+    mockWalletSummary(...args),
+  listAdminCustomerWalletActivity: (...args: unknown[]) =>
+    mockWalletActivity(...args),
 }));
 
 import { CustomersPage } from './CustomersPage';
@@ -170,6 +179,19 @@ describe('CustomersPage live Firebase Super Admin', () => {
 
   it('loads live detail via getAdminCustomer and marks unsupported tabs unavailable', async () => {
     mockGetCustomer.mockResolvedValue({ customer: liveCustomer });
+    mockWalletSummary.mockResolvedValue({
+      customerId: 'uid-cus-001',
+      walletProvisioningState: 'not_provisioned',
+      wallet: null,
+    });
+    mockWalletActivity.mockResolvedValue({
+      customerId: 'uid-cus-001',
+      walletProvisioningState: 'not_provisioned',
+      activityStatus: 'ok',
+      includesTestData: false,
+      entries: [],
+      nextPageToken: null,
+    });
     renderProfile('/super-admin/people/customers/uid-cus-001');
     await waitFor(() => {
       expect(
@@ -178,7 +200,9 @@ describe('CustomersPage live Firebase Super Admin', () => {
     });
     expect(mockGetCustomer).toHaveBeenCalledWith('uid-cus-001');
     expect(screen.getByText(/Registration step flags/i)).toBeTruthy();
-    expect(screen.getByText(/Wallet unavailable/i)).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByText('Wallet is not provisioned.')).toBeTruthy();
+    });
     expect(screen.getByText(/Identity documents unavailable/i)).toBeTruthy();
     expect(screen.getByText(/Account actions unavailable/i)).toBeTruthy();
     expect(screen.queryByText(/Suspend/i)).toBeNull();
