@@ -178,7 +178,7 @@ describe('live Business Owner Cash Pickup navigation', () => {
     ).toBe('Agents');
   });
 
-  it('labels Attendance live for Firebase Business Admin (EOD remains unavailable in-page)', () => {
+  it('labels Attendance & End-of-Day live for Firebase Business Admin', () => {
     const baNav = getNavigationConfigForRole(
       'business_admin',
       false,
@@ -187,7 +187,8 @@ describe('live Business Owner Cash Pickup navigation', () => {
     const attendance = baNav
       .flatMap((g) => g.items)
       .find((i) => i.id === 'attendance-end-of-day');
-    expect(attendance?.label).toBe('Attendance');
+    expect(attendance?.label).toBe('Attendance & End-of-Day');
+    expect(attendance?.path).toBe('/business-owner/people/attendance');
     expect(attendance?.badge).toBeUndefined();
 
     const demoBa = getNavigationConfigForRole(

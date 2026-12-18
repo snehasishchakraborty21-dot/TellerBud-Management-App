@@ -18,6 +18,8 @@ const mockGetBusinessWallet = vi.fn();
 const mockGetMobileMoney = vi.fn();
 const mockGetBusinessProfile = vi.fn();
 const mockBaDashboardSummary = vi.fn();
+const mockOwnerDeclarations = vi.fn();
+const mockAdminDeclarations = vi.fn();
 
 vi.mock('../services/businessOwnerCashFloatService', () => ({
   listAllBusinessOwnerCashFloatRequests: (...args: unknown[]) =>
@@ -32,6 +34,16 @@ vi.mock('../services/businessOwnerAgentWorkShiftService', () => ({
 vi.mock('../services/businessAdminDashboardSummaryService', () => ({
   getBusinessAdminDashboardSummary: (...args: unknown[]) =>
     mockBaDashboardSummary(...args),
+}));
+
+vi.mock('../services/businessOwnerEndOfDayDeclarationService', () => ({
+  listBusinessOwnerEndOfDayDeclarationsPage: (...args: unknown[]) =>
+    mockOwnerDeclarations(...args),
+}));
+
+vi.mock('../services/businessAdminEndOfDayDeclarationService', () => ({
+  listBusinessAdminEndOfDayDeclarationsPage: (...args: unknown[]) =>
+    mockAdminDeclarations(...args),
 }));
 
 vi.mock('../services/mockAdminService', () => ({
@@ -173,6 +185,18 @@ beforeEach(() => {
   });
   mockListAllShifts.mockResolvedValue({ items: [], summary: { open: 0 } });
   mockBaDashboardSummary.mockResolvedValue({ summary: BA_SUMMARY });
+  mockOwnerDeclarations.mockResolvedValue({
+    businessDate: '2026-12-06',
+    timeZone: 'Africa/Lusaka',
+    declarations: [],
+    nextPageToken: null,
+  });
+  mockAdminDeclarations.mockResolvedValue({
+    businessDate: '2026-12-06',
+    timeZone: 'Africa/Lusaka',
+    declarations: [],
+    nextPageToken: null,
+  });
 });
 
 describe('BusinessOwnerDashboardPage live Firebase Owner', () => {
@@ -181,6 +205,15 @@ describe('BusinessOwnerDashboardPage live Firebase Owner', () => {
     await waitFor(() => expect(mockListAllCashFloat).toHaveBeenCalled());
     expect(mockBaDashboardSummary).not.toHaveBeenCalled();
     expect(mockGetCashFloatRequests).not.toHaveBeenCalled();
+    await waitFor(() => expect(mockOwnerDeclarations).toHaveBeenCalled());
+    expect(mockAdminDeclarations).not.toHaveBeenCalled();
+    expect(mockOwnerDeclarations).toHaveBeenCalledWith({
+      businessDate: '2026-12-06',
+      status: 'submitted',
+      pageSize: 5,
+    });
+    expect(screen.getByText('Declarations awaiting review')).toBeTruthy();
+    expect(screen.queryByText(/reconcil/i)).toBeNull();
   });
 
   it('shows session Active badge derived from authenticated session', async () => {
@@ -214,6 +247,15 @@ describe('BusinessOwnerDashboardPage live Firebase Business Admin', () => {
     expect(mockGetBusinessWallet).not.toHaveBeenCalled();
     expect(mockGetMobileMoney).not.toHaveBeenCalled();
     expect(mockGetBusinessProfile).not.toHaveBeenCalled();
+    await waitFor(() => expect(mockAdminDeclarations).toHaveBeenCalled());
+    expect(mockOwnerDeclarations).not.toHaveBeenCalled();
+    expect(mockAdminDeclarations).toHaveBeenCalledWith({
+      businessDate: '2026-12-06',
+      status: 'submitted',
+      pageSize: 5,
+    });
+    expect(screen.getByText('Declarations awaiting review')).toBeTruthy();
+    expect(screen.queryByText(/reconcil/i)).toBeNull();
 
     expect(screen.getByText('Open attendance shifts')).toBeTruthy();
     expect(screen.getByText('Agent-assigned requests')).toBeTruthy();
@@ -313,10 +355,45 @@ describe('BusinessOwnerDashboardPage demo isolation', () => {
     });
     expect(mockListAllCashFloat).not.toHaveBeenCalled();
     expect(mockBaDashboardSummary).not.toHaveBeenCalled();
+    expect(mockOwnerDeclarations).not.toHaveBeenCalled();
+    expect(mockAdminDeclarations).not.toHaveBeenCalled();
+    expect(screen.queryByText('Declarations awaiting review')).toBeNull();
     expect(screen.getByText('Agents Logged In')).toBeTruthy();
     expect(screen.getAllByText(/ZMW 145,900/i).length).toBeGreaterThan(0);
     expect(
       screen.getByText(/3 Agents have not submitted End-of-Day reports/i)
     ).toBeTruthy();
+  });
+
+  it('keeps prototype figures for local demo Business Admins', async () => {
+    authState.currentUser = {
+      role: 'business_admin',
+      authSource: 'local',
+      businessId: 'BIZ-LUS-001',
+      businessName: 'Demo Agency',
+      accountStatus: 'Active',
+      uid: 'demo-ba',
+    };
+    mockGetBusinessProfile.mockResolvedValue({
+      businessName: 'Demo Agency',
+      logoUrl: null,
+    });
+    mockGetCashFloatRequests.mockResolvedValue({
+      items: [],
+      summary: { pendingReview: 2, approved: 1 },
+    });
+    mockGetAttendanceRecords.mockResolvedValue({ items: [], metrics: {} });
+    mockGetBusinessWallet.mockResolvedValue({ availableBalance: 145900 });
+    mockGetMobileMoney.mockResolvedValue({ items: [] });
+
+    renderPage();
+    await waitFor(() => {
+      expect(mockGetCashFloatRequests).toHaveBeenCalled();
+    });
+    expect(mockBaDashboardSummary).not.toHaveBeenCalled();
+    expect(mockOwnerDeclarations).not.toHaveBeenCalled();
+    expect(mockAdminDeclarations).not.toHaveBeenCalled();
+    expect(screen.queryByText('Declarations awaiting review')).toBeNull();
+    expect(screen.getAllByText(/ZMW 145,900/i).length).toBeGreaterThan(0);
   });
 });

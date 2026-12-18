@@ -35,6 +35,8 @@ import { AGENT_WORK_SHIFT_STATUS_OPEN } from '../types/businessOwnerAgentWorkShi
 import { MonthlyRevenueOverviewChart } from '../components/dashboard/MonthlyRevenueOverviewChart';
 import { MobileMoneyTransactionMatrix } from '../components/dashboard/MobileMoneyTransactionMatrix';
 import { BusinessAdminDashboardSummaryPanel } from '../components/dashboard/BusinessAdminDashboardSummaryPanel';
+import { LiveDashboardDeclarationsAwaitingReview } from '../components/dashboard/LiveDashboardDeclarationsAwaitingReview';
+import { listBusinessOwnerEndOfDayDeclarationsPage } from '../services/businessOwnerEndOfDayDeclarationService';
 
 interface BusinessMetricCardProps {
   label: string;
@@ -484,6 +486,12 @@ export const BusinessOwnerDashboardPage: React.FC = () => {
             )}
           </div>
 
+          <LiveDashboardDeclarationsAwaitingReview
+            businessDate={selectedDate}
+            sessionKey={`business_owner|${sessionKey}`}
+            listPage={listBusinessOwnerEndOfDayDeclarationsPage}
+          />
+
           <div className="grid grid-cols-1 gap-6 items-start">
             <div className="bg-white border border-gray-100 rounded-xl p-5 shadow-xs flex flex-col min-h-0">
               <div className="flex items-center justify-between pb-3 border-b border-gray-100 shrink-0">
@@ -646,6 +654,7 @@ export const BusinessOwnerDashboardPage: React.FC = () => {
           sessionBusinessName={currentUser?.businessName}
           sessionBusinessId={currentUser?.businessId}
           sessionAccountStatus={currentUser?.accountStatus}
+          selectedDate={selectedDate}
         />
       </div>
     );

@@ -16,6 +16,8 @@ import {
   mapBusinessAdminDashboardSummaryError,
 } from '../../auth/businessAdminDashboardSummary';
 import { getBusinessAdminDashboardSummary } from '../../services/businessAdminDashboardSummaryService';
+import { listBusinessAdminEndOfDayDeclarationsPage } from '../../services/businessAdminEndOfDayDeclarationService';
+import { LiveDashboardDeclarationsAwaitingReview } from './LiveDashboardDeclarationsAwaitingReview';
 import type {
   BusinessAdminDashboardSummary,
   DashboardCount,
@@ -27,6 +29,7 @@ export interface BusinessAdminDashboardSummaryPanelProps {
   sessionBusinessName?: string | null;
   sessionBusinessId?: string | null;
   sessionAccountStatus?: string | null;
+  selectedDate: string;
 }
 
 interface SummaryMetricCardProps {
@@ -133,6 +136,7 @@ export const BusinessAdminDashboardSummaryPanel: React.FC<
   sessionBusinessName,
   sessionBusinessId,
   sessionAccountStatus,
+  selectedDate,
 }) => {
   const navigate = useNavigate();
   const [summary, setSummary] = useState<BusinessAdminDashboardSummary | null>(
@@ -204,38 +208,52 @@ export const BusinessAdminDashboardSummaryPanel: React.FC<
   const accountStatus =
     sessionAccountStatus?.trim() || summary?.accountStatus?.trim() || null;
 
+  const declarationsSection = (
+    <LiveDashboardDeclarationsAwaitingReview
+      businessDate={selectedDate}
+      sessionKey={sessionKey}
+      listPage={listBusinessAdminEndOfDayDeclarationsPage}
+    />
+  );
+
   if (loading && !summary) {
     return (
-      <div className="bg-white rounded-xl border border-gray-100 p-10 text-center max-w-7xl mx-auto">
-        <div className="inline-block animate-spin rounded-full h-8 w-8 border-3 border-gray-200 border-t-[#0D93AA]" />
-        <p className="mt-3 text-xs text-gray-500 font-medium">
-          Loading Business Admin dashboard…
-        </p>
+      <div className="px-4 sm:px-6 lg:px-8 pt-3 pb-6 space-y-6 max-w-7xl mx-auto">
+        <div className="bg-white rounded-xl border border-gray-100 p-10 text-center">
+          <div className="inline-block animate-spin rounded-full h-8 w-8 border-3 border-gray-200 border-t-[#0D93AA]" />
+          <p className="mt-3 text-xs text-gray-500 font-medium">
+            Loading Business Admin dashboard…
+          </p>
+        </div>
+        {declarationsSection}
       </div>
     );
   }
 
   if (!summary) {
     return (
-      <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-4 max-w-xl mx-auto">
-        <h1 className="text-base font-bold text-[#102025]">
-          Dashboard summary unavailable
-        </h1>
-        <p className="text-xs text-gray-500 leading-relaxed">
-          {error ||
-            'Dashboard summary could not be loaded for this Business Admin session.'}
-        </p>
-        <button
-          type="button"
-          onClick={() => void loadSummary()}
-          disabled={isRefreshing || loading}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA] cursor-pointer"
-        >
-          <RefreshCw
-            className={`w-3.5 h-3.5 ${isRefreshing || loading ? 'animate-spin' : ''}`}
-          />
-          Retry
-        </button>
+      <div className="px-4 sm:px-6 lg:px-8 pt-3 pb-6 space-y-6 max-w-7xl mx-auto">
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-4 max-w-xl mx-auto">
+          <h1 className="text-base font-bold text-[#102025]">
+            Dashboard summary unavailable
+          </h1>
+          <p className="text-xs text-gray-500 leading-relaxed">
+            {error ||
+              'Dashboard summary could not be loaded for this Business Admin session.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => void loadSummary()}
+            disabled={isRefreshing || loading}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA] cursor-pointer"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${isRefreshing || loading ? 'animate-spin' : ''}`}
+            />
+            Retry
+          </button>
+        </div>
+        {declarationsSection}
       </div>
     );
   }
@@ -292,6 +310,8 @@ export const BusinessAdminDashboardSummaryPanel: React.FC<
             </p>
           </div>
         )}
+
+        {declarationsSection}
 
         <section className="space-y-3">
           <h3 className="text-sm font-bold text-[#102025]">Attendance</h3>

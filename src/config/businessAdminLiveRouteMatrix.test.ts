@@ -70,7 +70,7 @@ const LIVE_BA_ROUTE_MATRIX: Array<{
     status: 'Live',
     contractOrMissing:
       'listBusinessAdminAgentWorkShifts / getBusinessAdminAgentWorkShift (EOD tab remains unavailable)',
-    expectedLabel: 'Attendance',
+    expectedLabel: 'Attendance & End-of-Day',
   },
   {
     id: 'business-profile',

@@ -11,9 +11,15 @@ import {
 import { MemoryRouter } from 'react-router-dom';
 
 const mockGet = vi.fn();
+const mockListDeclarations = vi.fn();
 
 vi.mock('../../services/businessAdminDashboardSummaryService', () => ({
   getBusinessAdminDashboardSummary: (...args: unknown[]) => mockGet(...args),
+}));
+
+vi.mock('../../services/businessAdminEndOfDayDeclarationService', () => ({
+  listBusinessAdminEndOfDayDeclarationsPage: (...args: unknown[]) =>
+    mockListDeclarations(...args),
 }));
 
 import { BusinessAdminDashboardSummaryPanel } from './BusinessAdminDashboardSummaryPanel';
@@ -59,6 +65,7 @@ function renderPanel(
         sessionBusinessName={sessionBusinessName}
         sessionBusinessId="TB-BIZ-000001"
         sessionAccountStatus="Active"
+        selectedDate="2026-12-06"
       />
     </MemoryRouter>
   );
@@ -71,6 +78,12 @@ afterEach(() => {
 
 beforeEach(() => {
   mockGet.mockResolvedValue({ summary: COMPLETE });
+  mockListDeclarations.mockResolvedValue({
+    businessDate: '2026-12-06',
+    timeZone: 'Africa/Lusaka',
+    declarations: [],
+    nextPageToken: null,
+  });
 });
 
 describe('BusinessAdminDashboardSummaryPanel', () => {
@@ -80,6 +93,14 @@ describe('BusinessAdminDashboardSummaryPanel', () => {
       expect(screen.getByText('Cairo Road Agency')).toBeTruthy();
     });
     expect(mockGet).toHaveBeenCalled();
+    await waitFor(() => expect(mockListDeclarations).toHaveBeenCalled());
+    expect(mockListDeclarations).toHaveBeenCalledWith({
+      businessDate: '2026-12-06',
+      status: 'submitted',
+      pageSize: 5,
+    });
+    expect(screen.getByText('Declarations awaiting review')).toBeTruthy();
+    expect(screen.queryByText(/reconcil/i)).toBeNull();
     expect(screen.getByText('Registered Agents')).toBeTruthy();
     expect(screen.queryByText('Online Agents')).toBeTruthy();
     expect(screen.getByText('Open attendance shifts')).toBeTruthy();
@@ -165,6 +186,7 @@ describe('BusinessAdminDashboardSummaryPanel', () => {
           sessionKey="session-a"
           sessionBusinessName="Session A Agency"
           sessionBusinessId="TB-BIZ-000001"
+          selectedDate="2026-12-06"
         />
       </MemoryRouter>
     );
@@ -181,6 +203,7 @@ describe('BusinessAdminDashboardSummaryPanel', () => {
           sessionKey="session-b"
           sessionBusinessName="Session B Agency"
           sessionBusinessId="TB-BIZ-000099"
+          selectedDate="2026-12-06"
         />
       </MemoryRouter>
     );

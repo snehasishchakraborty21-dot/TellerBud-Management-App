@@ -575,7 +575,7 @@ export function getNavigationConfigForRole(
           if (item.id === 'attendance-end-of-day') {
             return {
               ...item,
-              label: 'Attendance',
+              label: 'Attendance & End-of-Day',
               badge: undefined,
             };
           }

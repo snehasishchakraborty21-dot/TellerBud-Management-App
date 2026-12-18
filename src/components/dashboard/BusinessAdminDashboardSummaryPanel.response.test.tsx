@@ -16,6 +16,15 @@ vi.mock('../../lib/firebase', () => ({
   getFirebaseAuth: () => ({ currentUser: { uid: 'ba-uid' } }),
 }));
 
+vi.mock('../../services/businessAdminEndOfDayDeclarationService', () => ({
+  listBusinessAdminEndOfDayDeclarationsPage: async () => ({
+    businessDate: '2026-12-06',
+    timeZone: 'Africa/Lusaka',
+    declarations: [],
+    nextPageToken: null,
+  }),
+}));
+
 import { BusinessAdminDashboardSummaryPanel } from './BusinessAdminDashboardSummaryPanel';
 
 function complete(count: number) {
@@ -41,6 +50,7 @@ function renderPanel() {
         sessionBusinessName="TEST Step27I9 Device Business"
         sessionBusinessId="TB-BIZ-279101"
         sessionAccountStatus="Active"
+        selectedDate="2026-12-06"
       />
     </MemoryRouter>
   );
