@@ -66,9 +66,16 @@ beforeEach(() => {
   mockGetSummary.mockResolvedValue({ summary: baseSummary });
 });
 
+function expectLivePageUsesFullWidth(container: HTMLElement) {
+  const root = container.firstElementChild as HTMLElement | null;
+  expect(root).toBeTruthy();
+  expect(root?.className).toMatch(/\bw-full\b/);
+  expect(root?.className).not.toMatch(/max-w-|mx-auto/);
+}
+
 describe('LiveAdminDashboardSummary presentation (24N)', () => {
   it('renders live metrics as compact cards and route links', async () => {
-    render(
+    const view = render(
       <MemoryRouter>
         <LiveAdminDashboardSummary />
       </MemoryRouter>
@@ -79,6 +86,8 @@ describe('LiveAdminDashboardSummary presentation (24N)', () => {
         screen.getByTestId('live-sa-metric-Active businesses')
       ).toBeTruthy();
     });
+    expectLivePageUsesFullWidth(view.container);
+    expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeTruthy();
 
     expect(
       within(screen.getByTestId('live-sa-metric-Active businesses')).getByText(
@@ -133,7 +142,7 @@ describe('LiveAdminDashboardSummary presentation (24N)', () => {
     expect(within(awaiting).queryByText('0')).toBeNull();
   });
 
-  it('keeps source definitions inside About these figures disclosure', async () => {
+  it('keeps status notes and unavailable reasons inside About these figures', async () => {
     render(
       <MemoryRouter>
         <LiveAdminDashboardSummary />
@@ -150,8 +159,11 @@ describe('LiveAdminDashboardSummary presentation (24N)', () => {
     fireEvent.click(
       screen.getByRole('button', { name: /About these figures/i })
     );
-    expect(screen.getByText('eq Active')).toBeTruthy();
+    expect(screen.queryByText('eq Active')).toBeNull();
     expect(screen.getByText(/No attention rule/i)).toBeTruthy();
+    expect(
+      screen.getByText(/not a “requires attention” decision/i)
+    ).toBeTruthy();
   });
 
   it('lists unsupported metrics under Not available yet', async () => {

@@ -486,14 +486,13 @@ export const ProvincesCitiesPage: React.FC = () => {
     !canonicalOperatingProvince(editingCity?.province || '');
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Provinces &amp; Cities</h1>
-          <p className="text-xs text-slate-500 mt-1 max-w-xl">
-            Configure Zambia operating cities for website Business Onboarding and
-            organization location pickers. Active cities appear in the public
-            picker; inactive cities remain here for Super Admin review.
+          <h1 className="text-base font-bold text-[#102025]">Provinces &amp; Cities</h1>
+          <p className="text-[11px] text-slate-500 mt-1">
+            Active cities appear in the public picker. Inactive cities remain
+            here for Super Admin review.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -519,7 +518,7 @@ export const ProvincesCitiesPage: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+        <div className="rounded-xl border border-gray-100 bg-white p-4 shadow-sm">
           <div className="text-[11px] text-slate-500 font-medium">
             Loaded cities
           </div>
@@ -534,7 +533,7 @@ export const ProvincesCitiesPage: React.FC = () => {
             )}
           </div>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+        <div className="rounded-xl border border-gray-100 bg-white p-4 shadow-sm">
           <div className="text-[11px] text-slate-500 font-medium">
             Active in loaded cities
           </div>
@@ -549,7 +548,7 @@ export const ProvincesCitiesPage: React.FC = () => {
             )}
           </div>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+        <div className="rounded-xl border border-gray-100 bg-white p-4 shadow-sm">
           <div className="text-[11px] text-slate-500 font-medium">
             Inactive in loaded cities
           </div>
@@ -566,7 +565,7 @@ export const ProvincesCitiesPage: React.FC = () => {
         </div>
       </div>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-3.5 flex flex-col sm:flex-row gap-2.5 sm:items-center">
+      <div className="bg-white border border-gray-100 rounded-xl p-2.5 sm:p-3 shadow-sm flex flex-col sm:flex-row gap-2.5 sm:items-center">
         <div className="relative flex-1">
           <Search
             size={14}
@@ -626,7 +625,6 @@ export const ProvincesCitiesPage: React.FC = () => {
         <p className="text-[11px] text-slate-500">
           Showing {filteredCities.length} of {cities.length} loaded cities.
           Search, status, and province filters apply only to this loaded set.
-          This screen shows the full loaded list and does not page it separately.
         </p>
       )}
 
@@ -655,7 +653,7 @@ export const ProvincesCitiesPage: React.FC = () => {
         </div>
       )}
 
-      <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+      <div className="bg-white border border-gray-100 rounded-xl shadow-sm overflow-hidden">
         {isLoading ? (
           <div className="py-16 text-center space-y-3">
             <div className="inline-block animate-spin w-6 h-6 border-2 border-[#0D93AA] border-t-transparent rounded-full" />
@@ -666,7 +664,7 @@ export const ProvincesCitiesPage: React.FC = () => {
             <p className="text-sm font-semibold text-rose-800">
               Could not load operating cities
             </p>
-            <p className="text-xs text-rose-700 max-w-md mx-auto">{loadError}</p>
+            <p className="text-xs text-rose-700">{loadError}</p>
             <button
               type="button"
               onClick={() => void loadCities()}
@@ -682,10 +680,10 @@ export const ProvincesCitiesPage: React.FC = () => {
             <div className="font-semibold text-slate-800 text-sm">
               No operating cities configured yet
             </div>
-            <p className="text-xs text-slate-500 max-w-md mx-auto">
+            <p className="text-xs text-slate-500">
               The operating cities master collection is empty. No cities were
-              added automatically. Add a city only when you intend to store it.
-              Until then, public city pickers stay empty.
+              added automatically. Public city pickers stay empty until a city is
+              stored.
             </p>
             <button
               type="button"

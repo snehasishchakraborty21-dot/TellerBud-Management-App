@@ -1557,15 +1557,25 @@ export const AdminDeviceAllocationPage: React.FC = () => {
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-4 max-w-7xl mx-auto pb-6 sm:pb-8 w-full">
-      {/* 1. Breadcrumb and Action Row */}
+    <div
+      className={
+        liveSuperAdmin
+          ? 'p-4 sm:p-6 lg:p-8 space-y-4 pb-6 sm:pb-8 w-full'
+          : 'p-4 sm:p-6 lg:p-8 space-y-4 max-w-7xl mx-auto pb-6 sm:pb-8 w-full'
+      }
+    >
+      {/* 1. Header and Action Row */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#0D93AA]">
-          <Cpu className="w-3.5 h-3.5" />
-          <span>Platform Configuration</span>
-          <span className="text-gray-300">/</span>
-          <span className="text-gray-500">Global Device Repository</span>
-        </div>
+        {liveSuperAdmin ? (
+          <h1 className="text-base font-bold text-[#102025]">Devices</h1>
+        ) : (
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#0D93AA]">
+            <Cpu className="w-3.5 h-3.5" />
+            <span>Platform Configuration</span>
+            <span className="text-gray-300">/</span>
+            <span className="text-gray-500">Global Device Repository</span>
+          </div>
+        )}
 
         {hasAdminPermission && (
           <div className="flex flex-wrap items-center gap-2">

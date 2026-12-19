@@ -151,8 +151,14 @@ describe('Admin Device Allocation display states', () => {
   });
 
   it('shows every backend status with its actual label', async () => {
-    render(<AdminDeviceAllocationPage />);
+    const view = render(<AdminDeviceAllocationPage />);
     expect(await screen.findByText('Assigned Terminal')).toBeTruthy();
+    const root = view.container.firstElementChild as HTMLElement | null;
+    expect(root).toBeTruthy();
+    expect(root?.className).toMatch(/\bw-full\b/);
+    expect(root?.className).not.toMatch(/max-w-|mx-auto/);
+    expect(screen.getByRole('heading', { name: 'Devices' })).toBeTruthy();
+    expect(screen.queryByText('Platform Configuration')).toBeNull();
 
     expect(within(rowFor('Assigned Terminal')).getByText('Assigned')).toBeTruthy();
     expect(within(rowFor('Allocated Available')).getByText('Available')).toBeTruthy();

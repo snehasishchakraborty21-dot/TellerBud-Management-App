@@ -91,6 +91,11 @@ describe('live Super Admin notification detail', () => {
     const view = renderDetail(ID);
     expect(await screen.findByText('Cairo Stores')).toBeTruthy();
     expect(screen.getByText(APP)).toBeTruthy();
+    const root = view.container.firstElementChild as HTMLElement | null;
+    expect(root).toBeTruthy();
+    expect(root?.className).toMatch(/\bw-full\b/);
+    expect(root?.className).not.toMatch(/max-w-|mx-auto/);
+    expect(screen.getAllByText('Unread').length).toBeGreaterThan(0);
     expect(mockGet).toHaveBeenCalledWith(ID);
     expect(mockDemoGetById).not.toHaveBeenCalled();
     view.unmount();
@@ -103,8 +108,12 @@ describe('live Super Admin notification detail', () => {
       kind: 'not_found',
       message: 'Notification was not found.',
     });
-    renderDetail(ID);
+    const view = renderDetail(ID);
     expect(await screen.findByRole('heading', { name: 'Notification was not found.' })).toBeTruthy();
+    const root = view.container.firstElementChild as HTMLElement | null;
+    expect(root).toBeTruthy();
+    expect(root?.className).toMatch(/\bw-full\b/);
+    expect(root?.className).not.toMatch(/max-w-|mx-auto/);
     expect(screen.queryByText('Cairo Stores')).toBeNull();
     expect(screen.queryByText(/Expected Cash/i)).toBeNull();
     expect(mockDemoGetById).not.toHaveBeenCalled();

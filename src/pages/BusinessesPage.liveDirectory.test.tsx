@@ -59,7 +59,7 @@ describe('BusinessesPage live Super Admin directory', () => {
       nextPageToken: null,
     });
 
-    render(
+    const view = render(
       <MemoryRouter>
         <BusinessesPage />
       </MemoryRouter>
@@ -75,5 +75,13 @@ describe('BusinessesPage live Super Admin directory', () => {
         status: null,
       });
     });
+    const root = view.container.firstElementChild as HTMLElement | null;
+    expect(root).toBeTruthy();
+    expect(root?.className).toMatch(/\bw-full\b/);
+    expect(root?.className).not.toMatch(/max-w-|mx-auto/);
+    expect(screen.getByRole('heading', { name: 'Businesses' })).toBeTruthy();
+    expect(
+      screen.getByText(/agent \/ wallet metrics unavailable from list API/)
+    ).toBeTruthy();
   });
 });

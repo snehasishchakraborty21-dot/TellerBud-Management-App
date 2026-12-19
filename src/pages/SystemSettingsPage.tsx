@@ -62,11 +62,11 @@ const UNAVAILABLE_CONTROL_GROUPS = [
 ] as const;
 
 const LiveSuperAdminSettingsHub: React.FC = () => (
-  <div className="p-4 sm:p-6 max-w-3xl mx-auto space-y-6">
+  <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full">
     <h1 className="text-base font-bold text-[#102025]">System Settings</h1>
-    <ul className="bg-white rounded-xl border border-gray-200 divide-y divide-gray-100">
+    <ul className="bg-white rounded-xl border border-gray-100 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
       {LIVE_CONFIGURATION_LINKS.map((item) => (
-        <li key={item.to}>
+        <li key={item.to} className="border-b border-gray-100 sm:border-r last:border-b-0">
           <Link
             to={item.to}
             className="block px-4 py-3 text-sm font-semibold text-[#0D93AA] hover:bg-gray-50"
@@ -76,9 +76,12 @@ const LiveSuperAdminSettingsHub: React.FC = () => (
         </li>
       ))}
     </ul>
-    <ul className="bg-white rounded-xl border border-gray-200 divide-y divide-gray-100">
+    <ul className="bg-white rounded-xl border border-gray-100 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
       {UNAVAILABLE_CONTROL_GROUPS.map((label) => (
-        <li key={label} className="flex items-center justify-between gap-3 px-4 py-3">
+        <li
+          key={label}
+          className="flex items-center justify-between gap-3 px-4 py-3 border-b border-gray-100 sm:border-r"
+        >
           <span className="text-sm text-gray-800">{label}</span>
           <span className="text-xs font-semibold text-gray-500">Unavailable</span>
         </li>

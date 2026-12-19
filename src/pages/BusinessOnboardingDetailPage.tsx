@@ -529,7 +529,13 @@ export const BusinessOnboardingDetailPage: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="p-8 max-w-5xl mx-auto text-center space-y-3">
+      <div
+        className={
+          liveSuperAdmin
+            ? 'p-4 sm:p-6 lg:p-8 w-full text-center space-y-3'
+            : 'p-8 max-w-5xl mx-auto text-center space-y-3'
+        }
+      >
         <div className="inline-block animate-spin w-6 h-6 border-2 border-[#0D93AA] border-t-transparent rounded-full" />
         <p className="text-xs text-slate-500">Loading onboarding application…</p>
       </div>
@@ -538,18 +544,32 @@ export const BusinessOnboardingDetailPage: React.FC = () => {
 
   if (!application) {
     return (
-      <div className="p-8 max-w-5xl mx-auto text-center space-y-4">
-        <h2 className="text-base font-bold text-slate-900">Application Not Found</h2>
-        <p className="text-xs text-slate-500">
-          {loadError || 'The requested onboarding record could not be found.'}
-        </p>
-        <button
-          type="button"
-          onClick={() => navigate('/super-admin/people/business-onboarding')}
-          className="px-4 py-2 bg-[#0D93AA] text-white rounded-xl text-xs font-semibold"
+      <div
+        className={
+          liveSuperAdmin
+            ? 'p-4 sm:p-6 lg:p-8 w-full'
+            : 'p-8 max-w-5xl mx-auto text-center space-y-4'
+        }
+      >
+        <div
+          className={
+            liveSuperAdmin
+              ? 'bg-white border border-gray-100 rounded-2xl p-6 space-y-3 shadow-sm'
+              : 'space-y-4'
+          }
         >
-          Back to Onboarding Directory
-        </button>
+          <h2 className="text-base font-bold text-slate-900">Application Not Found</h2>
+          <p className="text-xs text-slate-500">
+            {loadError || 'The requested onboarding record could not be found.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => navigate('/super-admin/people/business-onboarding')}
+            className="px-4 py-2 bg-[#0D93AA] text-white rounded-xl text-xs font-semibold"
+          >
+            Back to Onboarding Directory
+          </button>
+        </div>
       </div>
     );
   }
@@ -1213,7 +1233,13 @@ export const BusinessOnboardingDetailPage: React.FC = () => {
     : application.websiteData.submittedAt || '—';
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-4 max-w-7xl mx-auto pb-20 w-full text-xs">
+    <div
+      className={
+        liveSuperAdmin
+          ? 'space-y-5 w-full px-4 sm:px-6 py-6 pb-16 text-xs'
+          : 'p-4 sm:p-6 lg:p-8 space-y-4 max-w-7xl mx-auto pb-20 w-full text-xs'
+      }
+    >
       {/* Toast Notification */}
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-medium shadow-xl border border-slate-700 animate-in slide-in-from-bottom-2 duration-150">
@@ -1222,29 +1248,46 @@ export const BusinessOnboardingDetailPage: React.FC = () => {
         </div>
       )}
 
-      {/* Top Breadcrumb & Header Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200/90 shadow-xs">
-        <div className="flex items-center gap-3">
+      {/* Header */}
+      <div
+        className={
+          liveSuperAdmin
+            ? 'flex flex-wrap items-start justify-between gap-3'
+            : 'flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200/90 shadow-xs'
+        }
+      >
+        <div className="flex items-start gap-3 min-w-0">
           <button
             type="button"
             onClick={() => navigate('/super-admin/people/business-onboarding')}
-            className="p-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-600 transition-colors cursor-pointer"
+            className={
+              liveSuperAdmin
+                ? 'mt-1 p-1.5 text-slate-500 hover:bg-slate-100 rounded-lg cursor-pointer'
+                : 'p-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-600 transition-colors cursor-pointer'
+            }
             title="Back to Business Onboarding directory"
+            aria-label="Back to Business Onboarding directory"
           >
             <ArrowLeft size={16} />
           </button>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-slate-400 text-[11px] font-semibold uppercase tracking-wider">
-                Business Onboarding Application
-              </span>
-              <span className="text-slate-300">•</span>
-              <span className="text-[11px] font-mono text-slate-500">
+          <div className="min-w-0">
+            {liveSuperAdmin ? (
+              <p className="text-[11px] font-mono text-slate-400">
                 Submitted {submittedDate}
-              </span>
-            </div>
+              </p>
+            ) : (
+              <div className="flex items-center gap-2">
+                <span className="text-slate-400 text-[11px] font-semibold uppercase tracking-wider">
+                  Business Onboarding Application
+                </span>
+                <span className="text-slate-300">•</span>
+                <span className="text-[11px] font-mono text-slate-500">
+                  Submitted {submittedDate}
+                </span>
+              </div>
+            )}
             <div className="flex items-baseline gap-2.5 mt-0.5">
-              <h1 className="text-lg font-bold text-slate-900">{application.websiteData.businessName}</h1>
+              <h1 className="text-base font-bold text-[#102025]">{application.websiteData.businessName}</h1>
               {application.businessId ? (
                 <span className="px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-sky-800 font-mono font-bold text-xs">
                   {application.businessId}
@@ -1629,7 +1672,13 @@ export const BusinessOnboardingDetailPage: React.FC = () => {
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div
+                className={
+                  liveSuperAdmin
+                    ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4'
+                    : 'grid grid-cols-1 sm:grid-cols-2 gap-4'
+                }
+              >
                 <div>
                   <span className="text-slate-500 font-medium text-[11px]">Business Name:</span>
                   <div className="text-slate-900 font-semibold text-sm mt-0.5">
@@ -1678,7 +1727,13 @@ export const BusinessOnboardingDetailPage: React.FC = () => {
                 <span className="text-slate-500 font-medium text-[11px] block">
                   Operating Locations per City:
                 </span>
-                <div className="grid grid-cols-1 gap-2">
+                <div
+                  className={
+                    liveSuperAdmin
+                      ? 'grid grid-cols-1 sm:grid-cols-2 gap-2'
+                      : 'grid grid-cols-1 gap-2'
+                  }
+                >
                   {Object.entries(application.websiteData.cityLocations || {}).map(([city, addr]) => (
                     <div key={city} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-start gap-2">
                       <MapPin size={13} className="text-[#0D93AA] shrink-0 mt-0.5" />
@@ -2358,7 +2413,13 @@ export const BusinessOnboardingDetailPage: React.FC = () => {
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                <div
+                  className={
+                    liveSuperAdmin
+                      ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm'
+                      : 'grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm'
+                  }
+                >
                   <div>
                     <span className="text-slate-500 font-medium">
                       Legal Registered Name:

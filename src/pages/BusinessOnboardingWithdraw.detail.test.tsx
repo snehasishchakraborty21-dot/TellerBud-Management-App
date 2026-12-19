@@ -144,13 +144,19 @@ describe('BusinessOnboardingDetailPage withdraw wiring', () => {
       created: true,
     });
 
-    render(<DetailHarness />);
+    const view = render(<DetailHarness />);
 
     await waitFor(() => {
       expect(
         screen.getByRole('button', { name: /Withdraw Application/i })
       ).toBeTruthy();
     });
+    const root = view.container.firstElementChild as HTMLElement | null;
+    expect(root).toBeTruthy();
+    expect(root?.className).toMatch(/\bw-full\b/);
+    expect(root?.className).not.toMatch(/max-w-|mx-auto/);
+    expect(screen.queryByText('Business Onboarding Application')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Lusaka Express' })).toBeTruthy();
     fireEvent.click(
       screen.getByRole('button', { name: /Withdraw Application/i })
     );

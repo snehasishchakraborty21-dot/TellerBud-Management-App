@@ -139,14 +139,23 @@ beforeEach(() => {
   mockGetSummary.mockResolvedValue(summaryPayload());
 });
 
+function expectLivePageUsesFullWidth(container: HTMLElement) {
+  const root = container.firstElementChild as HTMLElement | null;
+  expect(root).toBeTruthy();
+  expect(root?.className).toMatch(/\bw-full\b/);
+  expect(root?.className).not.toMatch(/max-w-|mx-auto/);
+}
+
 describe('DashboardPage live Firebase Super Admin (23C / 24N)', () => {
   it('loads getAdminDashboardSummary and never falls back to mocks', async () => {
-    renderPage();
+    const view = renderPage();
     await waitFor(() => {
       expect(
         screen.getByTestId('live-sa-metric-Active businesses')
       ).toBeTruthy();
     });
+    expectLivePageUsesFullWidth(view.container);
+    expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeTruthy();
     expect(mockGetSummary).toHaveBeenCalled();
     expect(mockGetOperationalMetrics).not.toHaveBeenCalled();
     expect(mockGetCustomerWithdrawals).not.toHaveBeenCalled();
@@ -189,16 +198,19 @@ describe('DashboardPage live Firebase Super Admin (23C / 24N)', () => {
     fireEvent.click(
       screen.getByRole('button', { name: /About these figures/i })
     );
+    expect(screen.queryByText(/status == expired \(stored status\)/i)).toBeNull();
     expect(
-      screen.getAllByText(/status == expired \(stored status\)/i).length
-    ).toBeGreaterThan(0);
+      screen.getByText(/Expired means stored status=expired/i)
+    ).toBeTruthy();
     expect(
-      screen.getAllByText(/not a “requires attention” decision/i).length
-    ).toBeGreaterThan(0);
+      screen.getByText(/not a “requires attention” decision/i)
+    ).toBeTruthy();
     expect(
-      screen.getAllByText(/not the total of one paginated directory page/i)
-        .length
-    ).toBeGreaterThan(0);
+      screen.getByText(/not the total of one paginated directory page/i)
+    ).toBeTruthy();
+    expect(
+      screen.queryByText(/getAdminDashboardSummary/i)
+    ).toBeNull();
   });
 
   it('keeps partial unavailable metrics without inventing zeros', async () => {

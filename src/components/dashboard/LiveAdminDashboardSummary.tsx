@@ -16,7 +16,6 @@ import {
   LIVE_ADMIN_DASHBOARD_ASSIGNED_NOTE,
   LIVE_ADMIN_DASHBOARD_EXPIRED_NOTE,
   LIVE_ADMIN_DASHBOARD_PAGE_TOTAL_NOTE,
-  LIVE_ADMIN_DASHBOARD_SCOPE_NOTE,
   adminDashboardMetricDisplayValue,
   mapAdminDashboardSummaryError,
 } from '../../auth/adminDashboardSummary';
@@ -135,9 +134,7 @@ function AboutTheseFigures({
   const definitionLines = useMemo(() => {
     const rows: { label: string; text: string }[] = [];
     const push = (label: string, metric: AdminDashboardMetric) => {
-      if (metric.state === 'complete' && metric.definition.trim()) {
-        rows.push({ label, text: metric.definition.trim() });
-      } else if (metric.state === 'unavailable' && metric.reason.trim()) {
+      if (metric.state === 'unavailable' && metric.reason.trim()) {
         rows.push({ label, text: metric.reason.trim() });
       }
     };
@@ -185,10 +182,7 @@ function AboutTheseFigures({
       </button>
       {open ? (
         <div className="px-4 pb-4 pt-0 space-y-3 border-t border-gray-50">
-          <p className="text-xs text-gray-500 leading-relaxed pt-3">
-            {LIVE_ADMIN_DASHBOARD_SCOPE_NOTE}
-          </p>
-          <ul className="space-y-2 text-xs text-gray-500 leading-relaxed">
+          <ul className="space-y-2 text-xs text-gray-500 leading-relaxed pt-3">
             <li>{LIVE_ADMIN_DASHBOARD_PAGE_TOTAL_NOTE}</li>
             <li>{LIVE_ADMIN_DASHBOARD_EXPIRED_NOTE}</li>
             <li>{LIVE_ADMIN_DASHBOARD_ASSIGNED_NOTE}</li>
@@ -196,7 +190,7 @@ function AboutTheseFigures({
           {definitionLines.length > 0 ? (
             <div className="space-y-2 pt-1">
               <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
-                Source definitions
+                Unavailable reasons
               </p>
               <dl className="space-y-2">
                 {definitionLines.map((row) => (
@@ -360,13 +354,9 @@ export const LiveAdminDashboardSummary: React.FC = () => {
   // list intentional platform gaps in “Not available yet”.
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto w-full">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-base sm:text-lg font-bold text-[#102025] tracking-tight">
-            Dashboard
-          </h1>
-        </div>
+    <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+        <h1 className="text-base font-bold text-[#102025]">Dashboard</h1>
         <button
           type="button"
           onClick={() => void load()}
@@ -379,7 +369,10 @@ export const LiveAdminDashboardSummary: React.FC = () => {
       </div>
 
       {error ? (
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-3 rounded-xl border border-red-200 bg-red-50 text-xs text-red-800">
+        <div
+          role="alert"
+          className="flex flex-col sm:flex-row sm:items-center gap-3 p-3 rounded-xl border border-red-200 bg-red-50 text-xs text-red-800"
+        >
           <div className="flex items-start gap-2 flex-1 min-w-0">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <p className="leading-relaxed">{error}</p>
@@ -410,8 +403,8 @@ export const LiveAdminDashboardSummary: React.FC = () => {
       ) : null}
 
       {summary && !error ? (
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
             <div className="lg:col-span-6 flex flex-col">
               <SectionCard
                 title="Businesses"

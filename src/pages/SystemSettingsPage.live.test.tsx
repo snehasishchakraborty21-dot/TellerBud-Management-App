@@ -48,8 +48,12 @@ function renderPage() {
 
 describe('live Super Admin settings hub', () => {
   it('links only the live configuration screens', () => {
-    renderPage();
+    const view = renderPage();
     expect(screen.getByRole('heading', { name: 'System Settings' })).toBeTruthy();
+    const root = view.container.firstElementChild as HTMLElement | null;
+    expect(root).toBeTruthy();
+    expect(root?.className).toMatch(/\bw-full\b/);
+    expect(root?.className).not.toMatch(/max-w-|mx-auto/);
     const links = screen.getAllByRole('link');
     expect(links.map((link) => link.textContent)).toEqual(LINKS.map(([label]) => label));
     for (const [label, path] of LINKS) {

@@ -86,8 +86,13 @@ beforeEach(() => {
 
 describe('ProvincesCitiesPage', () => {
   it('scopes summary counts and filters to loaded cities', async () => {
-    renderPage();
+    const view = renderPage();
     await screen.findByText('CITY-LSK');
+    const root = view.container.firstElementChild as HTMLElement | null;
+    expect(root).toBeTruthy();
+    expect(root?.className).toMatch(/\bw-full\b/);
+    expect(root?.className).not.toMatch(/max-w-|mx-auto/);
+    expect(screen.getByText(/Active cities appear in the public picker/)).toBeTruthy();
     expect(screen.getByTestId('summary-loaded-total').textContent).toBe('2');
     expect(screen.getByTestId('summary-loaded-active').textContent).toBe('1');
     expect(screen.getByTestId('summary-loaded-inactive').textContent).toBe('1');
@@ -409,7 +414,7 @@ describe('ProvincesCitiesPage', () => {
     expect(screen.getByText('CITY-KIT')).toBeTruthy();
     expect(screen.getByText(/Showing 1 of 2 loaded cities/)).toBeTruthy();
     expect(
-      screen.getByText(/does not page it separately/)
+      screen.getByText(/filters apply only to this loaded set/)
     ).toBeTruthy();
   });
 
