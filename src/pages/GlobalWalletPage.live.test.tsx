@@ -218,6 +218,7 @@ describe('Wallet Ledger and Funding live Firebase', () => {
         screen.getByRole('heading', { name: /Wallet Ledger unavailable/i })
       ).toBeTruthy();
     });
+    expect(document.querySelector('.max-w-xl')).toBeNull();
   });
 
   it('shows Wallet Funding list/detail unavailable for live Super Admin', async () => {
@@ -257,6 +258,7 @@ describe('Wallet Ledger and Funding live Firebase', () => {
       ).toBeTruthy();
     });
     expect(screen.queryByText(/Mwamba Mulenga/i)).toBeNull();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
   });
 
   it('preserves demo Wallet Funding directory', async () => {

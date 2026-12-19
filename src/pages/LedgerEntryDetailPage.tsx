@@ -24,6 +24,7 @@ import {
   isLiveFirebaseSession,
   LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE,
 } from '../auth/liveFinancialSession';
+import { LiveUnavailablePage } from '../components/admin/LiveUnavailablePage';
 
 export const LedgerEntryDetailPage: React.FC = () => {
   const { ledgerEntryId } = useParams<{ ledgerEntryId: string }>();
@@ -52,38 +53,26 @@ export const LedgerEntryDetailPage: React.FC = () => {
 
   if (liveFirebaseSession) {
     return (
-      <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
-        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
-          <h1 className="text-base font-bold text-[#102025]">
-            Wallet ledger detail unavailable
-          </h1>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            {LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE}
-          </p>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            A direct ledger URL cannot show mock amounts, balances,
-            counterparties, fee fields, status history, related-record links, or
-            exports. No demo entry is substituted from the path. Credit Customer
-            Wallet receipts and Super Admin getAdminBusinessWalletSummary are
-            separate live facts — not this mock ledger detail.
-          </p>
-          <button
-            type="button"
-            onClick={() =>
-              navigate(
-                currentUser?.role === 'business_owner' ||
-                  currentUser?.role === 'business_admin'
-                  ? '/business-owner/wallets/ledger'
-                  : '/super-admin/wallets/ledger'
-              )
-            }
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA] cursor-pointer"
-          >
-            <ArrowLeft size={14} />
-            Back to Wallet Ledger
-          </button>
-        </div>
-      </div>
+      <LiveUnavailablePage title="Wallet ledger detail unavailable">
+        <p className="text-xs text-gray-600 leading-relaxed">
+          {LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE}
+        </p>
+        <button
+          type="button"
+          onClick={() =>
+            navigate(
+              currentUser?.role === 'business_owner' ||
+                currentUser?.role === 'business_admin'
+                ? '/business-owner/wallets/ledger'
+                : '/super-admin/wallets/ledger'
+            )
+          }
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA] cursor-pointer"
+        >
+          <ArrowLeft size={14} />
+          Back to Wallet Ledger
+        </button>
+      </LiveUnavailablePage>
     );
   }
 

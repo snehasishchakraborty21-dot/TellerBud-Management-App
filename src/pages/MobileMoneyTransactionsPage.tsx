@@ -24,6 +24,7 @@ import { businessService } from '../services/businessService';
 import { getZambiaTodayString } from '../utils/dateUtils';
 import { CustomerRequestsDateInput } from '../components/requests/CustomerRequestsDateInput';
 import { useAuth } from '../context/AuthContext';
+import { LiveUnavailablePage } from '../components/admin/LiveUnavailablePage';
 
 interface BusinessMobileMoneySummary {
   businessId: string;
@@ -90,29 +91,24 @@ export const MobileMoneyTransactionsPage: React.FC = () => {
 
   if (liveSaUnavailable) {
     return (
-      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
-        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
-          <h1 className="text-base font-bold text-[#102025]">
-            Mobile Money Transactions unavailable
-          </h1>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            This live Super Admin view cannot show Pickup, Liquidity Transfer,
-            fees, commissions, SMS/API confirmation, provider settlement, or
-            synthetic Mobile Money KPIs. Those sources are not covered by the
-            Admin Walk-In activity API.
-          </p>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            For Agent-reported OTC activity, open{' '}
-            <Link
-              to="/super-admin/walk-in-transactions"
-              className="font-semibold text-[#0D93AA] underline"
-            >
-              Agent-Reported Walk-In Activity
-            </Link>
-            .
-          </p>
-        </div>
-      </div>
+      <LiveUnavailablePage title="Mobile Money Transactions unavailable">
+        <p className="text-xs text-gray-600 leading-relaxed">
+          Pickup, Liquidity Transfer, fees, commissions, SMS/API confirmation,
+          provider settlement, and synthetic Mobile Money KPIs are not available
+          on this live Super Admin view. Those sources are not covered by the
+          Admin Walk-In activity API.
+        </p>
+        <p className="text-xs text-gray-600 leading-relaxed">
+          For Agent-reported OTC activity, open{' '}
+          <Link
+            to="/super-admin/walk-in-transactions"
+            className="font-semibold text-[#0D93AA] underline"
+          >
+            Agent-Reported Walk-In Activity
+          </Link>
+          .
+        </p>
+      </LiveUnavailablePage>
     );
   }
 

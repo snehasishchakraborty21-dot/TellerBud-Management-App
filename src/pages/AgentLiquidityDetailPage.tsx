@@ -11,6 +11,7 @@ import { formatZMW, formatWithdrawalDate } from '../utils/formatters';
 import { formatZambianPhone } from '../utils/customerUtils';
 import { useAuth } from '../context/AuthContext';
 import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
+import { LiveUnavailablePage } from '../components/admin/LiveUnavailablePage';
 import {
   ArrowLeft,
   Repeat,
@@ -124,38 +125,32 @@ const LiveSaAgentLiquidityOpsUnavailableDetail: React.FC = () => {
   }, []);
 
   return (
-    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
-      <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-4 max-w-xl">
-        <button
-          type="button"
-          onClick={() =>
-            navigate('/super-admin/operations/agent-to-agent-liquidity')
-          }
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA] cursor-pointer"
+    <LiveUnavailablePage title="Agent Liquidity operations unavailable">
+      <button
+        type="button"
+        onClick={() =>
+          navigate('/super-admin/operations/agent-to-agent-liquidity')
+        }
+        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA] cursor-pointer"
+      >
+        <ArrowLeft className="w-4 h-4" />
+        Back to Agent Liquidity operations
+      </button>
+      <p className="text-xs text-gray-600 leading-relaxed">
+        There is no Firebase Super Admin read for in-progress peer requests,
+        offers, fees, or timelines.
+      </p>
+      <p className="text-xs text-gray-600 leading-relaxed">
+        For completed peer Cash/Float history, open{' '}
+        <Link
+          to="/super-admin/transactions/all?source=peer_liquidity"
+          className="font-semibold text-[#0D93AA] underline"
         >
-          <ArrowLeft className="w-4 h-4" />
-          Back to Agent Liquidity operations
-        </button>
-        <h1 className="text-base font-bold text-[#102025]">
-          Agent Liquidity operations unavailable
-        </h1>
-        <p className="text-xs text-gray-600 leading-relaxed">
-          Mock Agent-to-Agent Liquidity operations detail is not available in a
-          live Super Admin session. There is no Firebase Super Admin read for
-          in-progress peer requests, offers, fees, or timelines.
-        </p>
-        <p className="text-xs text-gray-600 leading-relaxed">
-          For completed peer Cash/Float history, open{' '}
-          <Link
-            to="/super-admin/transactions/all?source=peer_liquidity"
-            className="font-semibold text-[#0D93AA] underline"
-          >
-            Completed Transactions → Completed Agent Liquidity
-          </Link>
-          .
-        </p>
-      </div>
-    </div>
+          Completed Transactions → Completed Agent Liquidity
+        </Link>
+        .
+      </p>
+    </LiveUnavailablePage>
   );
 };
 

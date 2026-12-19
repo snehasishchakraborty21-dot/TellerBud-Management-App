@@ -115,6 +115,13 @@ describe('CustomerWithdrawalsPage live Firebase', () => {
     expect(
       screen.getByRole('link', { name: /Credit Customer Wallet/i })
     ).toBeTruthy();
+    expect(screen.getByText(/not a withdrawal payout/i)).toBeTruthy();
+    expect(
+      screen
+        .getByRole('heading', { name: /Customer Withdrawals unavailable/i })
+        .closest('.w-full')
+    ).toBeTruthy();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
   });
 
   it('blocks Owner and Business Admin live sessions the same way', async () => {
@@ -165,6 +172,8 @@ describe('CustomerWithdrawalDetailPage live Firebase', () => {
     expect(mockGetWalletPos).not.toHaveBeenCalled();
     expect(screen.queryByText(/Demo Customer/i)).toBeNull();
     expect(screen.queryByText(/Approve/i)).toBeNull();
+    expect(screen.getByText(/not payout/i)).toBeTruthy();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
   });
 
   it('preserves demo Super Admin detail', async () => {

@@ -114,11 +114,29 @@ describe('production path allow-list', () => {
       '/super-admin/wallets/reconciliation',
       '/super-admin/operations/agent-to-agent-liquidity',
       '/super-admin/mobile-money-transactions',
+      '/super-admin/wallets/business-agent',
+      '/super-admin/wallets/customers/TB-WAL-1046',
+      '/super-admin/wallets/customer-withdrawals/TB-WDL-008812',
+      '/super-admin/wallets/add-funds/TB-FND-1052-01',
+      '/super-admin/wallets/ledger/TB-LED-0001',
+      '/super-admin/wallets/reconciliation/TB-REC-1041-02',
+      '/super-admin/wallets/business-agent/TB-BWL-000002',
+      '/super-admin/operations/agent-to-agent-liquidity/TB-ATL-7001',
+      '/super-admin/mobile-money-transactions/TB-MM-0001',
     ];
     for (const path of blocked) {
       expect(isPathAllowedInProduction(path, true)).toBe(false);
       expect(isMockBackedAdminPath(path, true)).toBe(true);
     }
+    expect(
+      isPathAllowedInProduction(
+        '/super-admin/wallets/credit-customer-wallet',
+        true
+      )
+    ).toBe(true);
+    expect(
+      isPathAllowedInProduction('/super-admin/transactions/commissions', true)
+    ).toBe(true);
     expect(
       getProductionBlockedRedirect('/super-admin/wallets/customers', true, true)
     ).toBe(PRODUCTION_SUPER_ADMIN_HOME);

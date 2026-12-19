@@ -86,6 +86,9 @@ describe('ChargesCommissionsPage live Firebase Super Admin', () => {
     expect(
       screen.getByText(/Revenue, commissions, payouts, settlements, refunds, KPI totals/i)
     ).toBeTruthy();
+    expect(
+      screen.getByRole('heading', { name: 'Reservation Charges' }).closest('.w-full')
+    ).toBeTruthy();
   });
 
   it('preserves demo Charges & Revenue for local Super Admin', async () => {

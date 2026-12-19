@@ -22,6 +22,7 @@ import {
   LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE,
   LIVE_PORTAL_MOCK_WITHDRAWAL_READ_BLOCKED_MESSAGE,
 } from '../auth/liveFinancialSession';
+import { LiveUnavailablePage } from '../components/admin/LiveUnavailablePage';
 
 export const CustomerWithdrawalDetailPage: React.FC = () => {
   const { reference } = useParams<{ reference: string }>();
@@ -179,38 +180,29 @@ export const CustomerWithdrawalDetailPage: React.FC = () => {
 
   if (liveFirebaseSession) {
     return (
-      <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
-        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
-          <h1 className="text-base font-bold text-[#102025]">
-            Customer withdrawal detail unavailable
-          </h1>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            {LIVE_PORTAL_MOCK_WITHDRAWAL_READ_BLOCKED_MESSAGE}
-          </p>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            A deep link from demo cannot show mock amounts, reserved funds, or
-            payout status here. No mock record is substituted.
-          </p>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            For live customer wallet credit (not payout), open{' '}
-            <Link
-              to="/super-admin/wallets/credit-customer-wallet"
-              className="font-semibold text-[#0D93AA] underline"
-            >
-              Credit Customer Wallet
-            </Link>
-            .
-          </p>
-          <button
-            type="button"
-            onClick={handleBack}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA] cursor-pointer"
+      <LiveUnavailablePage title="Customer withdrawal detail unavailable">
+        <p className="text-xs text-gray-600 leading-relaxed">
+          {LIVE_PORTAL_MOCK_WITHDRAWAL_READ_BLOCKED_MESSAGE}
+        </p>
+        <p className="text-xs text-gray-600 leading-relaxed">
+          For live customer wallet credit (not payout), open{' '}
+          <Link
+            to="/super-admin/wallets/credit-customer-wallet"
+            className="font-semibold text-[#0D93AA] underline"
           >
-            <ArrowLeft className="w-4 h-4" />
-            Back
-          </button>
-        </div>
-      </div>
+            Credit Customer Wallet
+          </Link>
+          .
+        </p>
+        <button
+          type="button"
+          onClick={handleBack}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA] cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Back
+        </button>
+      </LiveUnavailablePage>
     );
   }
 

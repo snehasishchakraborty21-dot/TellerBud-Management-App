@@ -73,6 +73,17 @@ describe('BusinessGlobalWalletsPage live Firebase', () => {
     expect(screen.queryByText(/Lusaka Central Express Agency/i)).toBeNull();
     expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
     expect(listMockBusinessGlobalWallets(authState.currentUser)).toEqual([]);
+    expect(screen.getAllByText(/Shared Wallet Summary/i).length).toBeGreaterThan(
+      0
+    );
+    expect(
+      screen
+        .getByRole('heading', {
+          name: /Business Global Wallets unavailable/i,
+        })
+        .closest('.w-full')
+    ).toBeTruthy();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
   });
 
   it('blocks Owner and Business Admin live sessions on SA directory', async () => {

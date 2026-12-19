@@ -31,6 +31,7 @@ import { useAuth } from '../context/AuthContext';
 import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
 import { OwnerPeerCashFloatTransactionsMonitor } from '../components/peer-cash-float/OwnerPeerCashFloatTransactionsMonitor';
 import { BusinessAdminPeerCashFloatRequestsMonitor } from '../components/peer-cash-float/BusinessAdminPeerCashFloatRequestsMonitor';
+import { LiveUnavailablePage } from '../components/admin/LiveUnavailablePage';
 
 interface BusinessLiquiditySummary {
   businessId: string;
@@ -123,31 +124,23 @@ export const AgentLiquidityPage: React.FC = () => {
 
   if (liveSaOpsUnavailable) {
     return (
-      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
-        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
-          <h1 className="text-base font-bold text-[#102025]">
-            Agent Liquidity operations unavailable
-          </h1>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            There is no Firebase Super Admin read for in-progress peer Cash/Float
-            requests, offers, matching, or cancellation. Prototype searching,
-            matched, in-progress, cancelled, timed-out, and completed operations
-            rows, counts, fees, timelines, and CSV/Excel exports are blocked in
-            live sessions.
-          </p>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            For completed peer Cash/Float history (requester-business scope with
-            an explicitly selected Business), open{' '}
-            <Link
-              to="/super-admin/transactions/all?source=peer_liquidity"
-              className="font-semibold text-[#0D93AA] underline"
-            >
-              Completed Transactions → Completed Agent Liquidity
-            </Link>
-            . That tab is not an in-progress operations feed.
-          </p>
-        </div>
-      </div>
+      <LiveUnavailablePage title="Agent Liquidity operations unavailable">
+        <p className="text-xs text-gray-600 leading-relaxed">
+          There is no Firebase Super Admin read for in-progress peer Cash/Float
+          requests, offers, matching, or cancellation.
+        </p>
+        <p className="text-xs text-gray-600 leading-relaxed">
+          For completed peer Cash/Float history (requester-business scope with
+          an explicitly selected Business), open{' '}
+          <Link
+            to="/super-admin/transactions/all?source=peer_liquidity"
+            className="font-semibold text-[#0D93AA] underline"
+          >
+            Completed Transactions → Completed Agent Liquidity
+          </Link>
+          . That tab is not an in-progress operations feed.
+        </p>
+      </LiveUnavailablePage>
     );
   }
 

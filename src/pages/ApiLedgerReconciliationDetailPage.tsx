@@ -31,6 +31,7 @@ import {
   isLiveFirebaseSession,
   LIVE_PORTAL_MOCK_RECONCILIATION_READ_BLOCKED_MESSAGE,
 } from '../auth/liveFinancialSession';
+import { LiveUnavailablePage } from '../components/admin/LiveUnavailablePage';
 
 export const ApiLedgerReconciliationDetailPage: React.FC = () => {
   const { reconciliationId } = useParams<{ reconciliationId: string }>();
@@ -167,30 +168,19 @@ export const ApiLedgerReconciliationDetailPage: React.FC = () => {
 
   if (liveFirebaseSession) {
     return (
-      <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
-        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
-          <h1 className="text-base font-bold text-[#102025]">
-            Reconciliation detail unavailable
-          </h1>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            {LIVE_PORTAL_MOCK_RECONCILIATION_READ_BLOCKED_MESSAGE}
-          </p>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            A deep link cannot show mock variance, match status, ledger
-            postings, or provider callbacks here. No seeded record is
-            substituted from the URL. Refresh and retry actions are blocked
-            without inventing a success audit.
-          </p>
-          <button
-            type="button"
-            onClick={handleBack}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA] cursor-pointer"
-          >
-            <ArrowLeft size={14} />
-            Back to API &amp; Ledger Reconciliation
-          </button>
-        </div>
-      </div>
+      <LiveUnavailablePage title="Reconciliation detail unavailable">
+        <p className="text-xs text-gray-600 leading-relaxed">
+          {LIVE_PORTAL_MOCK_RECONCILIATION_READ_BLOCKED_MESSAGE}
+        </p>
+        <button
+          type="button"
+          onClick={handleBack}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA] cursor-pointer"
+        >
+          <ArrowLeft size={14} />
+          Back to API & Ledger Reconciliation
+        </button>
+      </LiveUnavailablePage>
     );
   }
 

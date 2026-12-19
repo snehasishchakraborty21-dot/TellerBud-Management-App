@@ -38,6 +38,7 @@ import { useAuth } from '../context/AuthContext';
 import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
 import { areLiveAdminChargesReadsEnabled } from '../config/liveAdminChargesReads';
 import { LiveAdminReservationChargesPage } from './LiveAdminReservationChargesPage';
+import { LiveUnavailablePage } from '../components/admin/LiveUnavailablePage';
 import { AgentRevenueBreakdownTable } from '../components/charges/AgentRevenueBreakdownTable';
 import { ChargesRevenueFilterDateInput } from '../components/charges/ChargesRevenueFilterDateInput';
 
@@ -108,30 +109,25 @@ export const ChargesCommissionsPage: React.FC = () => {
 
   if (liveSaCharges) {
     return (
-      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
-        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
-          <h1 className="text-base font-bold text-[#102025]">
-            Charges & Revenue unavailable
-          </h1>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            Prototype charges, revenue, commission, KPI, export, and settlement
-            views are not connected to a Firebase Super Admin read contract.
-            Mock totals and CSV/XLSX exports are blocked in live sessions.
-          </p>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            For completed Cash Pickup request facts (including saved
-            reservationFee and agentVisibleShare when returned — not paid
-            earnings), open{' '}
-            <Link
-              to="/super-admin/transactions/all"
-              className="font-semibold text-[#0D93AA] underline"
-            >
-              Completed Cash Pickup
-            </Link>
-            .
-          </p>
-        </div>
-      </div>
+      <LiveUnavailablePage title="Charges & Revenue unavailable">
+        <p className="text-xs text-gray-600 leading-relaxed">
+          Reservation Charges reads are not enabled for this session. Prototype
+          charges, revenue, commission, KPI, export, and settlement views are
+          not connected to a live Super Admin read.
+        </p>
+        <p className="text-xs text-gray-600 leading-relaxed">
+          For completed Cash Pickup request facts (including saved
+          reservationFee and agentVisibleShare when returned — not paid
+          earnings), open{' '}
+          <Link
+            to="/super-admin/transactions/all"
+            className="font-semibold text-[#0D93AA] underline"
+          >
+            Completed Cash Pickup
+          </Link>
+          .
+        </p>
+      </LiveUnavailablePage>
     );
   }
 

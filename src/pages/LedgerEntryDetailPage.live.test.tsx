@@ -81,6 +81,10 @@ describe('LedgerEntryDetailPage live Firebase', () => {
     expect(
       getMockAuthoritativeLedgerById(SAMPLE_ID, authState.currentUser)
     ).toBeUndefined();
+    expect(
+      screen.getAllByText(/getAdminBusinessWalletSummary/i).length
+    ).toBeGreaterThan(0);
+    expect(document.querySelector('.max-w-xl')).toBeNull();
   });
 
   it('blocks live Owner and Business Admin the same way', async () => {

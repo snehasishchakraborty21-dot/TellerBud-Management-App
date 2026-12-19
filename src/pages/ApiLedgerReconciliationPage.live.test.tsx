@@ -78,6 +78,14 @@ describe('ApiLedgerReconciliationPage live Firebase', () => {
     expect(screen.queryByText(/Reconciled Today/i)).toBeNull();
     expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
     expect(listMockReconciliationRecords(authState.currentUser)).toEqual([]);
+    expect(
+      screen
+        .getByRole('heading', {
+          name: /API & Ledger Reconciliation unavailable/i,
+        })
+        .closest('.w-full')
+    ).toBeTruthy();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
   });
 
   it('blocks Owner and Business Admin live sessions', async () => {

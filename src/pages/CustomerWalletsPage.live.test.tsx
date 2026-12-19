@@ -146,6 +146,12 @@ describe('CustomerWalletsPage live Firebase', () => {
     expect(
       screen.getByRole('link', { name: /Credit Customer Wallet/i })
     ).toBeTruthy();
+    expect(
+      screen
+        .getByRole('heading', { name: /Customer Wallets unavailable/i })
+        .closest('.w-full')
+    ).toBeTruthy();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
   });
 
   it('blocks Owner and Business Admin live sessions', async () => {
@@ -232,6 +238,14 @@ describe('CustomerWalletDetailPage live Firebase', () => {
     expect(screen.queryByText(/15450|Posted Ledger/i)).toBeNull();
     expect(screen.queryByText(/^Ledger$/)).toBeNull();
     expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
+    expect(
+      screen
+        .getByRole('heading', {
+          name: /Customer wallet detail unavailable/i,
+        })
+        .closest('.w-full')
+    ).toBeTruthy();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
   });
 
   it('blocks legacy customer-wallets deep link', async () => {
@@ -267,5 +281,9 @@ describe('Credit Customer Wallet live preservation', () => {
       screen.getByRole('heading', { name: 'Credit Customer Wallet' })
     ).toBeTruthy();
     expect(screen.getByLabelText(/Customer phone/i)).toBeTruthy();
+    const page = document.getElementById('credit-customer-wallet-page');
+    expect(page?.className).toContain('w-full');
+    expect(page?.className).not.toContain('max-w-4xl');
+    expect(page?.className).not.toContain('mx-auto');
   });
 });

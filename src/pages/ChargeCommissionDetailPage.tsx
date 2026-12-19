@@ -35,6 +35,7 @@ import { isLiveFirebaseOwnerPortalSession } from '../auth/liveOwnerSession';
 import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
 import { areLiveAdminChargesReadsEnabled } from '../config/liveAdminChargesReads';
 import { LiveAdminReservationChargeDetailPage } from './LiveAdminReservationChargeDetailPage';
+import { LiveUnavailablePage } from '../components/admin/LiveUnavailablePage';
 
 function formatZMW(amount: number): string {
   return `ZMW ${amount.toLocaleString('en-US', {
@@ -110,37 +111,32 @@ export const ChargeCommissionDetailPage: React.FC = () => {
       ? '/business-owner/transactions/commissions'
       : '/super-admin/transactions/commissions';
     return (
-      <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
-        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
-          <h1 className="text-base font-bold text-[#102025]">
-            Charge / commission detail unavailable
-          </h1>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            {liveOwnerCharges
-              ? 'Live Business Owner sessions cannot open prototype charge, commission, or settlement detail. A URL copied from demo cannot show demo amounts, fees, commissions, or revenue here.'
-              : 'Live Super Admin sessions cannot open prototype charge, commission, or settlement detail. No mock record is substituted for this deep link.'}
-          </p>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            Completed Cash Pickup remains available under{' '}
-            <Link
-              to={completedPath}
-              className="font-semibold text-[#0D93AA] underline"
-            >
-              Completed Cash Pickup
-            </Link>
-            ; saved reservationFee and agentVisibleShare are request facts, not
-            a commission ledger.
-          </p>
-          <button
-            type="button"
-            onClick={() => navigate(backPath)}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA] cursor-pointer"
+      <LiveUnavailablePage title="Charge / commission detail unavailable">
+        <p className="text-xs text-gray-600 leading-relaxed">
+          {liveOwnerCharges
+            ? 'Live Business Owner sessions cannot open prototype charge, commission, or settlement detail. A URL copied from demo cannot show demo amounts, fees, commissions, or revenue here.'
+            : 'Reservation Charge reads are not enabled for this session. No mock record is substituted for this deep link.'}
+        </p>
+        <p className="text-xs text-gray-600 leading-relaxed">
+          Completed Cash Pickup remains available under{' '}
+          <Link
+            to={completedPath}
+            className="font-semibold text-[#0D93AA] underline"
           >
-            <ArrowLeft className="w-4 h-4" />
-            Back
-          </button>
-        </div>
-      </div>
+            Completed Cash Pickup
+          </Link>
+          ; saved reservationFee and agentVisibleShare are request facts, not
+          a commission ledger.
+        </p>
+        <button
+          type="button"
+          onClick={() => navigate(backPath)}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA] cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Back
+        </button>
+      </LiveUnavailablePage>
     );
   }
 

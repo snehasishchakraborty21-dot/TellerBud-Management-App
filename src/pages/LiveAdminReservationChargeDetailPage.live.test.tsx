@@ -103,6 +103,9 @@ describe('LiveAdminReservationChargeDetailPage', () => {
     expect(screen.getByText(/not paid earnings/i)).toBeTruthy();
     expect(screen.queryByText(/Total revenue/i)).toBeNull();
     expect(screen.queryByRole('button', { name: /Print/i })).toBeNull();
+    expect(
+      screen.getByRole('heading', { name: 'Reservation Charge' }).closest('.w-full')
+    ).toBeTruthy();
   });
 
   it('shows not-found without substituting a mock charge', async () => {
@@ -118,5 +121,8 @@ describe('LiveAdminReservationChargeDetailPage', () => {
     });
     expect(screen.getByText('chargeId: TB-REQ-MISSING')).toBeTruthy();
     expect(screen.queryByText(/ZMW 500/)).toBeNull();
+    expect(
+      screen.getByRole('heading', { name: 'Charge unavailable' }).closest('.w-full')
+    ).toBeTruthy();
   });
 });

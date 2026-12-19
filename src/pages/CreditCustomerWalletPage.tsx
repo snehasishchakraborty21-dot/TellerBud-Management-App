@@ -5,7 +5,6 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
-  Landmark,
   Loader2,
   Phone,
   ShieldAlert,
@@ -201,10 +200,10 @@ export const CreditCustomerWalletPage: React.FC = () => {
   return (
     <div
       id="credit-customer-wallet-page"
-      className="w-full max-w-4xl mx-auto p-4 sm:p-6 lg:p-8 space-y-5 animate-in fade-in duration-200 pb-16"
+      className="p-4 sm:p-6 lg:p-8 space-y-4 w-full pb-16"
     >
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200/80 pb-4">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           {isDemoUiEnabled() ? (
             <Link
               to="/super-admin/wallets/customers"
@@ -213,30 +212,17 @@ export const CreditCustomerWalletPage: React.FC = () => {
               <ArrowLeft className="w-4 h-4" />
               <span>Back to Customer Wallets</span>
             </Link>
-          ) : (
-            <div className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 px-3 py-2 rounded-xl shadow-2xs">
-              <Wallet className="w-4 h-4 text-[#0D93AA]" />
-              <span>Live wallet credit</span>
-            </div>
-          )}
-          <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500">
-            <span>Wallets</span>
-            <span>/</span>
-            <span className="font-semibold text-slate-800">Credit Customer Wallet</span>
-          </div>
-        </div>
-        <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#0D93AA] bg-cyan-50 border border-cyan-100 px-2.5 py-1 rounded-full">
-          <Landmark className="w-3.5 h-3.5" />
-          Live Firebase credit
+          ) : null}
+          <h1 className="text-base font-bold text-[#102025]">
+            Credit Customer Wallet
+          </h1>
         </div>
       </div>
 
       <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-4 py-3 flex items-start gap-2.5 text-xs text-amber-900">
         <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
         <p className="leading-relaxed">
-          This flow looks up and credits <span className="font-semibold">live Firebase
-          customer wallets</span> only. Mock Customer Wallet rows and browser-stored
-          balances are never used as verified balances or customer IDs.
+          Lookup and credit use live Firebase customer wallets only.
         </p>
       </div>
 
@@ -266,18 +252,8 @@ export const CreditCustomerWalletPage: React.FC = () => {
       )}
 
       {step === 'lookup' && (
-        <section className="bg-white border border-gray-200/80 rounded-2xl shadow-xs p-5 sm:p-7 space-y-5">
-          <div>
-            <h1 className="text-xl font-bold text-[#102025] tracking-tight">
-              Credit Customer Wallet
-            </h1>
-            <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-              Enter the customer&apos;s exact mobile number to load live wallet balances
-              from Firebase.
-            </p>
-          </div>
-
-          <form onSubmit={handleLookup} className="space-y-4">
+        <section className="bg-white border border-gray-100 rounded-2xl shadow-sm p-5 sm:p-6 space-y-5">
+          <form onSubmit={handleLookup} className="space-y-4 max-w-xl">
             <div>
               <label
                 htmlFor="wallet-credit-phone"
@@ -325,7 +301,7 @@ export const CreditCustomerWalletPage: React.FC = () => {
       )}
 
       {(step === 'details' || step === 'confirm') && lookup && (
-        <section className="bg-white border border-gray-200/80 rounded-2xl shadow-xs p-5 sm:p-7 space-y-5">
+        <section className="bg-white border border-gray-100 rounded-2xl shadow-sm p-5 sm:p-6 space-y-5">
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold text-[#102025] tracking-tight">
@@ -369,69 +345,71 @@ export const CreditCustomerWalletPage: React.FC = () => {
 
           {step === 'details' && (
             <form onSubmit={handleContinueToConfirm} className="space-y-4 pt-1">
-              <div>
-                <label
-                  htmlFor="wallet-credit-amount"
-                  className="block text-[10.5px] font-bold text-gray-700 uppercase tracking-wider mb-1"
-                >
-                  Credit amount (ZMW)
-                </label>
-                <input
-                  id="wallet-credit-amount"
-                  type="text"
-                  inputMode="decimal"
-                  value={amountStr}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (val === '' || /^\d*\.?\d{0,2}$/.test(val)) {
-                      setAmountStr(val);
-                      setError(null);
-                    }
-                  }}
-                  placeholder="0.00"
-                  aria-describedby="wallet-credit-amount-hint wallet-credit-amount-error"
-                  className={`w-full px-3.5 py-2.5 bg-gray-50/70 border rounded-xl text-sm font-mono text-[#102025] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D93AA]/30 focus:border-[#0D93AA] ${
-                    amountStr.trim() && !amountCheck.ok
-                      ? 'border-rose-300'
-                      : 'border-gray-200'
-                  }`}
-                />
-                <p
-                  id="wallet-credit-amount-hint"
-                  className="mt-1.5 text-[11px] text-slate-500 leading-relaxed"
-                >
-                  Maximum per credit: {WALLET_CREDIT_MAX_AMOUNT_LABEL}. Backend validation
-                  remains authoritative if the server rejects the amount.
-                </p>
-                {amountStr.trim() && !amountCheck.ok && amountCheck.message && (
-                  <p
-                    id="wallet-credit-amount-error"
-                    role="alert"
-                    className="mt-1 text-[11px] font-medium text-rose-700"
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div>
+                  <label
+                    htmlFor="wallet-credit-amount"
+                    className="block text-[10.5px] font-bold text-gray-700 uppercase tracking-wider mb-1"
                   >
-                    {amountCheck.message}
+                    Credit amount (ZMW)
+                  </label>
+                  <input
+                    id="wallet-credit-amount"
+                    type="text"
+                    inputMode="decimal"
+                    value={amountStr}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === '' || /^\d*\.?\d{0,2}$/.test(val)) {
+                        setAmountStr(val);
+                        setError(null);
+                      }
+                    }}
+                    placeholder="0.00"
+                    aria-describedby="wallet-credit-amount-hint wallet-credit-amount-error"
+                    className={`w-full px-3.5 py-2.5 bg-gray-50/70 border rounded-xl text-sm font-mono text-[#102025] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D93AA]/30 focus:border-[#0D93AA] ${
+                      amountStr.trim() && !amountCheck.ok
+                        ? 'border-rose-300'
+                        : 'border-gray-200'
+                    }`}
+                  />
+                  <p
+                    id="wallet-credit-amount-hint"
+                    className="mt-1.5 text-[11px] text-slate-500 leading-relaxed"
+                  >
+                    Maximum per credit: {WALLET_CREDIT_MAX_AMOUNT_LABEL}. Backend validation
+                    remains authoritative if the server rejects the amount.
                   </p>
-                )}
-              </div>
+                  {amountStr.trim() && !amountCheck.ok && amountCheck.message && (
+                    <p
+                      id="wallet-credit-amount-error"
+                      role="alert"
+                      className="mt-1 text-[11px] font-medium text-rose-700"
+                    >
+                      {amountCheck.message}
+                    </p>
+                  )}
+                </div>
 
-              <div>
-                <label
-                  htmlFor="wallet-credit-reason"
-                  className="block text-[10.5px] font-bold text-gray-700 uppercase tracking-wider mb-1"
-                >
-                  Reason (required)
-                </label>
-                <textarea
-                  id="wallet-credit-reason"
-                  value={reason}
-                  onChange={(e) => {
-                    setReason(e.target.value);
-                    setError(null);
-                  }}
-                  rows={3}
-                  placeholder="Describe why this manual credit is being applied…"
-                  className="w-full px-3.5 py-2.5 bg-gray-50/70 border border-gray-200 rounded-xl text-sm text-[#102025] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D93AA]/30 focus:border-[#0D93AA] resize-y min-h-[84px]"
-                />
+                <div>
+                  <label
+                    htmlFor="wallet-credit-reason"
+                    className="block text-[10.5px] font-bold text-gray-700 uppercase tracking-wider mb-1"
+                  >
+                    Reason (required)
+                  </label>
+                  <textarea
+                    id="wallet-credit-reason"
+                    value={reason}
+                    onChange={(e) => {
+                      setReason(e.target.value);
+                      setError(null);
+                    }}
+                    rows={3}
+                    placeholder="Describe why this manual credit is being applied…"
+                    className="w-full px-3.5 py-2.5 bg-gray-50/70 border border-gray-200 rounded-xl text-sm text-[#102025] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D93AA]/30 focus:border-[#0D93AA] resize-y min-h-[84px]"
+                  />
+                </div>
               </div>
 
               <div className="flex flex-col sm:flex-row gap-2 sm:justify-end">
@@ -525,7 +503,7 @@ export const CreditCustomerWalletPage: React.FC = () => {
       )}
 
       {step === 'success' && success && lookup && (
-        <section className="bg-white border border-emerald-200/80 rounded-2xl shadow-xs p-5 sm:p-7 space-y-5">
+        <section className="bg-white border border-emerald-200/80 rounded-2xl shadow-sm p-5 sm:p-6 space-y-5">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
               <CheckCircle2 className="w-6 h-6" />

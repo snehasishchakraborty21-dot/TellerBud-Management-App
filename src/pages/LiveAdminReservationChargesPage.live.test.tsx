@@ -121,6 +121,9 @@ describe('LiveAdminReservationChargesPage', () => {
     ).toBeTruthy();
     expect(screen.queryByText(/Total revenue/i)).toBeNull();
     expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
+    expect(
+      screen.getByRole('heading', { name: 'Reservation Charges' }).closest('.w-full')
+    ).toBeTruthy();
     expect(mockList).toHaveBeenCalledWith({
       pageSize: 20,
       status: null,

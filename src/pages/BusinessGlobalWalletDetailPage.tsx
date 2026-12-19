@@ -46,6 +46,7 @@ import {
   LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE,
   LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE,
 } from '../auth/liveFinancialSession';
+import { LiveUnavailablePage } from '../components/admin/LiveUnavailablePage';
 
 function resolveDemoBusinessWallet(
   walletId: string | undefined
@@ -93,29 +94,18 @@ export const BusinessGlobalWalletDetailPage: React.FC = () => {
 
   if (liveFirebaseSession) {
     return (
-      <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
-        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
-          <h1 className="text-base font-bold text-[#102025]">
-            Business Global Wallet detail unavailable
-          </h1>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            {LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE}
-          </p>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            A deep link or nested tab cannot show mock balances, ledger rows,
-            reservations, funding requests, or agents here. No seeded wallet is
-            substituted from the URL. Overview, ledger, reservations, funding,
-            and agents tabs are blocked.
-          </p>
-          <Link
-            to="/super-admin/wallets/business-agent"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA]"
-          >
-            <ArrowLeft size={14} />
-            Back to Business Global Wallets
-          </Link>
-        </div>
-      </div>
+      <LiveUnavailablePage title="Business Global Wallet detail unavailable">
+        <p className="text-xs text-gray-600 leading-relaxed">
+          {LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE}
+        </p>
+        <Link
+          to="/super-admin/wallets/business-agent"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA]"
+        >
+          <ArrowLeft size={14} />
+          Back to Business Global Wallets
+        </Link>
+      </LiveUnavailablePage>
     );
   }
 

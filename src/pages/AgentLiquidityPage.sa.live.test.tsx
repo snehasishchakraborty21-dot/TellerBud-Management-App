@@ -215,6 +215,14 @@ describe('AgentLiquidityPage live Firebase Super Admin', () => {
     expect(screen.queryByText('Mock Agent')).toBeNull();
     expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
     expect(mockGetRequests).not.toHaveBeenCalled();
+    expect(
+      screen
+        .getByRole('heading', {
+          name: /Agent Liquidity operations unavailable/i,
+        })
+        .closest('.w-full')
+    ).toBeTruthy();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
   });
 
   it('shows unavailable on alias paths without loading mock detail', async () => {

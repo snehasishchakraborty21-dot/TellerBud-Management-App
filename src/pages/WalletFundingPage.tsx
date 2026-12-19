@@ -20,6 +20,7 @@ import {
   isLiveFirebaseSession,
   LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE,
 } from '../auth/liveFinancialSession';
+import { LiveUnavailablePage } from '../components/admin/LiveUnavailablePage';
 
 export const WalletFundingPage: React.FC = () => {
   const navigate = useNavigate();
@@ -136,20 +137,11 @@ export const WalletFundingPage: React.FC = () => {
 
   if (liveFirebaseSession) {
     return (
-      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
-        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
-          <h1 className="text-base font-bold text-[#102025]">
-            Wallet Funding unavailable
-          </h1>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            {LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE}
-          </p>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            Mock funding directories, KPI totals, and exports are blocked in live
-            sessions.
-          </p>
-        </div>
-      </div>
+      <LiveUnavailablePage title="Wallet Funding unavailable">
+        <p className="text-xs text-gray-600 leading-relaxed">
+          {LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE}
+        </p>
+      </LiveUnavailablePage>
     );
   }
 

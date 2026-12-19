@@ -28,6 +28,7 @@ import {
   LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE,
   LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE,
 } from '../auth/liveFinancialSession';
+import { LiveUnavailablePage } from '../components/admin/LiveUnavailablePage';
 
 export const BusinessGlobalWalletsPage: React.FC = () => {
   const { currentUser } = useAuth();
@@ -242,22 +243,11 @@ export const BusinessGlobalWalletsPage: React.FC = () => {
 
   if (liveFirebaseSession) {
     return (
-      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
-        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
-          <h1 className="text-base font-bold text-[#102025]">
-            Business Global Wallets unavailable
-          </h1>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            {LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE}
-          </p>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            Mock directories, KPI totals, balances, suspension actions, and
-            Excel/CSV exports are blocked in live sessions. Shared Wallet
-            Summary on Business Details remains the Super Admin live read for
-            an authorized business.
-          </p>
-        </div>
-      </div>
+      <LiveUnavailablePage title="Business Global Wallets unavailable">
+        <p className="text-xs text-gray-600 leading-relaxed">
+          {LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE}
+        </p>
+      </LiveUnavailablePage>
     );
   }
 

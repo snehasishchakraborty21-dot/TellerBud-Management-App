@@ -26,6 +26,7 @@ import {
   LIVE_PORTAL_MOCK_CUSTOMER_WALLET_READ_BLOCKED_MESSAGE,
   LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE,
 } from '../auth/liveFinancialSession';
+import { LiveUnavailablePage } from '../components/admin/LiveUnavailablePage';
 
 export const CustomerWalletsPage: React.FC = () => {
   const navigate = useNavigate();
@@ -247,29 +248,19 @@ export const CustomerWalletsPage: React.FC = () => {
 
   if (liveFirebaseSession) {
     return (
-      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
-        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
-          <h1 className="text-base font-bold text-[#102025]">
-            Customer Wallets unavailable
-          </h1>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            {LIVE_PORTAL_MOCK_CUSTOMER_WALLET_READ_BLOCKED_MESSAGE}
-          </p>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            Mock directories, KPI totals, balances, ledger history, withdrawal
-            history, funding history, charts, and CSV exports are blocked in live
-            sessions.
-          </p>
-          <Link
-            id="btn-credit-customer-wallet"
-            to="/super-admin/wallets/credit-customer-wallet"
-            className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-[#0D93AA] hover:bg-[#0b8296] rounded-lg shadow-2xs transition-colors"
-          >
-            <Banknote size={14} />
-            <span>Credit Customer Wallet</span>
-          </Link>
-        </div>
-      </div>
+      <LiveUnavailablePage title="Customer Wallets unavailable">
+        <p className="text-xs text-gray-600 leading-relaxed">
+          {LIVE_PORTAL_MOCK_CUSTOMER_WALLET_READ_BLOCKED_MESSAGE}
+        </p>
+        <Link
+          id="btn-credit-customer-wallet"
+          to="/super-admin/wallets/credit-customer-wallet"
+          className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-[#0D93AA] hover:bg-[#0b8296] rounded-lg shadow-2xs transition-colors"
+        >
+          <Banknote size={14} />
+          <span>Credit Customer Wallet</span>
+        </Link>
+      </LiveUnavailablePage>
     );
   }
 

@@ -81,6 +81,12 @@ describe('Charges route guard for live Reservation Charges', () => {
     });
     expect(mockList).not.toHaveBeenCalled();
     expect(screen.queryByText('Reservation Charges')).toBeNull();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
+    expect(
+      screen
+        .getByRole('heading', { name: /Charges & Revenue unavailable/i })
+        .closest('.w-full')
+    ).toBeTruthy();
   });
 
   it('opens the live Reservation Charges list for a live Super Admin after the gate', async () => {
