@@ -7,16 +7,27 @@ import {
   AdminNotification,
 } from '../types/admin';
 
-export const MOCK_OPERATIONAL_METRICS: OperationalMetrics = {
-  activePickupRequests: 4,
-  matchingCount: 2,
-  pendingWithdrawals: 9,
-  businessOwnerCashFloat: 5,
-  agentsOnline: 6,
-  apiFundingExceptions: 3,
-};
+export const MOCK_OPERATIONAL_METRICS: OperationalMetrics = import.meta.env.PROD
+  ? {
+      activePickupRequests: 0,
+      matchingCount: 0,
+      pendingWithdrawals: 0,
+      businessOwnerCashFloat: 0,
+      agentsOnline: 0,
+      apiFundingExceptions: 0,
+    }
+  : {
+      activePickupRequests: 4,
+      matchingCount: 2,
+      pendingWithdrawals: 9,
+      businessOwnerCashFloat: 5,
+      agentsOnline: 6,
+      apiFundingExceptions: 3,
+    };
 
-export const MOCK_REQUIRES_ATTENTION: RequiresAttentionItem[] = [
+export const MOCK_REQUIRES_ATTENTION: RequiresAttentionItem[] = import.meta.env.PROD
+  ? []
+  : [
   {
     id: 'att-1',
     type: 'withdrawal_review',
@@ -485,12 +496,19 @@ export const MOCK_LIVE_PICKUP_OPERATIONS: PickupRequest[] = import.meta.env.PROD
   },
 ];
 
-export const MOCK_AGENT_AVAILABILITY: AgentAvailabilitySummary = {
-  online: 6,
-  assigned: 2,
-  available: 4,
-  offline: 2,
-};
+export const MOCK_AGENT_AVAILABILITY: AgentAvailabilitySummary = import.meta.env.PROD
+  ? {
+      online: 0,
+      assigned: 0,
+      available: 0,
+      offline: 0,
+    }
+  : {
+      online: 6,
+      assigned: 2,
+      available: 4,
+      offline: 2,
+    };
 
 export const MOCK_RECENT_FINANCIAL_ACTIVITY: FinancialActivityRecord[] = import.meta.env.PROD ? [] : [
   {
@@ -539,7 +557,9 @@ export const MOCK_RECENT_FINANCIAL_ACTIVITY: FinancialActivityRecord[] = import.
   },
 ];
 
-export const MOCK_NOTIFICATIONS: AdminNotification[] = [
+export const MOCK_NOTIFICATIONS: AdminNotification[] = import.meta.env.PROD
+  ? []
+  : [
   {
     id: 'notif-1',
     title: 'Withdrawal awaiting review',

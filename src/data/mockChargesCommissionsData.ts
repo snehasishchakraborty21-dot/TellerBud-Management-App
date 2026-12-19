@@ -13,7 +13,13 @@ import {
 // =========================================================================
 // REGISTERED BUSINESSES FOR CHARGES & REVENUE
 // =========================================================================
-export const REGISTERED_BUSINESSES = [
+export const REGISTERED_BUSINESSES: Array<{
+  id: string;
+  legacyId: string;
+  name: string;
+}> = import.meta.env.PROD
+  ? []
+  : [
   { id: 'TB-BIZ-000001', legacyId: 'BIZ-LUS-001', name: 'Lusaka Central Express Agency' },
   { id: 'TB-BIZ-000002', legacyId: 'BIZ-KBW-002', name: 'Kabwata Market Agency' },
   { id: 'TB-BIZ-000003', legacyId: 'BIZ-NDL-003', name: 'Copperbelt Liquidity Hub' },
@@ -56,7 +62,9 @@ export function computeDynamicReservationFee(amount: number, minutes: number = 3
 }
 
 // Helpers for mock generation
-const customers = [
+const customers: Array<{ name: string; id: string }> = import.meta.env.PROD
+  ? []
+  : [
   { name: 'Mwamba Mulenga', id: 'TB-CUS-001052' },
   { name: 'Bupe Chileshe', id: 'TB-CUS-001021' },
   { name: 'Lombe Kasonde', id: 'TB-CUS-001046' },
@@ -89,6 +97,8 @@ const transactionAmounts = [1500, 2500, 3200, 4800, 6000, 7500, 10000, 1250, 350
 // 1. DYNAMIC CHARGE RECORDS GENERATION (Spanning Today Oct 4 down to Sep 1 2026)
 // =========================================================================
 function generateChargeRecords(): ChargeRecord[] {
+  if (import.meta.env.PROD) return [];
+  if (REGISTERED_BUSINESSES.length === 0 || customers.length === 0) return [];
   const records: ChargeRecord[] = [];
   let txnCounter = 9850;
 
@@ -184,7 +194,9 @@ function generateChargeRecords(): ChargeRecord[] {
   return records.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
 }
 
-export const MOCK_CHARGE_RECORDS: ChargeRecord[] = generateChargeRecords();
+export const MOCK_CHARGE_RECORDS: ChargeRecord[] = import.meta.env.PROD
+  ? []
+  : generateChargeRecords();
 
 // =========================================================================
 // REVENUE SHARING CONFIGURATION & DYNAMIC CALCULATION
@@ -325,7 +337,9 @@ export function calculateBusinessSummaries(
 
 export const MOCK_COMMISSION_RECORDS: CommissionRecord[] = [];
 
-export const MOCK_CHARGES_COMMISSIONS: ChargeCommissionRecord[] = [
+export const MOCK_CHARGES_COMMISSIONS: ChargeCommissionRecord[] = import.meta.env.PROD
+  ? []
+  : [
   {
     id: 'CHG-3301',
     reference: 'TB-CHG-3301',
@@ -381,7 +395,9 @@ export interface BusinessAgentRevenueConfig {
   status: 'Active' | 'Inactive' | 'Suspended';
 }
 
-export const MOCK_BUSINESS_AGENTS: BusinessAgentRevenueConfig[] = [
+export const MOCK_BUSINESS_AGENTS: BusinessAgentRevenueConfig[] = import.meta.env.PROD
+  ? []
+  : [
   {
     agentId: 'TB-AGT-1024',
     agentName: 'Kelvin Phiri',
@@ -493,8 +509,10 @@ export const MOCK_BUSINESS_AGENTS: BusinessAgentRevenueConfig[] = [
 ];
 
 function generateAgentTransactionRevenueRecords(): AgentTransactionRevenueRecord[] {
+  if (import.meta.env.PROD) return [];
   const records: AgentTransactionRevenueRecord[] = [];
   const lusakaAgents = MOCK_BUSINESS_AGENTS.filter((a) => a.businessId === 'BIZ-LUS-001');
+  if (lusakaAgents.length === 0 || customers.length === 0) return [];
 
   const dates = [
     { iso: '2026-10-05', label: '05 Oct 2026', count: 35 },
@@ -569,7 +587,7 @@ function generateAgentTransactionRevenueRecords(): AgentTransactionRevenueRecord
 }
 
 export const MOCK_AGENT_TRANSACTION_REVENUE_RECORDS: AgentTransactionRevenueRecord[] =
-  generateAgentTransactionRevenueRecords();
+  import.meta.env.PROD ? [] : generateAgentTransactionRevenueRecords();
 
 export function isEligibleRevenueTransaction(status: string): boolean {
   const normalized = (status || '').toLowerCase().trim();

@@ -11,7 +11,9 @@ import { getCustomerRegisteredPhone } from './mockCustomerData';
 
 type SessionAuth = { authSource?: AuthSource } | null | undefined;
 
-const BASE_WALLET_FUNDING_RECORDS: WalletFundingRecord[] = [
+const BASE_WALLET_FUNDING_RECORDS: WalletFundingRecord[] = import.meta.env.PROD
+  ? []
+  : [
   // 1. Mwamba Mulenga - Canonical Record 1
   {
     id: 'FND-1052-01',
@@ -1348,7 +1350,9 @@ const BASE_WALLET_FUNDING_RECORDS: WalletFundingRecord[] = [
   },
 ];
 
-const CUSTOMER_ID_MAP: Record<string, { id: string; phone: string }> = {
+const CUSTOMER_ID_MAP: Record<string, { id: string; phone: string }> = import.meta.env.PROD
+  ? {}
+  : {
   'Mwamba Mulenga': { id: 'TB-CUS-001052', phone: '+260 97 778 9012' },
   'Chileshe Mumba': { id: 'TB-CUS-001049', phone: '+260 95 334 5678' },
   'Ruth Banda': { id: 'TB-CUS-001048', phone: '+260 97 654 3210' },
@@ -1367,7 +1371,9 @@ const CUSTOMER_ID_MAP: Record<string, { id: string; phone: string }> = {
   'Mary Zimba': { id: 'TB-CUS-001008', phone: '+260 97 112 2334' },
 };
 
-const BUSINESS_FUNDING_SEED: Array<Partial<WalletFundingRecord> & { businessName: string; businessId: string; phone: string; walletId: string }> = [
+const BUSINESS_FUNDING_SEED: Array<Partial<WalletFundingRecord> & { businessName: string; businessId: string; phone: string; walletId: string }> = import.meta.env.PROD
+  ? []
+  : [
   {
     businessName: 'Lusaka Central Express Agency',
     businessId: 'TB-BIZ-000001',

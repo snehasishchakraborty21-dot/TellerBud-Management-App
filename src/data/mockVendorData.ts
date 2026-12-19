@@ -1,6 +1,8 @@
 import { VendorRecord, VendorSummaryMetrics, VendorFilters, VendorSortField, SortDirection } from '../types/vendor';
 
-export const MOCK_VENDOR_RECORDS: VendorRecord[] = [
+export const MOCK_VENDOR_RECORDS: VendorRecord[] = import.meta.env.PROD
+  ? []
+  : [
   {
     id: 'TB-VND-MTN-001',
     name: 'MTN Mobile Money',
@@ -99,13 +101,21 @@ export const MOCK_VENDOR_RECORDS: VendorRecord[] = [
   },
 ];
 
-export const MOCK_VENDOR_SUMMARY: VendorSummaryMetrics = {
-  totalVendors: 8,
-  activeVendors: 7,
-  mobileMoneyProviders: 3,
-  bankingProviders: 5,
-  inactiveVendors: 1,
-};
+export const MOCK_VENDOR_SUMMARY: VendorSummaryMetrics = import.meta.env.PROD
+  ? {
+      totalVendors: 0,
+      activeVendors: 0,
+      mobileMoneyProviders: 0,
+      bankingProviders: 0,
+      inactiveVendors: 0,
+    }
+  : {
+      totalVendors: 8,
+      activeVendors: 7,
+      mobileMoneyProviders: 3,
+      bankingProviders: 5,
+      inactiveVendors: 1,
+    };
 
 export function filterAndSortVendors(
   vendors: VendorRecord[],

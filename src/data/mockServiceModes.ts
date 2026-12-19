@@ -19,7 +19,9 @@ const DYNAMIC_RESERVATION_CONFIG = {
   isDynamic: true,
 };
 
-export const INITIAL_SERVICE_MODES: ServiceModeRecord[] = [
+export const INITIAL_SERVICE_MODES: ServiceModeRecord[] = import.meta.env.PROD
+  ? []
+  : [
   {
     id: 'TB-SVC-CP-001',
     name: 'Cash Pickup',
@@ -83,7 +85,9 @@ export const INITIAL_SERVICE_MODES: ServiceModeRecord[] = [
   },
 ];
 
-export const INITIAL_CHANGE_HISTORY: ServiceModeChangeLog[] = [
+export const INITIAL_CHANGE_HISTORY: ServiceModeChangeLog[] = import.meta.env.PROD
+  ? []
+  : [
   {
     id: 'LOG-SM-001',
     serviceId: 'TB-SVC-CP-001',
@@ -135,6 +139,7 @@ export function getStoredServiceModes(
   assertConfigurationReadable(
     refuseLiveSuperAdminMockServiceModesRead(session)
   );
+  if (import.meta.env.PROD) return [...INITIAL_SERVICE_MODES];
   if (typeof window === 'undefined') return INITIAL_SERVICE_MODES;
   try {
     const data = localStorage.getItem(STORAGE_KEY_SERVICE_MODES);
@@ -183,6 +188,11 @@ export function getServiceModeHistory(
   assertConfigurationReadable(
     refuseLiveSuperAdminMockServiceModesRead(session)
   );
+  if (import.meta.env.PROD) {
+    return serviceId
+      ? INITIAL_CHANGE_HISTORY.filter((h) => h.serviceId.toLowerCase() === serviceId.toLowerCase())
+      : [...INITIAL_CHANGE_HISTORY];
+  }
   if (typeof window === 'undefined') return INITIAL_CHANGE_HISTORY;
   try {
     const data = localStorage.getItem(STORAGE_KEY_CHANGE_HISTORY);
@@ -212,6 +222,9 @@ export function saveServiceModeRecord(
   assertConfigurationReadable(
     refuseLiveSuperAdminMockServiceModesWrite(session)
   );
+  if (import.meta.env.PROD) {
+    return { record: updatedRecord, history: [...INITIAL_CHANGE_HISTORY] };
+  }
   const modes = getStoredServiceModes(session);
   const index = modes.findIndex((m) => m.id.toLowerCase() === updatedRecord.id.toLowerCase());
   

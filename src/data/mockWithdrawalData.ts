@@ -25,7 +25,13 @@ export const getFundsStateForStatus = (status: WithdrawalStatus): WithdrawalFund
  * Strictly 9 demo records aligned with the sidebar badge count (9).
  * Preserves references, customers, and wallet reservations from Customer Wallets.
  */
-export const MOCK_CUSTOMER_WITHDRAWALS: CustomerWithdrawal[] = [
+/**
+ * `import.meta.env.PROD` is constant-folded by Vite, so production bundles
+ * keep an empty withdrawal list. Development and Vitest keep the demo rows.
+ */
+export const MOCK_CUSTOMER_WITHDRAWALS: CustomerWithdrawal[] = import.meta.env.PROD
+  ? []
+  : [
   {
     id: 'WDR-001',
     reference: 'TB-WDL-008812',
@@ -422,7 +428,7 @@ export const calculateWalletPosition = (
   withdrawal: CustomerWithdrawal
 ): import('../types/admin').CustomerWalletPosition => {
   const initialPosted =
-    withdrawal.initialPostedBalance ?? Math.max(15450, withdrawal.amount * 2.2);
+    withdrawal.initialPostedBalance ?? withdrawal.amount;
   const amount = withdrawal.amount;
   const status = withdrawal.status;
 

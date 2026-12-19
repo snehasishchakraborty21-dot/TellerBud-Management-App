@@ -22,7 +22,9 @@ import { MOCK_CUSTOMER_WITHDRAWALS } from './mockWithdrawalData';
  * - Customer Pickup Request Reservation: ZMW 250.00 (TB-REQ-1052, Cash Pickup)
  * Total Reserved = ZMW 2,500.00. 15,950.00 + 2,500.00 = 18,450.00.
  */
-const MWAMBA_RESERVATIONS: CustomerWalletReservation[] = [
+const MWAMBA_RESERVATIONS: CustomerWalletReservation[] = import.meta.env.PROD
+  ? []
+  : [
   {
     id: 'RES-1052-01',
     reference: 'TB-RES-1052-01',
@@ -83,7 +85,9 @@ const MWAMBA_RESERVATIONS: CustomerWalletReservation[] = [
   },
 ];
 
-const MWAMBA_LEDGER: CustomerWalletLedgerEntry[] = [
+const MWAMBA_LEDGER: CustomerWalletLedgerEntry[] = import.meta.env.PROD
+  ? []
+  : [
   {
     id: 'TB-LED-000001',
     reference: 'TB-LED-000001',
@@ -182,7 +186,9 @@ const MWAMBA_LEDGER: CustomerWalletLedgerEntry[] = [
   },
 ];
 
-const MWAMBA_ADD_FUNDS: CustomerWalletAddFundsRecord[] = [
+const MWAMBA_ADD_FUNDS: CustomerWalletAddFundsRecord[] = import.meta.env.PROD
+  ? []
+  : [
   {
     id: 'FND-1052-01',
     fundingReference: 'TB-FND-1052-01',
@@ -337,7 +343,9 @@ const MWAMBA_ADD_FUNDS: CustomerWalletAddFundsRecord[] = [
   },
 ];
 
-const MWAMBA_WITHDRAWALS: CustomerWalletWithdrawalRecord[] = [
+const MWAMBA_WITHDRAWALS: CustomerWalletWithdrawalRecord[] = import.meta.env.PROD
+  ? []
+  : [
   {
     id: 'WDR-1052-01',
     withdrawalReference: 'TB-WDR-8807',
@@ -378,7 +386,9 @@ const MWAMBA_WITHDRAWALS: CustomerWalletWithdrawalRecord[] = [
 // Available: ZMW 3,655.00
 // Reserved: ZMW 645.00 (TB-RES-1021-01, Customer Pickup Request TB-REQ-1021)
 // ----------------------------------------------------------------------------
-const BUPE_RESERVATIONS: CustomerWalletReservation[] = [
+const BUPE_RESERVATIONS: CustomerWalletReservation[] = import.meta.env.PROD
+  ? []
+  : [
   {
     id: 'RES-1021-01',
     reference: 'TB-RES-1021-01',
@@ -410,7 +420,9 @@ const BUPE_RESERVATIONS: CustomerWalletReservation[] = [
   },
 ];
 
-const BUPE_LEDGER: CustomerWalletLedgerEntry[] = [
+const BUPE_LEDGER: CustomerWalletLedgerEntry[] = import.meta.env.PROD
+  ? []
+  : [
   {
     id: 'TB-LED-000001',
     reference: 'TB-LED-000001',
@@ -461,7 +473,9 @@ const BUPE_LEDGER: CustomerWalletLedgerEntry[] = [
   },
 ];
 
-const BUPE_ADD_FUNDS: CustomerWalletAddFundsRecord[] = [
+const BUPE_ADD_FUNDS: CustomerWalletAddFundsRecord[] = import.meta.env.PROD
+  ? []
+  : [
   {
     id: 'FND-1021-01',
     fundingReference: 'TB-FND-1021-01',
@@ -517,7 +531,9 @@ const BUPE_ADD_FUNDS: CustomerWalletAddFundsRecord[] = [
   },
 ];
 
-const BUPE_WITHDRAWALS: CustomerWalletWithdrawalRecord[] = [
+const BUPE_WITHDRAWALS: CustomerWalletWithdrawalRecord[] = import.meta.env.PROD
+  ? []
+  : [
   {
     id: 'WDR-1021-01',
     withdrawalReference: 'TB-WDR-6912',
@@ -541,6 +557,7 @@ const BUPE_WITHDRAWALS: CustomerWalletWithdrawalRecord[] = [
 // ----------------------------------------------------------------------------
 
 export function getCustomerWalletReservations(walletId: string): CustomerWalletReservation[] {
+  if (import.meta.env.PROD) return [];
   const cleanId = walletId.trim().toUpperCase();
   if (cleanId === 'TB-WAL-1052') return MWAMBA_RESERVATIONS;
   if (cleanId === 'TB-WAL-1021') return BUPE_RESERVATIONS;
@@ -615,6 +632,7 @@ export function getCustomerWalletReservations(walletId: string): CustomerWalletR
 }
 
 export function getCustomerWalletLedger(walletId: string): CustomerWalletLedgerEntry[] {
+  if (import.meta.env.PROD) return [];
   const cleanId = walletId.trim().toUpperCase();
   if (cleanId === 'TB-WAL-1052') return MWAMBA_LEDGER;
   if (cleanId === 'TB-WAL-1021') return BUPE_LEDGER;
@@ -700,6 +718,7 @@ export function getCustomerWalletLedger(walletId: string): CustomerWalletLedgerE
 }
 
 export function getCustomerWalletAddFunds(walletId: string): CustomerWalletAddFundsRecord[] {
+  if (import.meta.env.PROD) return [];
   const cleanId = walletId.trim().toUpperCase();
   if (cleanId === 'TB-WAL-1052') return MWAMBA_ADD_FUNDS;
   if (cleanId === 'TB-WAL-1021') return BUPE_ADD_FUNDS;
@@ -769,6 +788,7 @@ export function getCustomerWalletAddFunds(walletId: string): CustomerWalletAddFu
 }
 
 export function getCustomerWalletWithdrawals(walletId: string): CustomerWalletWithdrawalRecord[] {
+  if (import.meta.env.PROD) return [];
   const cleanId = walletId.trim().toUpperCase();
   if (cleanId === 'TB-WAL-1052') return MWAMBA_WITHDRAWALS;
   if (cleanId === 'TB-WAL-1021') return BUPE_WITHDRAWALS;

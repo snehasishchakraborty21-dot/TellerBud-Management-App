@@ -4,16 +4,6 @@ import type { AuthSource } from '../types/auth';
 
 type SessionAuth = { authSource?: AuthSource } | null | undefined;
 
-export const MOCK_LEDGER_KPIS: LedgerSummaryKPIs = {
-  totalLedgerEntries: 1248,
-  totalWalletBalances: 888570.0,
-  customerWalletsBalance: 381220.0,
-  businessWalletsBalance: 507350.0,
-  creditsToday: 42500.0,
-  debitsToday: 18250.0,
-  reconciliationExceptions: 2,
-};
-
 const EMPTY_LEDGER_KPIS: LedgerSummaryKPIs = {
   totalLedgerEntries: 0,
   totalWalletBalances: 0,
@@ -24,6 +14,22 @@ const EMPTY_LEDGER_KPIS: LedgerSummaryKPIs = {
   reconciliationExceptions: 0,
 };
 
+/**
+ * `import.meta.env.PROD` is constant-folded by Vite, so production bundles
+ * keep zeroed ledger KPIs. Development and Vitest keep the demo totals.
+ */
+export const MOCK_LEDGER_KPIS: LedgerSummaryKPIs = import.meta.env.PROD
+  ? { ...EMPTY_LEDGER_KPIS }
+  : {
+      totalLedgerEntries: 1248,
+      totalWalletBalances: 888570.0,
+      customerWalletsBalance: 381220.0,
+      businessWalletsBalance: 507350.0,
+      creditsToday: 42500.0,
+      debitsToday: 18250.0,
+      reconciliationExceptions: 2,
+    };
+
 /** Live-gated Wallet Ledger KPI totals (zeros for Firebase sessions). */
 export function getMockLedgerKpis(session?: SessionAuth): LedgerSummaryKPIs {
   if (refuseLiveFirebaseMockBusinessWalletRead(session)) {
@@ -32,7 +38,9 @@ export function getMockLedgerKpis(session?: SessionAuth): LedgerSummaryKPIs {
   return { ...MOCK_LEDGER_KPIS };
 }
 
-export const MOCK_AUTHORITATIVE_LEDGER: AuthoritativeLedgerRecord[] = [
+export const MOCK_AUTHORITATIVE_LEDGER: AuthoritativeLedgerRecord[] = import.meta.env.PROD
+  ? []
+  : [
   // 1. TB-LED-BWL-1007-08 (Today, 11:20 AM) - Latest Business Global Wallet entry matching Details page
   {
     id: 'TB-LED-BWL-1007-08',

@@ -1,6 +1,8 @@
 import { VendorDetailData } from '../types/vendor';
 
-export const MOCK_VENDOR_DETAILS_MAP: Record<string, VendorDetailData> = {
+export const MOCK_VENDOR_DETAILS_MAP: Record<string, VendorDetailData> = import.meta.env.PROD
+  ? {}
+  : {
   'TB-VND-MTN-001': {
     id: 'TB-VND-MTN-001',
     name: 'MTN Mobile Money',

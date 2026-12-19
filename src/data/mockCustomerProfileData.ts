@@ -30,6 +30,7 @@ export function logCustomerAuditEvent(event: Omit<CustomerAuditEvent, 'id' | 'ti
  * Builds complete profile data for a specific customer ID
  */
 export function getCustomerProfileData(customerId: string): CustomerProfileData | null {
+  if (import.meta.env.PROD) return null;
   const customer = getCustomerById(customerId);
   if (!customer) return null;
 
@@ -223,6 +224,7 @@ export function getCustomerProfileData(customerId: string): CustomerProfileData 
  * Returns customer requests (Pickup Requests only - no Delivery)
  */
 export function getCustomerRequestsList(customer: CustomerRecord): PickupRequest[] {
+  if (import.meta.env.PROD) return [];
   // Return dedicated stable records for the primary customer
   if (customer.id === 'TB-CUS-001021') {
     return [
@@ -502,6 +504,7 @@ export function getCustomerRequestsList(customer: CustomerRecord): PickupRequest
  * All references start with TB-TXN-
  */
 export function getCustomerTransactionsList(customer: CustomerRecord): MobileMoneyTransaction[] {
+  if (import.meta.env.PROD) return [];
   // Return dedicated stable records for the primary customer
   if (customer.id === 'TB-CUS-001021') {
     return [
