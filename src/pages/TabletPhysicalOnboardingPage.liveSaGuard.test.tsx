@@ -63,6 +63,7 @@ vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({ currentUser: authState.currentUser }),
 }));
 
+import { AdminHeader } from '../components/admin/AdminHeader';
 import { TabletPhysicalOnboardingPage } from './TabletPhysicalOnboardingPage';
 
 afterEach(() => {
@@ -86,6 +87,13 @@ describe('TabletPhysicalOnboarding live Super Admin guard', () => {
           '/super-admin/people/business-onboarding/APP-MOCK-001/tablet-onboarding',
         ]}
       >
+        <AdminHeader
+          pageTitle="Tablet Physical Onboarding"
+          onToggleMobileSidebar={() => undefined}
+          notifications={[]}
+          onMarkNotificationRead={() => undefined}
+          onMarkAllNotificationsRead={() => undefined}
+        />
         <Routes>
           <Route
             path="/super-admin/people/business-onboarding/:id/tablet-onboarding"
@@ -103,5 +111,13 @@ describe('TabletPhysicalOnboarding live Super Admin guard', () => {
     expect(getApplicationById).not.toHaveBeenCalled();
     expect(saveOnboardingDraft).not.toHaveBeenCalled();
     expect(submitOnboardingForActivation).not.toHaveBeenCalled();
+    const titles = screen.getAllByRole('heading', {
+      name: 'Tablet Physical Onboarding',
+    });
+    expect(titles).toHaveLength(1);
+    const page = document.getElementById('executive-tablet-page');
+    expect(page?.className).toContain('w-full');
+    expect(page?.className).not.toContain('max-w-md');
+    expect(page?.className).not.toContain('mx-auto');
   });
 });

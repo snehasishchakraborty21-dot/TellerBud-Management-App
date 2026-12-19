@@ -146,6 +146,15 @@ describe('TabletPhysicalOnboarding live Executive Step 1 prefill', () => {
     expect(screen.getByDisplayValue('4')).toBeTruthy();
     expect(screen.getByText(/TB-BIZ-000042/)).toBeTruthy();
     expect(screen.queryByText(/TB-BIZ-Pending/)).toBeNull();
+    const titles = screen.getAllByRole('heading', { level: 1 });
+    expect(titles).toHaveLength(1);
+    expect(titles[0].textContent).toBe('ASCO Global Solutions');
+    const page = document.getElementById('executive-tablet-page');
+    expect(page?.className).toContain('w-full');
+    expect(page?.className).not.toContain('max-w-5xl');
+    expect(page?.className).not.toContain('mx-auto');
+    expect(screen.getByText(/Onboarding in Progress/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save Draft' })).toBeTruthy();
   });
 
   it('reload keeps saved draft values over website snapshot', async () => {
@@ -222,6 +231,28 @@ describe('TabletPhysicalOnboarding live Executive Step 1 prefill', () => {
     expect(
       screen.queryByText(/pacraRegistrationNumber must be a non-empty string/i)
     ).toBeNull();
+  });
+
+  it('keeps one title and full width when the Executive assignment fails to load', async () => {
+    getBusinessOnboardingExecutiveAssignment.mockRejectedValue({
+      kind: 'not_found',
+      message: 'This onboarding assignment was not found.',
+    });
+
+    renderTablet();
+    await waitFor(() => {
+      expect(
+        screen.getByText('This onboarding assignment was not found.')
+      ).toBeTruthy();
+    });
+    const titles = screen.getAllByRole('heading', { name: 'Tablet Onboarding' });
+    expect(titles).toHaveLength(1);
+    const page = document.getElementById('executive-tablet-page');
+    expect(page?.className).toContain('w-full');
+    expect(page?.className).not.toContain('max-w-md');
+    expect(
+      screen.getByRole('button', { name: 'Back to My Assignments' })
+    ).toBeTruthy();
   });
 
   it('blocks leaving Step 2 without PACRA (final registration gate on tablet)', async () => {

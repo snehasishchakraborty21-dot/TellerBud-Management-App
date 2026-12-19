@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
-  Tablet,
   ArrowLeft,
   ArrowRight,
   Save,
@@ -15,7 +14,6 @@ import {
   ShieldCheck,
   MapPin,
   Lock,
-  Sparkles,
   AlertCircle,
   Eye,
   PenTool,
@@ -1660,38 +1658,83 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
     }
   };
 
+  const tabletShellClass = isExecutivePortalRoute
+    ? 'min-h-screen bg-[#FAFAFA] text-xs'
+    : 'w-full text-xs';
+
   if (bootstrapLoading) {
     return (
-      <div className="min-h-screen bg-slate-100 flex items-center justify-center text-xs">
-        <div className="text-center space-y-2">
-          <div className="inline-block animate-spin w-6 h-6 border-2 border-[#0D93AA] border-t-transparent rounded-full" />
-          <p className="text-slate-500">Loading Executive tablet assignment…</p>
-        </div>
+      <div className={tabletShellClass}>
+        <main
+          id="executive-tablet-page"
+          className="p-4 sm:p-6 lg:p-8 space-y-4 w-full"
+        >
+          {isExecutivePortalRoute ? (
+            <h1 className="text-base font-bold text-[#102025]">Tablet Onboarding</h1>
+          ) : null}
+          <div className="bg-white border border-gray-100 rounded-xl shadow-sm p-8 flex items-center justify-center gap-2 text-xs text-gray-500 w-full">
+            <div className="inline-block animate-spin w-4 h-4 border-2 border-[#0D93AA] border-t-transparent rounded-full" />
+            Loading Executive tablet assignment…
+          </div>
+        </main>
       </div>
     );
   }
 
   if (bootstrapError && !application && !assignment) {
     return (
-      <div className="min-h-screen bg-slate-100 flex items-center justify-center p-6 text-xs">
-        <div className="max-w-md w-full bg-white border border-rose-200 rounded-2xl p-5 space-y-3">
-          <div className="flex items-start gap-2 text-rose-700">
-            <AlertCircle size={16} className="shrink-0 mt-0.5" />
-            <span>{bootstrapError}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => navigate(-1)}
-            className="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 font-semibold"
+      <div className={tabletShellClass}>
+        <main
+          id="executive-tablet-page"
+          className="p-4 sm:p-6 lg:p-8 space-y-4 w-full"
+        >
+          {isExecutivePortalRoute ? (
+            <h1 className="text-base font-bold text-[#102025]">Tablet Onboarding</h1>
+          ) : null}
+          <div
+            role="alert"
+            className="bg-white border border-rose-200 rounded-xl shadow-sm p-5 space-y-3 w-full"
           >
-            Go back
-          </button>
-        </div>
+            <div className="flex items-start gap-2 text-rose-700 text-xs">
+              <AlertCircle size={16} className="shrink-0 mt-0.5" />
+              <span>{bootstrapError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (isExecutivePortalRoute) {
+                  navigate(assignmentsHomePath);
+                  return;
+                }
+                navigate(-1);
+              }}
+              className="px-3 py-2 rounded-lg border border-slate-200 text-slate-700 text-xs font-semibold"
+            >
+              {isExecutivePortalRoute ? 'Back to My Assignments' : 'Go back'}
+            </button>
+          </div>
+        </main>
       </div>
     );
   }
 
-  if (!application && !assignment) return null;
+  if (!application && !assignment) {
+    return (
+      <div className={tabletShellClass}>
+        <main
+          id="executive-tablet-page"
+          className="p-4 sm:p-6 lg:p-8 space-y-4 w-full"
+        >
+          {isExecutivePortalRoute ? (
+            <h1 className="text-base font-bold text-[#102025]">Tablet Onboarding</h1>
+          ) : null}
+          <div className="bg-white border border-gray-100 rounded-xl shadow-sm p-8 text-center text-xs text-gray-500 w-full">
+            Onboarding assignment was not found.
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   const displayBusinessName =
     draft.legalBusinessName ||
@@ -1725,7 +1768,9 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-100 flex flex-col justify-between text-xs pb-12 select-none">
+    <div
+      className={`${tabletShellClass} flex flex-col justify-between pb-12 select-none`}
+    >
       {/* Toast */}
       {toastMessage && (
         <div className="fixed top-4 right-4 z-50 flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-semibold shadow-2xl animate-in slide-in-from-top-2">
@@ -1734,73 +1779,81 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
         </div>
       )}
 
-      {/* Top Tablet Header */}
-      <header className="bg-slate-900 text-white px-4 sm:px-6 py-3.5 flex items-center justify-between border-b border-slate-800 shrink-0 sticky top-0 z-30 shadow-md">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => {
-              if (isExecutivePortalRoute) {
-                navigate(assignmentsHomePath);
-                return;
+      {isExecutivePortalRoute ? (
+        <header className="bg-white border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between sticky top-0 z-30">
+          <p className="text-sm font-bold text-[#102025] tracking-tight">
+            TellerBud Executive
+          </p>
+          <span className="font-mono text-[11px] text-slate-500">{executiveId}</span>
+        </header>
+      ) : null}
+
+      <main
+        id="executive-tablet-page"
+        className="p-4 sm:p-6 lg:p-8 space-y-4 w-full flex-1"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (isExecutivePortalRoute) {
+                  navigate(assignmentsHomePath);
+                  return;
+                }
+                if (application) {
+                  navigate(
+                    `/super-admin/people/business-onboarding/${application.id}`
+                  );
+                  return;
+                }
+                navigate(-1);
+              }}
+              className="inline-flex items-center justify-center h-9 w-9 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
+              title={
+                isExecutivePortalRoute
+                  ? 'Back to My Assignments'
+                  : 'Exit Tablet Mode'
               }
-              if (application) {
-                navigate(
-                  `/super-admin/people/business-onboarding/${application.id}`
-                );
-                return;
+              aria-label={
+                isExecutivePortalRoute
+                  ? 'Back to My Assignments'
+                  : 'Exit Tablet Mode'
               }
-              navigate(-1);
-            }}
-            className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
-            title={
-              isExecutivePortalRoute
-                ? 'Back to My Assignments'
-                : 'Exit Tablet Mode'
-            }
-          >
-            <ArrowLeft size={16} />
-          </button>
-          <div className="flex items-center gap-2.5">
-            <div className="p-1.5 rounded-lg bg-teal-500/20 text-teal-300">
-              <Tablet size={18} />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-white tracking-wide">TELLERBUD EXECUTIVE TABLET</span>
-                <span className="px-2 py-0.2 rounded-full bg-teal-500/30 text-teal-300 font-mono text-[10.5px]">
-                  {executiveId}
-                </span>
+            >
+              <ArrowLeft size={16} />
+            </button>
+            <div className="min-w-0">
+              <h1 className="text-base font-bold text-[#102025] truncate">
+                {displayBusinessName}
+              </h1>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                <span className="font-mono">{displayBusinessId}</span>
                 {(applicationStatus || application?.status) && (
-                  <span className="px-2 py-0.5 rounded-full bg-white/10 text-slate-200 text-[10px] font-semibold">
+                  <>
+                    {' · '}
                     {applicationStatus || application?.status}
-                  </span>
+                  </>
                 )}
-              </div>
-              <p className="text-[11px] text-slate-300">
-                {displayBusinessName} • {displayBusinessId}
+                {' · '}
+                <span className="font-mono">{executiveId}</span>
               </p>
             </div>
           </div>
-        </div>
-
-        {/* Action Save Draft */}
-        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => void handleSaveDraft()}
             disabled={isReadOnly || isSavingDraft || isSubmitting}
-            className="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
             <Save size={13} />
             <span>{isSavingDraft ? 'Saving…' : 'Save Draft'}</span>
           </button>
         </div>
-      </header>
 
       {/* 8-Step Horizontal Progress Bar */}
-      <div className="bg-white border-b border-slate-200 px-4 sm:px-8 py-2.5 overflow-x-auto shrink-0 shadow-2xs">
-        <div className="flex items-center justify-between min-w-[840px] max-w-6xl mx-auto gap-2">
+      <div className="bg-white border border-gray-100 rounded-xl px-3 py-2.5 overflow-x-auto shadow-sm w-full">
+        <div className="flex items-center justify-between min-w-[840px] w-full gap-2">
           {STEPS.map((s) => {
             const isDone = currentStep > s.num;
             const isCurrent = currentStep === s.num;
@@ -1840,9 +1893,7 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Main Tablet Content Area (Full width, spacious touch fields) */}
-      <main className="max-w-5xl mx-auto w-full p-4 sm:p-6 flex-1">
-        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-6 sm:p-8 space-y-6">
+        <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-5 sm:p-6 space-y-6 w-full">
           {liveExecutiveMode && pendingReschedule && !isReadOnly && (
             <div
               role="status"
@@ -1983,9 +2034,6 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
                   </span>
                   <span>Prefilled Website Application Information</span>
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Verify website-submitted data with the Business Owner. Any correction is recorded in the compliance audit trail.
-                </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -2063,9 +2111,6 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
                   </span>
                   <span>Registered Business Information</span>
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Capture statutory PACRA registration details and operating structure.
-                </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -2147,9 +2192,6 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
                   </span>
                   <span>Business Owner Identity Details</span>
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Capture National Registration Card (NRC) and residential identity verification.
-                </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -2631,7 +2673,7 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
                   )}
                 </div>
               ) : (
-                <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200 text-center space-y-4 max-w-md mx-auto">
+                <div className="p-6 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-4 w-full">
                   <div
                     className="w-48 h-48 rounded-2xl bg-white border-2 border-dashed border-slate-300 mx-auto overflow-hidden flex items-center justify-center p-2"
                     role={
@@ -2820,9 +2862,6 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
                   </span>
                   <span>Operational Structure & Account Setup</span>
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Confirm the initial agent, store, and liquidity configurations for this business.
-                </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -2895,9 +2934,9 @@ export const TabletPhysicalOnboardingPage: React.FC = () => {
               <div className="border border-slate-200 rounded-2xl bg-slate-50/60 p-5 sm:p-7 max-h-[460px] overflow-y-auto space-y-6 text-slate-800 text-xs sm:text-[13px] leading-relaxed select-text shadow-inner">
                 {/* Header Info */}
                 <div className="border-b border-slate-200 pb-4">
-                  <h1 className="text-sm sm:text-base font-black text-slate-900 uppercase tracking-wide">
+                  <p className="text-sm sm:text-base font-black text-slate-900 uppercase tracking-wide">
                     {ACTIVE_TERMS_CONFIG.title}
-                  </h1>
+                  </p>
                   <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-xs text-slate-600 font-medium mt-1.5">
                     <div>
                       <strong>Effective Date:</strong> {ACTIVE_TERMS_CONFIG.effectiveDate}
