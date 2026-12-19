@@ -202,22 +202,17 @@ export const CreditCustomerWalletPage: React.FC = () => {
       id="credit-customer-wallet-page"
       className="p-4 sm:p-6 lg:p-8 space-y-4 w-full pb-16"
     >
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          {isDemoUiEnabled() ? (
-            <Link
-              to="/super-admin/wallets/customers"
-              className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 hover:text-[#0D93AA] bg-white hover:bg-slate-50 border border-slate-200 px-3 py-2 rounded-xl transition-colors shadow-2xs"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Back to Customer Wallets</span>
-            </Link>
-          ) : null}
-          <h1 className="text-base font-bold text-[#102025]">
-            Credit Customer Wallet
-          </h1>
+      {isDemoUiEnabled() ? (
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+          <Link
+            to="/super-admin/wallets/customers"
+            className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 hover:text-[#0D93AA] bg-white hover:bg-slate-50 border border-slate-200 px-3 py-2 rounded-xl transition-colors shadow-2xs"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back to Customer Wallets</span>
+          </Link>
         </div>
-      </div>
+      ) : null}
 
       <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-4 py-3 flex items-start gap-2.5 text-xs text-amber-900">
         <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />

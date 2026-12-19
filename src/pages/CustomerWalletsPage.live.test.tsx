@@ -277,10 +277,10 @@ describe('Credit Customer Wallet live preservation', () => {
       </MemoryRouter>
     );
     expect(mockGetWallets).not.toHaveBeenCalled();
-    expect(
-      screen.getByRole('heading', { name: 'Credit Customer Wallet' })
-    ).toBeTruthy();
     expect(screen.getByLabelText(/Customer phone/i)).toBeTruthy();
+    expect(
+      screen.getByText(/Lookup and credit use live Firebase customer wallets only/i)
+    ).toBeTruthy();
     const page = document.getElementById('credit-customer-wallet-page');
     expect(page?.className).toContain('w-full');
     expect(page?.className).not.toContain('max-w-4xl');
