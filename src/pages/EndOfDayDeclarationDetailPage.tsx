@@ -40,7 +40,7 @@ export const EndOfDayDeclarationDetailPage: React.FC = () => {
   }
 
   return (
-    <div className="px-4 py-5">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full">
       <h1 className="text-base font-bold text-[#102025]">Cash declarations</h1>
       <p className="text-xs text-gray-600 mt-1">
         Cash declarations are available in a live Business Owner or Business Admin session.

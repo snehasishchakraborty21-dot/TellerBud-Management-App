@@ -218,8 +218,8 @@ export const BusinessAdminDashboardSummaryPanel: React.FC<
 
   if (loading && !summary) {
     return (
-      <div className="px-4 sm:px-6 lg:px-8 pt-3 pb-6 space-y-6 max-w-7xl mx-auto">
-        <div className="bg-white rounded-xl border border-gray-100 p-10 text-center">
+      <div className="px-4 sm:px-6 lg:px-8 pt-3 pb-6 space-y-6 w-full">
+        <div className="bg-white rounded-xl border border-gray-100 p-10 text-center w-full">
           <div className="inline-block animate-spin rounded-full h-8 w-8 border-3 border-gray-200 border-t-[#0D93AA]" />
           <p className="mt-3 text-xs text-gray-500 font-medium">
             Loading Business Admin dashboard…
@@ -232,8 +232,8 @@ export const BusinessAdminDashboardSummaryPanel: React.FC<
 
   if (!summary) {
     return (
-      <div className="px-4 sm:px-6 lg:px-8 pt-3 pb-6 space-y-6 max-w-7xl mx-auto">
-        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-4 max-w-xl mx-auto">
+      <div className="px-4 sm:px-6 lg:px-8 pt-3 pb-6 space-y-6 w-full">
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-4 w-full">
           <h1 className="text-base font-bold text-[#102025]">
             Dashboard summary unavailable
           </h1>
@@ -261,7 +261,7 @@ export const BusinessAdminDashboardSummaryPanel: React.FC<
   return (
     <div className="min-h-full select-none">
       <div className="sticky top-0 z-30 bg-[#FAFAFA] pt-3 sm:pt-3.5 lg:pt-4 pb-2.5 sm:pb-3 px-4 sm:px-6 lg:px-8 border-b border-transparent">
-        <div className="max-w-7xl mx-auto">
+        <div className="w-full">
           <div className="bg-white border border-gray-100 rounded-xl p-4 sm:p-5 shadow-xs flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center justify-center gap-3.5 sm:gap-4 flex-wrap flex-1">
               <div className="w-12 h-12 rounded-xl border border-gray-200 bg-white p-1 flex items-center justify-center shrink-0 overflow-hidden shadow-2xs">
@@ -300,7 +300,7 @@ export const BusinessAdminDashboardSummaryPanel: React.FC<
         </div>
       </div>
 
-      <div className="px-4 sm:px-6 lg:px-8 pt-3 pb-6 sm:pb-8 space-y-6 max-w-7xl mx-auto">
+      <div className="px-4 sm:px-6 lg:px-8 pt-3 pb-6 sm:pb-8 space-y-6 w-full">
         {error && (
           <div className="flex items-start gap-2.5 p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />

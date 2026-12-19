@@ -155,7 +155,10 @@ export const EditBusinessProfilePage: React.FC = () => {
       currentUser?.uid || '',
     ].join(':');
     return (
-      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5 overflow-auto">
+      <div
+        id="edit-business-profile-page"
+        className="h-full min-h-0 p-4 sm:p-6 lg:p-8 space-y-4 w-full overflow-auto"
+      >
         <BusinessOwnerBusinessProfileEditPanel
           sessionKey={sessionKey}
           onCancel={() => navigate(getReturnPath())}
@@ -176,8 +179,11 @@ export const EditBusinessProfilePage: React.FC = () => {
   // Live Firebase BA: still no profile mutation callable — keep unavailable.
   if (liveBaProfile) {
     return (
-      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
-        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
+      <div
+        id="edit-business-profile-page"
+        className="h-full min-h-0 p-4 sm:p-6 lg:p-8 space-y-4 w-full"
+      >
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 w-full">
           <h1 className="text-base font-bold text-[#102025]">
             Business Profile edit unavailable
           </h1>

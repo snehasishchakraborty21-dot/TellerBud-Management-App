@@ -137,7 +137,10 @@ export const BusinessProfilePage: React.FC = () => {
       currentUser?.uid || '',
     ].join(':');
     return (
-      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5 overflow-auto">
+      <div
+        id="business-profile-page"
+        className="h-full min-h-0 p-4 sm:p-6 lg:p-8 space-y-4 w-full overflow-auto"
+      >
         <BusinessAdminBusinessProfilePanel sessionKey={sessionKey} />
       </div>
     );
@@ -152,7 +155,10 @@ export const BusinessProfilePage: React.FC = () => {
       currentUser?.uid || '',
     ].join(':');
     return (
-      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5 overflow-auto">
+      <div
+        id="business-profile-page"
+        className="h-full min-h-0 p-4 sm:p-6 lg:p-8 space-y-4 w-full overflow-auto"
+      >
         <BusinessOwnerBusinessProfilePanel sessionKey={sessionKey} />
       </div>
     );

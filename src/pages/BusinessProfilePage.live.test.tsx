@@ -220,8 +220,11 @@ describe('BusinessProfilePage live Owner', () => {
   it('edits via Owner update callable and shows returned revision on read view', async () => {
     renderProfile('/business-owner/people/business-profile/edit');
     await waitFor(() => {
-      expect(screen.getByText(/Edit Business Profile/i)).toBeTruthy();
+      expect(screen.getByText(/Expected revision 0/i)).toBeTruthy();
     });
+    expect(
+      screen.queryByRole('heading', { name: /^Edit Business Profile$/i })
+    ).toBeNull();
     expect(mockOwnerGetProfile).toHaveBeenCalled();
     expect(mockGetBusinessProfile).not.toHaveBeenCalled();
     expect(mockUpdateBusinessProfile).not.toHaveBeenCalled();
@@ -345,5 +348,165 @@ describe('BusinessProfilePage live Business Admin', () => {
     expect(mockBaGetProfile).toHaveBeenCalled();
     expect(mockOwnerGetProfile).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: /^Edit$/i })).toBeNull();
+  });
+});
+
+function expectProfileWidth(id: string) {
+  const page = document.getElementById(id);
+  expect(page).toBeTruthy();
+  expect(page?.className).toContain('w-full');
+  expect(page?.className).not.toContain('max-w-4xl');
+  expect(document.querySelector('.max-w-xl')).toBeNull();
+  expect(document.querySelector('.max-w-4xl')).toBeNull();
+}
+
+describe('Business Profile live title and width', () => {
+  it('covers Owner profile loading, error, and populated states on both aliases', async () => {
+    let resolveProfile: (value: unknown) => void = () => undefined;
+    mockOwnerGetProfile.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveProfile = resolve;
+        })
+    );
+    renderProfile('/business-owner/people/business-profile');
+    expect(screen.getByText(/Loading Business Profile/i)).toBeTruthy();
+    expect(
+      screen.queryByRole('heading', { name: /^Business Profile$/i })
+    ).toBeNull();
+    expectProfileWidth('business-profile-page');
+
+    resolveProfile({ profile: OWNER_PROFILE });
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Live Agency' })).toBeTruthy();
+    });
+    expect(
+      screen.getAllByRole('heading', { name: 'Live Agency' })
+    ).toHaveLength(1);
+    expectProfileWidth('business-profile-page');
+
+    cleanup();
+    mockOwnerGetProfile.mockRejectedValueOnce({
+      kind: 'service_unavailable',
+      message: 'Business Profile is temporarily unavailable.',
+    });
+    renderProfile('/business-owner/business-profile');
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /Business Profile unavailable/i })
+      ).toBeTruthy();
+    });
+    expect(
+      screen.getAllByRole('heading', { name: /Business Profile unavailable/i })
+    ).toHaveLength(1);
+    expectProfileWidth('business-profile-page');
+  });
+
+  it('covers Business Admin profile loading, error, and populated states', async () => {
+    authState.currentUser = {
+      role: 'business_admin',
+      authSource: 'firebase',
+      businessId: 'TB-BIZ-009901',
+      businessName: 'Live Agency',
+      uid: 'ba-uid',
+    };
+    let resolveProfile: (value: unknown) => void = () => undefined;
+    mockBaGetProfile.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveProfile = resolve;
+        })
+    );
+    renderProfile('/business-owner/people/business-profile');
+    expect(screen.getByText(/Loading Business Profile/i)).toBeTruthy();
+    expectProfileWidth('business-profile-page');
+
+    resolveProfile({ profile: BA_PROFILE });
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Live Agency' })).toBeTruthy();
+    });
+    expect(screen.queryByRole('button', { name: /^Edit$/i })).toBeNull();
+    expectProfileWidth('business-profile-page');
+
+    cleanup();
+    mockBaGetProfile.mockRejectedValueOnce({
+      kind: 'service_unavailable',
+      message: 'Business Profile is temporarily unavailable.',
+    });
+    renderProfile('/business-owner/business-profile');
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /Business Profile unavailable/i })
+      ).toBeTruthy();
+    });
+    expect(
+      screen.getAllByRole('heading', { name: /Business Profile unavailable/i })
+    ).toHaveLength(1);
+    expectProfileWidth('business-profile-page');
+  });
+
+  it('covers Owner edit loading, error, populated, and Business Admin unavailable', async () => {
+    let resolveProfile: (value: unknown) => void = () => undefined;
+    mockOwnerGetProfile.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveProfile = resolve;
+        })
+    );
+    renderProfile('/business-owner/people/business-profile/edit');
+    expect(screen.getByText(/Loading Business Profile for edit/i)).toBeTruthy();
+    expect(
+      screen.queryByRole('heading', { name: /^Edit Business Profile$/i })
+    ).toBeNull();
+    expectProfileWidth('edit-business-profile-page');
+
+    resolveProfile({ profile: OWNER_PROFILE });
+    await waitFor(() => {
+      expect(screen.getByText(/Expected revision 0/i)).toBeTruthy();
+    });
+    expect(
+      screen.queryByRole('heading', { name: /^Edit Business Profile$/i })
+    ).toBeNull();
+    expect(
+      screen.getByText(/Only contact and address fields can be saved/i)
+    ).toBeTruthy();
+    expectProfileWidth('edit-business-profile-page');
+
+    cleanup();
+    mockOwnerGetProfile.mockRejectedValueOnce({
+      kind: 'service_unavailable',
+      message: 'Business Profile is temporarily unavailable.',
+    });
+    renderProfile('/business-owner/business-profile/edit');
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', {
+          name: /Business Profile edit unavailable/i,
+        })
+      ).toBeTruthy();
+    });
+    expectProfileWidth('edit-business-profile-page');
+
+    cleanup();
+    authState.currentUser = {
+      role: 'business_admin',
+      authSource: 'firebase',
+      businessId: 'TB-BIZ-009901',
+      businessName: 'Live Agency',
+      uid: 'ba-uid',
+    };
+    renderProfile('/business-owner/people/business-profile/edit');
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', {
+          name: /Business Profile edit unavailable/i,
+        })
+      ).toBeTruthy();
+    });
+    expect(
+      screen.getByText(/Owner profile mutation callables are not used/i)
+    ).toBeTruthy();
+    expectProfileWidth('edit-business-profile-page');
+    expect(mockOwnerGetProfile).toHaveBeenCalledTimes(2);
   });
 });

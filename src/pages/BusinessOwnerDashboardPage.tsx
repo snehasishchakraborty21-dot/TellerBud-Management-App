@@ -416,7 +416,11 @@ export const BusinessOwnerDashboardPage: React.FC = () => {
   // -------------------------------------------------------------------------
   if (liveOwnerDashboard) {
     return (
-      <div ref={dashboardContainerRef} className="min-h-full select-none">
+      <div
+        id="business-owner-dashboard-page"
+        ref={dashboardContainerRef}
+        className="min-h-full select-none w-full"
+      >
         <div
           className={`sticky top-0 z-30 bg-[#FAFAFA] pt-3 sm:pt-3.5 lg:pt-4 pb-2.5 sm:pb-3 px-4 sm:px-6 lg:px-8 transition-all duration-200 ${
             isStickyScrolled
@@ -424,7 +428,7 @@ export const BusinessOwnerDashboardPage: React.FC = () => {
               : 'border-b border-transparent'
           }`}
         >
-          <div className="max-w-7xl mx-auto">
+          <div className="w-full">
             <div className="bg-white border border-gray-100 rounded-xl p-4 sm:p-5 shadow-xs flex items-center justify-center">
               <div className="flex items-center justify-center gap-3.5 sm:gap-4 flex-wrap">
                 <div className="w-12 h-12 rounded-xl border border-gray-200 bg-white p-1 flex items-center justify-center shrink-0 overflow-hidden shadow-2xs">
@@ -463,8 +467,8 @@ export const BusinessOwnerDashboardPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="px-4 sm:px-6 lg:px-8 pt-3 pb-6 sm:pb-8 space-y-6 max-w-7xl mx-auto">
-          <div className="max-w-xs">
+        <div className="px-4 sm:px-6 lg:px-8 pt-3 pb-6 sm:pb-8 space-y-6 w-full">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
             {liveOpenShiftsCount !== null && !liveOpenShiftsLoading ? (
               <BusinessMetricCard
                 label="Attendance open"
@@ -648,7 +652,11 @@ export const BusinessOwnerDashboardPage: React.FC = () => {
       currentUser?.uid || '',
     ].join(':');
     return (
-      <div ref={dashboardContainerRef} className="min-h-full select-none">
+      <div
+        id="business-admin-dashboard-page"
+        ref={dashboardContainerRef}
+        className="min-h-full select-none w-full"
+      >
         <BusinessAdminDashboardSummaryPanel
           sessionKey={sessionKey}
           sessionBusinessName={currentUser?.businessName}

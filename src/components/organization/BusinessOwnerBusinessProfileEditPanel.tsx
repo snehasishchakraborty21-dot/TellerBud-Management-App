@@ -251,7 +251,7 @@ export const BusinessOwnerBusinessProfileEditPanel: React.FC<
 
   if (loading && !profile) {
     return (
-      <div className="bg-white rounded-xl border border-gray-100 p-10 text-center">
+      <div className="bg-white rounded-xl border border-gray-100 p-10 text-center w-full">
         <div className="inline-block animate-spin rounded-full h-8 w-8 border-3 border-gray-200 border-t-[#0D93AA]" />
         <p className="mt-3 text-xs text-gray-500 font-medium">
           Loading Business Profile for edit…
@@ -262,7 +262,7 @@ export const BusinessOwnerBusinessProfileEditPanel: React.FC<
 
   if (!profile) {
     return (
-      <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-4 max-w-xl">
+      <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-4 w-full">
         <h1 className="text-base font-bold text-[#102025]">
           Business Profile edit unavailable
         </h1>
@@ -293,7 +293,7 @@ export const BusinessOwnerBusinessProfileEditPanel: React.FC<
   }
 
   return (
-    <div className="space-y-4 max-w-4xl pb-16">
+    <div className="space-y-4 w-full pb-16">
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
         <div className="flex items-start gap-2">
           <button
@@ -305,9 +305,6 @@ export const BusinessOwnerBusinessProfileEditPanel: React.FC<
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div>
-            <h1 className="text-base font-bold text-[#102025]">
-              Edit Business Profile
-            </h1>
             <p className="font-mono text-xs text-[#0D93AA] mt-0.5">
               {profile.businessId}
             </p>
@@ -403,7 +400,7 @@ export const BusinessOwnerBusinessProfileEditPanel: React.FC<
             {addressContactSourceLabel(serverSnapshot.addressContactSource)} ·
             revision {serverSnapshot.profileRevision}
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-800">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs text-slate-800">
             {OWNER_PROFILE_EDITABLE_FIELDS.map((field) => (
               <p key={field}>
                 <span className="text-slate-400 font-semibold">{field}: </span>
@@ -416,7 +413,7 @@ export const BusinessOwnerBusinessProfileEditPanel: React.FC<
 
       <div className="bg-white rounded-xl border border-gray-100 p-5 shadow-2xs space-y-3">
         <h2 className="text-sm font-bold text-gray-900">Read-only identity</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
           <p>
             <span className="text-gray-400 font-semibold">Name: </span>
             {profile.businessName}

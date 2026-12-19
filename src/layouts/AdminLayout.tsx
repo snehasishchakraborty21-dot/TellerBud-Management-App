@@ -620,6 +620,13 @@ export const AdminLayout: React.FC = () => {
     }
 
     if (
+      pathname.includes('/attendance-end-of-day/declarations/') ||
+      pathname.includes('/people/attendance/declarations/')
+    ) {
+      return 'Cash declaration';
+    }
+
+    if (
       pathname === '/business-owner/attendance-end-of-day' ||
       pathname === '/business-owner/people/attendance' ||
       pathname === '/attendance-end-of-day' ||

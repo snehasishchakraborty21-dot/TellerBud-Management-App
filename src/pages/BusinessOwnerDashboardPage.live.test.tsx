@@ -397,3 +397,111 @@ describe('BusinessOwnerDashboardPage demo isolation', () => {
     expect(screen.getAllByText(/ZMW 145,900/i).length).toBeGreaterThan(0);
   });
 });
+
+function expectDashboardWidth(id: string) {
+  const page = document.getElementById(id);
+  expect(page).toBeTruthy();
+  expect(page?.className).toContain('w-full');
+  expect(page?.className).not.toContain('max-w-7xl');
+  expect(document.querySelector('.max-w-7xl')).toBeNull();
+  expect(document.querySelector('.max-w-xl')).toBeNull();
+}
+
+describe('BusinessOwnerDashboardPage live title and width', () => {
+  it('keeps one Dashboard title path for Owner loading, empty, error, and populated', async () => {
+    let resolveCash: (value: unknown) => void = () => undefined;
+    mockListAllCashFloat.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveCash = resolve;
+        })
+    );
+    mockListAllShifts.mockImplementationOnce(
+      () =>
+        new Promise(() => undefined)
+    );
+    renderPage();
+    expect(
+      await screen.findByText(/Loading Cash \/ Float attention/i)
+    ).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: /^Dashboard$/i })).toBeNull();
+    expectDashboardWidth('business-owner-dashboard-page');
+
+    resolveCash([]);
+    await waitFor(() => {
+      expect(
+        screen.getByText(/No Cash \/ Float requests require attention/i)
+      ).toBeTruthy();
+    });
+    expect(screen.getByText('Declarations awaiting review')).toBeTruthy();
+    expectDashboardWidth('business-owner-dashboard-page');
+    expect(screen.getByText('Live Agency').tagName).toBe('H2');
+
+    cleanup();
+    mockListAllCashFloat.mockRejectedValueOnce({
+      code: 'functions/unavailable',
+      message: 'Cash / Float attention is temporarily unavailable.',
+    });
+    mockListAllShifts.mockResolvedValue([]);
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByText(/Could not load Cash \/ Float attention/i)).toBeTruthy();
+    });
+    expect(screen.queryByRole('heading', { name: /^Dashboard$/i })).toBeNull();
+    expectDashboardWidth('business-owner-dashboard-page');
+
+    cleanup();
+    mockListAllCashFloat.mockResolvedValue([PENDING, APPROVED]);
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByText(/Cash \/ Float request awaiting review/i)).toBeTruthy();
+    });
+    expect(screen.queryByRole('heading', { name: /^Dashboard$/i })).toBeNull();
+    expectDashboardWidth('business-owner-dashboard-page');
+  });
+
+  it('keeps one Dashboard title path for Business Admin loading, error, and populated', async () => {
+    authState.currentUser = {
+      role: 'business_admin',
+      authSource: 'firebase',
+      businessId: 'TB-BIZ-009901',
+      businessName: 'Live Agency',
+      accountStatus: 'Active',
+      uid: 'ba-uid',
+    };
+    let resolveSummary: (value: unknown) => void = () => undefined;
+    mockBaDashboardSummary.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSummary = resolve;
+        })
+    );
+    renderPage();
+    expect(screen.getByText(/Loading Business Admin dashboard/i)).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: /^Dashboard$/i })).toBeNull();
+    expectDashboardWidth('business-admin-dashboard-page');
+
+    resolveSummary({ summary: BA_SUMMARY });
+    await waitFor(() => {
+      expect(screen.getByText('Registered Agents')).toBeTruthy();
+    });
+    expect(screen.getByText('Live Agency').tagName).toBe('H2');
+    expectDashboardWidth('business-admin-dashboard-page');
+
+    cleanup();
+    mockBaDashboardSummary.mockRejectedValueOnce({
+      kind: 'service_unavailable',
+      message: 'Dashboard summary is temporarily unavailable.',
+    });
+    renderPage();
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /Dashboard summary unavailable/i })
+      ).toBeTruthy();
+    });
+    expect(
+      screen.getAllByRole('heading', { name: /Dashboard summary unavailable/i })
+    ).toHaveLength(1);
+    expectDashboardWidth('business-admin-dashboard-page');
+  });
+});

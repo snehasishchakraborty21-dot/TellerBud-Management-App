@@ -326,3 +326,127 @@ describe('EndOfDayDetailPage demo preservation', () => {
     expect(screen.getByText(/Expected Cash/i)).toBeTruthy();
   });
 });
+
+function expectEodWidth() {
+  const page = document.getElementById('end-of-day-detail-page');
+  expect(page).toBeTruthy();
+  expect(page?.className).toContain('w-full');
+  expect(page?.className).not.toContain('max-w-2xl');
+  expect(document.querySelector('.max-w-2xl')).toBeNull();
+  expect(document.querySelector('.max-w-xl')).toBeNull();
+}
+
+describe('EndOfDayDetailPage live title and width', () => {
+  it('covers Owner loading, error, not-found, populated, and alias width', async () => {
+    let resolveShift: (value: unknown) => void = () => undefined;
+    mockGetOwnerShift.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveShift = resolve;
+        })
+    );
+    renderDetail(
+      '/business-owner/attendance-end-of-day/end-of-day/TB-SHF-000801'
+    );
+    expect(screen.getByText(/Loading agent attendance shift/i)).toBeTruthy();
+    expect(
+      screen.getAllByRole('heading', { name: /Agent attendance shift/i })
+    ).toHaveLength(1);
+    expectEodWidth();
+
+    resolveShift({ shift: OWNER_SHIFT });
+    await waitFor(() => {
+      expect(screen.getByText('Owner Detail Agent')).toBeTruthy();
+    });
+    expect(screen.getByText(/Cash reconciliation is unavailable/i)).toBeTruthy();
+    expectEodWidth();
+
+    cleanup();
+    mockGetOwnerShift.mockRejectedValueOnce({
+      code: 'functions/unavailable',
+      message: 'Attendance shift is temporarily unavailable.',
+    });
+    renderDetail(
+      '/business-owner/people/attendance/end-of-day/TB-SHF-000801'
+    );
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeTruthy();
+    });
+    expect(
+      screen.getAllByRole('heading', { name: /Agent attendance shift/i })
+    ).toHaveLength(1);
+    expectEodWidth();
+
+    cleanup();
+    mockGetOwnerShift.mockRejectedValueOnce({
+      code: 'functions/not-found',
+      message: 'Work shift was not found.',
+    });
+    renderDetail(
+      '/business-owner/attendance-end-of-day/end-of-day/TB-SHF-000999'
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /Work shift was not found/i })
+      ).toBeTruthy();
+    });
+    expectEodWidth();
+  });
+
+  it('covers Business Admin loading, error, not-found, populated, and alias width', async () => {
+    authState.currentUser = {
+      role: 'business_admin',
+      authSource: 'firebase',
+      businessId: 'TB-BIZ-009901',
+      businessName: 'Live Agency',
+    };
+    let resolveClosure: (value: unknown) => void = () => undefined;
+    mockGetClosure.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveClosure = resolve;
+        })
+    );
+    renderDetail(
+      '/business-owner/attendance-end-of-day/end-of-day/TB-SHF-000801'
+    );
+    expect(screen.getByText(/Loading agent attendance shift/i)).toBeTruthy();
+    expect(
+      screen.getAllByRole('heading', { name: /Agent attendance shift/i })
+    ).toHaveLength(1);
+    expectEodWidth();
+
+    resolveClosure({ closure: CLOSURE });
+    await waitFor(() => {
+      expect(screen.getByText('Detail Agent')).toBeTruthy();
+    });
+    expect(screen.getByText(/Cash reconciliation is unavailable/i)).toBeTruthy();
+    expectEodWidth();
+
+    cleanup();
+    mockGetClosure.mockRejectedValueOnce({
+      code: 'functions/unavailable',
+      message: 'End-of-Day closure is temporarily unavailable.',
+    });
+    renderDetail(
+      '/business-owner/people/attendance/end-of-day/TB-SHF-000801'
+    );
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeTruthy();
+    });
+    expectEodWidth();
+
+    cleanup();
+    mockGetClosure.mockRejectedValueOnce({
+      code: 'functions/not-found',
+      message: 'End-of-Day record was not found.',
+    });
+    renderDetail(
+      '/business-owner/people/attendance/end-of-day/TB-SHF-000999'
+    );
+    await waitFor(() => {
+      expect(screen.getByText(/End-of-Day record was not found/i)).toBeTruthy();
+    });
+    expectEodWidth();
+  });
+});

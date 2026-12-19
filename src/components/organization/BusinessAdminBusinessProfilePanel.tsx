@@ -87,7 +87,7 @@ export const BusinessAdminBusinessProfilePanel: React.FC<
 
   if (loading && !profile) {
     return (
-      <div className="bg-white rounded-xl border border-gray-100 p-10 text-center">
+      <div className="bg-white rounded-xl border border-gray-100 p-10 text-center w-full">
         <div className="inline-block animate-spin rounded-full h-8 w-8 border-3 border-gray-200 border-t-[#0D93AA]" />
         <p className="mt-3 text-xs text-gray-500 font-medium">
           Loading Business Profile…
@@ -98,7 +98,7 @@ export const BusinessAdminBusinessProfilePanel: React.FC<
 
   if (!profile) {
     return (
-      <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-4 max-w-xl">
+      <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-4 w-full">
         <h1 className="text-base font-bold text-[#102025]">
           Business Profile unavailable
         </h1>

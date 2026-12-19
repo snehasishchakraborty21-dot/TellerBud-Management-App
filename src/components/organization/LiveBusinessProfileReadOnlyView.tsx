@@ -108,7 +108,7 @@ export const LiveBusinessProfileReadOnlyView: React.FC<
     profile.profileUpdatedAt !== undefined;
 
   return (
-    <div className="space-y-4 max-w-4xl">
+    <div className="space-y-4 w-full">
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
         <div>
           <h1 className="text-base font-bold text-[#102025]">
@@ -186,7 +186,7 @@ export const LiveBusinessProfileReadOnlyView: React.FC<
 
       <div className="bg-white rounded-xl border border-gray-100 p-5 shadow-2xs space-y-4">
         <h2 className="text-sm font-bold text-gray-900">Business identity</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           <Fact label="Account status">{profile.accountStatus}</Fact>
           <Fact label="Business type">
             {formatField(profile.businessType)}
@@ -233,7 +233,7 @@ export const LiveBusinessProfileReadOnlyView: React.FC<
             </p>
           )}
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           <Fact label="Primary contact">
             {formatField(profile.primaryContactPerson)}
           </Fact>
@@ -301,7 +301,7 @@ export const LiveBusinessProfileReadOnlyView: React.FC<
 
       <div className="bg-white rounded-xl border border-gray-100 p-5 shadow-2xs space-y-4">
         <h2 className="text-sm font-bold text-gray-900">Operations</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           <Fact label="Operating currency">
             {formatField(profile.operatingCurrency)}
           </Fact>
@@ -329,7 +329,7 @@ export const LiveBusinessProfileReadOnlyView: React.FC<
         !profile.ownerEmail ? (
           <p className="text-xs text-gray-500">Unavailable</p>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             <Fact label="Owner public ID">
               {formatField(profile.ownerPublicId)}
             </Fact>

@@ -212,7 +212,10 @@ export const LiveEndOfDayDeclarationDetail: React.FC<{
     (pendingAction === END_OF_DAY_REVIEW_FLAG && !uncertain && !flagReady);
 
   return (
-    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5 space-y-4">
+    <div
+      id="end-of-day-declaration-detail-page"
+      className="p-4 sm:p-6 lg:p-8 space-y-4 w-full"
+    >
       <button
         type="button"
         onClick={() => navigate('/business-owner/attendance-end-of-day?tab=eod')}
@@ -221,10 +224,9 @@ export const LiveEndOfDayDeclarationDetail: React.FC<{
         <ArrowLeft className="w-4 h-4" />
         Back to End-of-Day
       </button>
-      <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-4 max-w-3xl">
+      <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-4 w-full">
         <div>
-          <h1 className="text-base font-bold text-[#102025]">Cash declaration</h1>
-          <p className="text-xs text-gray-600 mt-1">{LIVE_EOD_DECLARATION_REVIEW_NOTICE}</p>
+          <p className="text-xs text-gray-600">{LIVE_EOD_DECLARATION_REVIEW_NOTICE}</p>
         </div>
         {loading && (
           <p role="status" className="text-xs text-gray-500">
@@ -248,7 +250,7 @@ export const LiveEndOfDayDeclarationDetail: React.FC<{
         )}
         {declaration && (
           <>
-            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+            <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm">
               <div>
                 <dt className="text-[11px] font-bold uppercase text-gray-400">Agent</dt>
                 <dd className="font-semibold text-gray-900">{agentLabel}</dd>
@@ -296,7 +298,7 @@ export const LiveEndOfDayDeclarationDetail: React.FC<{
                 </dd>
               </div>
               {declaration.reviewNote && (
-                <div className="sm:col-span-2">
+                <div className="sm:col-span-2 lg:col-span-3">
                   <dt className="text-[11px] font-bold uppercase text-gray-400">Review note</dt>
                   <dd>{declaration.reviewNote}</dd>
                 </div>

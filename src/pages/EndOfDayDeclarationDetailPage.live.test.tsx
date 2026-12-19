@@ -122,6 +122,10 @@ function renderPage(path: string) {
           path="/business-owner/attendance-end-of-day/declarations/:shiftId"
           element={<EndOfDayDeclarationDetailPage />}
         />
+        <Route
+          path="/business-owner/people/attendance/declarations/:shiftId"
+          element={<EndOfDayDeclarationDetailPage />}
+        />
       </Routes>
     </MemoryRouter>
   );
@@ -356,5 +360,124 @@ describe('EndOfDayDeclarationDetail review', () => {
     ).toBeTruthy();
     expect(mockGetOwner).not.toHaveBeenCalled();
     expect(mockGetAdmin).not.toHaveBeenCalled();
+  });
+});
+
+function expectDeclarationWidth() {
+  const page = document.getElementById('end-of-day-declaration-detail-page');
+  expect(page).toBeTruthy();
+  expect(page?.className).toContain('w-full');
+  expect(page?.className).not.toContain('max-w-3xl');
+  expect(document.querySelector('.max-w-3xl')).toBeNull();
+  expect(document.querySelector('.max-w-xl')).toBeNull();
+}
+
+describe('EndOfDayDeclarationDetailPage live title and width', () => {
+  it('covers Owner loading, error, not-found, populated, empty history, and alias', async () => {
+    let resolveLoad: (value: unknown) => void = () => undefined;
+    mockGetOwner.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveLoad = resolve;
+        })
+    );
+    renderPage('/business-owner/attendance-end-of-day/declarations/TB-SHF-000801');
+    expect(screen.getByText(/Loading cash declaration/i)).toBeTruthy();
+    expect(
+      screen.queryByRole('heading', { name: /^Cash declaration$/i })
+    ).toBeNull();
+    expect(screen.getByText(/does not reconcile it/i)).toBeTruthy();
+    expectDeclarationWidth();
+
+    resolveLoad({ declaration: declaration() });
+    await waitFor(() => {
+      expect(screen.getByText('ZMW 1250.00')).toBeTruthy();
+    });
+    expect(screen.getByText('Review status')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Acknowledge count' })).toBeTruthy();
+    expect(screen.queryByText(/Reconciled|Balanced/i)).toBeNull();
+    expectDeclarationWidth();
+
+    cleanup();
+    mockGetOwner.mockRejectedValueOnce({
+      kind: 'service_unavailable',
+      message: 'Cash declaration is temporarily unavailable.',
+    });
+    renderPage('/business-owner/people/attendance/declarations/TB-SHF-000801');
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeTruthy();
+    });
+    expect(screen.getByText(/does not reconcile it/i)).toBeTruthy();
+    expectDeclarationWidth();
+
+    cleanup();
+    mockGetOwner.mockRejectedValueOnce({
+      kind: 'not_found',
+      message: 'Cash declaration was not found.',
+    });
+    renderPage('/business-owner/attendance-end-of-day/declarations/TB-SHF-000999');
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /Cash declaration was not found/i })
+      ).toBeTruthy();
+    });
+    expectDeclarationWidth();
+
+    cleanup();
+    mockGetOwner.mockResolvedValueOnce({
+      declaration: declaration({ history: [] }),
+    });
+    renderPage('/business-owner/people/attendance/declarations/TB-SHF-000801');
+    expect(await screen.findByText('No earlier declaration.')).toBeTruthy();
+    expectDeclarationWidth();
+  });
+
+  it('covers Business Admin loading, error, not-found, and populated width', async () => {
+    authState.currentUser = {
+      role: 'business_admin',
+      authSource: 'firebase',
+      businessId: 'TB-BIZ-009901',
+    };
+    let resolveLoad: (value: unknown) => void = () => undefined;
+    mockGetAdmin.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveLoad = resolve;
+        })
+    );
+    renderPage('/business-owner/attendance-end-of-day/declarations/TB-SHF-000801');
+    expect(screen.getByText(/Loading cash declaration/i)).toBeTruthy();
+    expectDeclarationWidth();
+
+    resolveLoad({ declaration: declaration() });
+    await waitFor(() => {
+      expect(screen.getByText('ZMW 1250.00')).toBeTruthy();
+    });
+    expect(mockGetOwner).not.toHaveBeenCalled();
+    expectDeclarationWidth();
+
+    cleanup();
+    mockGetAdmin.mockRejectedValueOnce({
+      kind: 'service_unavailable',
+      message: 'Cash declaration is temporarily unavailable.',
+    });
+    renderPage('/business-owner/people/attendance/declarations/TB-SHF-000801');
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeTruthy();
+    });
+    expectDeclarationWidth();
+
+    cleanup();
+    mockGetAdmin.mockRejectedValueOnce({
+      kind: 'not_found',
+      message: 'Cash declaration was not found.',
+    });
+    renderPage('/business-owner/people/attendance/declarations/TB-SHF-000999');
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /Cash declaration was not found/i })
+      ).toBeTruthy();
+    });
+    expectDeclarationWidth();
   });
 });
