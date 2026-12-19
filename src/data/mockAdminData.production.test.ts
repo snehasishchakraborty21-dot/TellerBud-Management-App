@@ -62,9 +62,10 @@ describe('admin demo rows', () => {
     expect(admin.MOCK_NOTIFICATIONS).toEqual([]);
 
     const requests = await compileProduction('src/data/mockCustomerRequestsData.ts');
-    expect(requests.getAllCustomerRequests()).toHaveLength(230);
+    expect(requests.MOCK_HISTORICAL_CUSTOMER_REQUESTS).toEqual([]);
+    expect(requests.getAllCustomerRequests()).toEqual([]);
 
     const mobileMoney = await compileProduction('src/data/mockMobileMoneyData.ts');
-    expect(Array.isArray(mobileMoney.MOCK_MOBILE_MONEY_TRANSACTIONS)).toBe(true);
+    expect(mobileMoney.MOCK_MOBILE_MONEY_TRANSACTIONS).toEqual([]);
   });
 });

@@ -14,7 +14,9 @@ import { getAllCustomerRequests } from './mockCustomerRequestsData';
 import { MOCK_BUSINESSES } from './mockBusinessData';
 
 // Map existing Walk-In transactions to MobileMoneyTransaction format
-const mappedWalkInTransactions: MobileMoneyTransaction[] = MOCK_WALK_IN_TRANSACTIONS.map((w, idx) => {
+const mappedWalkInTransactions: MobileMoneyTransaction[] = import.meta.env.PROD
+  ? []
+  : MOCK_WALK_IN_TRANSACTIONS.map((w, idx) => {
   const isRegistered = idx % 3 === 0;
   const custName = isRegistered
     ? ['Lombe Kasonde', 'Musonda Chanda', 'Precious Mwale', 'Chisomo Banda', 'Sipho Daka', 'Choolwe Hamoonga'][idx % 6]
@@ -130,9 +132,13 @@ const mappedWalkInTransactions: MobileMoneyTransaction[] = MOCK_WALK_IN_TRANSACT
 
 // Map Pickup transactions from active and historical records
 // (Excluding reservation-only records like 'Finding an Agent', 'Matching', 'No Agent Available')
-const rawPickupRequests = getAllCustomerRequests(MOCK_LIVE_PICKUP_OPERATIONS);
+const rawPickupRequests = import.meta.env.PROD
+  ? []
+  : getAllCustomerRequests(MOCK_LIVE_PICKUP_OPERATIONS);
 
-const mappedPickupTransactions: MobileMoneyTransaction[] = rawPickupRequests
+const mappedPickupTransactions: MobileMoneyTransaction[] = import.meta.env.PROD
+  ? []
+  : rawPickupRequests
   .filter((p) => {
     // Only include confirmed transactions (not reservation-only / unassigned matching requests)
     return (
@@ -255,7 +261,9 @@ const mappedPickupTransactions: MobileMoneyTransaction[] = rawPickupRequests
   });
 
 // Curated transactions for Today (2026-09-08) and Yesterday (2026-09-07)
-const DATED_MOBILE_MONEY_TRANSACTIONS: MobileMoneyTransaction[] = [
+const DATED_MOBILE_MONEY_TRANSACTIONS: MobileMoneyTransaction[] = import.meta.env.PROD
+  ? []
+  : [
   // --- TODAY: 2026-09-08 ---
   {
     id: 'MMT-TODAY-01',
@@ -1075,7 +1083,9 @@ const [y, m, d] = todayLusaka.split('-').map(Number);
 const yesterdayUtc = new Date(Date.UTC(y, m - 1, d - 1));
 const yesterdayLusaka = yesterdayUtc.toISOString().slice(0, 10);
 
-const normalizedDatedTransactions: MobileMoneyTransaction[] = DATED_MOBILE_MONEY_TRANSACTIONS.map((t) => {
+const normalizedDatedTransactions: MobileMoneyTransaction[] = import.meta.env.PROD
+  ? []
+  : DATED_MOBILE_MONEY_TRANSACTIONS.map((t) => {
   if (t.id.startsWith('MMT-TODAY-')) {
     const updatedPostedAt = t.postedAt.replace(/^\d{4}-\d{2}-\d{2}/, todayLusaka);
     const dateObj = new Date(updatedPostedAt);
@@ -1129,6 +1139,7 @@ const normalizedDatedTransactions: MobileMoneyTransaction[] = DATED_MOBILE_MONEY
 
 // Helper function to generate realistic, deterministic historical transactions for 2026
 function generateHistorical2026Transactions(): MobileMoneyTransaction[] {
+  if (import.meta.env.PROD) return [];
   if (MOCK_BUSINESSES.length === 0) return [];
   const generated: MobileMoneyTransaction[] = [];
   const agents = [
@@ -1273,18 +1284,24 @@ function generateHistorical2026Transactions(): MobileMoneyTransaction[] {
   return generated;
 }
 
-const historical2026Transactions = generateHistorical2026Transactions();
+const historical2026Transactions = import.meta.env.PROD
+  ? []
+  : generateHistorical2026Transactions();
 
 // Unified list of all Mobile Money Transactions
-const allTransactions = [
-  ...normalizedDatedTransactions,
-  ...mappedPickupTransactions,
-  ...mappedWalkInTransactions,
-  ...historical2026Transactions,
-];
+const allTransactions = import.meta.env.PROD
+  ? []
+  : [
+      ...normalizedDatedTransactions,
+      ...mappedPickupTransactions,
+      ...mappedWalkInTransactions,
+      ...historical2026Transactions,
+    ];
 
 const seenTxnIds = new Set<string>();
-export const MOCK_MOBILE_MONEY_TRANSACTIONS: MobileMoneyTransaction[] = allTransactions
+export const MOCK_MOBILE_MONEY_TRANSACTIONS: MobileMoneyTransaction[] = import.meta.env.PROD
+  ? []
+  : allTransactions
   .filter((t) => {
     if (seenTxnIds.has(t.id)) {
       return false;

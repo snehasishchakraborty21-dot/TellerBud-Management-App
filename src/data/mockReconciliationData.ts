@@ -11,7 +11,14 @@ import type { AuthSource } from '../types/auth';
 
 type SessionAuth = { authSource?: AuthSource } | null | undefined;
 
-export const MOCK_RECONCILIATION_RECORDS: ReconciliationRecord[] = [
+/**
+ * Production bundles keep reconciliation demo rows empty. Development and
+ * Vitest keep the local demo set. Live Firebase sessions already receive []
+ * from the list/lookup helpers.
+ */
+export const MOCK_RECONCILIATION_RECORDS: ReconciliationRecord[] = import.meta.env.PROD
+  ? []
+  : [
   // 1. TB-REC-1041-02 (Awaiting confirmation / Pending)
   {
     id: 'TB-REC-1041-02',
@@ -670,7 +677,9 @@ export const MOCK_RECONCILIATION_RECORDS: ReconciliationRecord[] = [
   }),
 ];
 
-export const MOCK_CALLBACK_EVENTS: CallbackEvent[] = [
+export const MOCK_CALLBACK_EVENTS: CallbackEvent[] = import.meta.env.PROD
+  ? []
+  : [
   {
     id: 'CB-MTN-948102',
     provider: 'MTN Mobile Money',
@@ -799,7 +808,9 @@ export const MOCK_CALLBACK_EVENTS: CallbackEvent[] = [
   },
 ];
 
-export const MOCK_API_CONNECTIONS: ApiConnection[] = [
+export const MOCK_API_CONNECTIONS: ApiConnection[] = import.meta.env.PROD
+  ? []
+  : [
   {
     id: 'CONN-MTN-01',
     provider: 'MTN Mobile Money',
@@ -925,14 +936,14 @@ export function resolveReconciliationDetails(record: ReconciliationRecord): Reco
     record.customerId
       ? (record.customerId.startsWith('TB-CUS-') && record.customerId.length === 13 ? record.customerId : `TB-CUS-${(record.customerId.replace(/[^0-9]/g, '') || '1041').padStart(6, '0')}`)
       : `TB-CUS-${(record.walletId.replace(/[^0-9]/g, '') || '1041').padStart(6, '0')}`;
-  const customerPhone = record.customerPhone || '+260 96 1234567';
+  const customerPhone = record.customerPhone || (import.meta.env.PROD ? '—' : '+260 96 1234567');
 
   // Business attributes
   const businessId =
     record.businessId ||
     `BIZ-${record.walletId.replace(/[^0-9]/g, '') || '82019'}`;
-  const businessOwner = record.businessOwner || 'Chileshe Mwila';
-  const ownerPhone = record.ownerPhone || '+260 97 8492011';
+  const businessOwner = record.businessOwner || (import.meta.env.PROD ? '—' : 'Chileshe Mwila');
+  const ownerPhone = record.ownerPhone || (import.meta.env.PROD ? '—' : '+260 97 8492011');
 
   // Operation
   const apiOperation =

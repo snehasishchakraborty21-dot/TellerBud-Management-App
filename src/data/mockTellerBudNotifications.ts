@@ -1,6 +1,13 @@
 import { TellerBudNotification } from '../types/notificationsPage';
 
-export const INITIAL_TELLERBUD_NOTIFICATIONS: TellerBudNotification[] = [
+/**
+ * Production bundles keep an empty notification seed. Development and Vitest
+ * keep the local demo inbox. Live Firebase Super Admin pages use live
+ * notification contracts and never substitute these rows.
+ */
+export const INITIAL_TELLERBUD_NOTIFICATIONS: TellerBudNotification[] = import.meta.env.PROD
+  ? []
+  : [
   {
     id: 'TB-NTF-001',
     title: 'Customer Withdrawal Request',

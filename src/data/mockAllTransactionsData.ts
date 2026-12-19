@@ -88,7 +88,9 @@ export interface AllTransactionRecord {
 }
 
 // 10 Exact Sample Transactions Required by Specification
-export const CORE_SAMPLE_TRANSACTIONS: AllTransactionRecord[] = [
+export const CORE_SAMPLE_TRANSACTIONS: AllTransactionRecord[] = import.meta.env.PROD
+  ? []
+  : [
   {
     id: 'TB-TXN-4310',
     reference: 'TB-TXN-4310',
@@ -287,6 +289,7 @@ export const CORE_SAMPLE_TRANSACTIONS: AllTransactionRecord[] = [
 // Total: 328
 // and exact Total Transaction Value: ZMW 1,248,600.00
 function buildAllTransactions(): AllTransactionRecord[] {
+  if (import.meta.env.PROD) return [];
   const result: AllTransactionRecord[] = [...CORE_SAMPLE_TRANSACTIONS];
 
   // Current sample statuses (10 records):
@@ -600,7 +603,7 @@ function buildAllTransactions(): AllTransactionRecord[] {
   return result;
 }
 
-export const MOCK_ALL_TRANSACTIONS = buildAllTransactions();
+export const MOCK_ALL_TRANSACTIONS = import.meta.env.PROD ? [] : buildAllTransactions();
 
 export interface AllTransactionsSummary {
   total: number;
@@ -610,11 +613,19 @@ export interface AllTransactionsSummary {
   totalValue: number;
 }
 
-export const ALL_TRANSACTIONS_SUMMARY: AllTransactionsSummary = {
-  total: 328,
-  completed: 276,
-  pendingOrProcessing: 40,
-  failedOrCancelled: 12,
-  totalValue: 1248600.0,
-};
+export const ALL_TRANSACTIONS_SUMMARY: AllTransactionsSummary = import.meta.env.PROD
+  ? {
+      total: 0,
+      completed: 0,
+      pendingOrProcessing: 0,
+      failedOrCancelled: 0,
+      totalValue: 0,
+    }
+  : {
+      total: 328,
+      completed: 276,
+      pendingOrProcessing: 40,
+      failedOrCancelled: 12,
+      totalValue: 1248600.0,
+    };
 

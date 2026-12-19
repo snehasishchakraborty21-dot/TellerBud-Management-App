@@ -75,6 +75,9 @@ function initializeActivities(n: TellerBudNotification): NotificationActivityEve
 }
 
 function loadNotifications(): TellerBudNotification[] {
+  if (import.meta.env.PROD) {
+    return [];
+  }
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
@@ -105,6 +108,9 @@ function loadNotifications(): TellerBudNotification[] {
 }
 
 function saveNotifications(items: TellerBudNotification[]) {
+  if (import.meta.env.PROD) {
+    return;
+  }
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
   } catch (e) {

@@ -181,6 +181,7 @@ function formatHistoricalDate(date: Date): { createdAt: string; timestamp: strin
 }
 
 function generateHistoricalRequests(): PickupRequest[] {
+  if (import.meta.env.PROD) return [];
   const records: PickupRequest[] = [];
   const baseDate = new Date('2026-09-04T09:30:00Z'); // Just before the oldest active request (09:45 AM)
 
@@ -295,7 +296,13 @@ function generateHistoricalRequests(): PickupRequest[] {
   return records;
 }
 
-export const MOCK_HISTORICAL_CUSTOMER_REQUESTS: PickupRequest[] = generateHistoricalRequests();
+/**
+ * Vite constant-folds `import.meta.env.PROD`, so production bundles keep an
+ * empty historical list. Development and Vitest keep the 230 generated rows.
+ */
+export const MOCK_HISTORICAL_CUSTOMER_REQUESTS: PickupRequest[] = import.meta.env.PROD
+  ? []
+  : generateHistoricalRequests();
 
 /**
  * Returns the complete dataset of 248 Customer Requests:
