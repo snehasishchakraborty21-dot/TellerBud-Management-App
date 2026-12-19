@@ -147,8 +147,8 @@ export const CustomerWalletDetailPage: React.FC = () => {
 
   if (!wallet) {
     return (
-      <div className="space-y-6 max-w-7xl mx-auto pb-12">
-        <div className="bg-white border border-gray-200/80 rounded-xl p-12 text-center shadow-xs">
+      <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full pb-12">
+        <div className="bg-white border border-gray-200/80 rounded-xl p-12 text-center shadow-xs w-full">
           <div className="w-12 h-12 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center mx-auto mb-3">
             <Wallet size={22} />
           </div>
@@ -189,7 +189,7 @@ export const CustomerWalletDetailPage: React.FC = () => {
   ];
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full pb-12">
       {/* 1. Header (Identity, IDs, Status badges, Health, "View Customer Profile" internal link) */}
       <CustomerWalletHeader wallet={wallet} />
 

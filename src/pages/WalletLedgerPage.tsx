@@ -179,7 +179,7 @@ export const WalletLedgerPage: React.FC = () => {
   }
 
   return (
-    <div className="h-full flex flex-col min-h-0 md:overflow-hidden overflow-y-auto p-3 sm:p-4 lg:p-5 gap-3 sm:gap-3.5 max-w-[1600px] w-full mx-auto select-none">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full select-none">
       {/* 1. Five compact KPI Cards (Frozen upper section) */}
       <div className="shrink-0">
         <WalletLedgerKPICards kpis={ledgerKpis} />

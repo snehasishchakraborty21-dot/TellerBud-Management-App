@@ -76,8 +76,8 @@ const DemoCustomerProfilePage: React.FC = () => {
 
   if (!profileData) {
     return (
-      <div className="max-w-4xl mx-auto py-12 px-4 text-center">
-        <div className="bg-white border border-gray-100 rounded-2xl p-8 shadow-sm">
+      <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full">
+        <div className="bg-white border border-gray-100 rounded-2xl p-8 shadow-sm text-center w-full">
           <h2 className="text-lg font-bold text-gray-900 mb-2">
             Customer Not Found
           </h2>
@@ -221,7 +221,7 @@ const DemoCustomerProfilePage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-16">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full pb-16">
       {/* Toast Notification */}
       {notification && (
         <div className="fixed bottom-6 right-6 z-50 animate-in slide-in-from-bottom-3 duration-200">

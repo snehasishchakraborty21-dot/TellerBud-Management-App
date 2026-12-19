@@ -221,6 +221,10 @@ describe('CustomerWalletsPage live Firebase', () => {
     expect(
       screen.queryByRole('heading', { name: /Customer Wallets unavailable/i })
     ).toBeNull();
+    expect(
+      document.getElementById('customer-wallets-page-container')?.className
+    ).toMatch(/\bw-full\b/);
+    expect(document.querySelector('.max-w-7xl')).toBeNull();
   });
 });
 

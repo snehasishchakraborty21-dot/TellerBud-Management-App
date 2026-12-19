@@ -267,7 +267,7 @@ export const CustomerWalletsPage: React.FC = () => {
   return (
     <div
       id="customer-wallets-page-container"
-      className="w-full flex-1 min-h-0 h-full flex flex-col gap-2.5 px-3 sm:px-6 pt-1.5 pb-3 overflow-hidden relative"
+      className="p-4 sm:p-6 lg:p-8 space-y-4 w-full relative"
     >
       {toastMessage && (
         <div
@@ -292,12 +292,7 @@ export const CustomerWalletsPage: React.FC = () => {
         id="frozen-customer-wallets-top-section"
         className="shrink-0 space-y-2.5 bg-[#FAFAFA]"
       >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-cyan-100 bg-cyan-50/40 px-3 py-2.5">
-          <p className="text-[11px] sm:text-xs text-slate-600 leading-relaxed">
-            <span className="font-semibold text-[#0D93AA]">Live action:</span> Credit a
-            Firebase customer wallet by phone. Listing rows below remain mock/demo data
-            and are not used as verified balances or customer IDs.
-          </p>
+        <div className="flex justify-end">
           <button
             type="button"
             id="btn-credit-customer-wallet"

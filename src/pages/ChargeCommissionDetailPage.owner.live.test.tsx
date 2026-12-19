@@ -174,6 +174,14 @@ describe('Owner Charges & Revenue deep links live Firebase', () => {
     expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /Download/i })).toBeNull();
     expect(screen.queryByText(/ZMW /)).toBeNull();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
+    expect(
+      screen
+        .getByRole('heading', {
+          name: /Business charges & revenue unavailable/i,
+        })
+        .closest('.w-full')
+    ).toBeTruthy();
 
     cleanup();
     renderOwnerRoutes(
@@ -201,6 +209,15 @@ describe('Owner Charges & Revenue deep links live Firebase', () => {
     });
     expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
     expect(screen.queryByText(/Revenue Generated/i)).toBeNull();
+    expect(screen.queryByText(/ZMW /)).toBeNull();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
+    expect(
+      screen
+        .getByRole('heading', {
+          name: /Agent revenue detail unavailable/i,
+        })
+        .closest('.w-full')
+    ).toBeTruthy();
 
     cleanup();
     renderOwnerRoutes('/charges-revenue/agents/AGT-LUS-001');

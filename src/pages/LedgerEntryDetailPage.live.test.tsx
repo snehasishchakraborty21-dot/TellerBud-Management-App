@@ -200,6 +200,10 @@ describe('LedgerEntryDetailPage live Firebase', () => {
     expect(
       screen.getAllByText(/Lusaka Central Express Agency/i).length
     ).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText(/Lusaka Central Express Agency/i)[0].closest('.w-full')
+    ).toBeTruthy();
+    expect(document.querySelector('.max-w-7xl')).toBeNull();
     expect(listMockAuthoritativeLedger(authState.currentUser).length).toBeGreaterThan(
       0
     );

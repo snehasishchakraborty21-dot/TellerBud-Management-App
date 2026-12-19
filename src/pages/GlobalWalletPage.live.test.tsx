@@ -339,5 +339,7 @@ describe('Wallet Ledger and Funding live Firebase', () => {
         screen.queryByRole('heading', { name: /Wallet Funding unavailable/i })
       ).toBeNull();
     });
+    expect(document.querySelector('.w-full')).toBeTruthy();
+    expect(document.querySelector('.max-w-7xl')).toBeNull();
   });
 });

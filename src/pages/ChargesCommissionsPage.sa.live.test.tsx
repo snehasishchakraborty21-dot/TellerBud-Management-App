@@ -107,6 +107,10 @@ describe('ChargesCommissionsPage live Firebase Super Admin', () => {
     });
     expect(document.getElementById('kpi-reservation-charges')).toBeTruthy();
     expect(mockList).not.toHaveBeenCalled();
+    expect(
+      document.getElementById('kpi-reservation-charges')?.closest('.w-full')
+    ).toBeTruthy();
+    expect(document.querySelector('.max-w-7xl')).toBeNull();
   });
 
   it('keeps Firebase Business Owner charges unavailable guard', async () => {

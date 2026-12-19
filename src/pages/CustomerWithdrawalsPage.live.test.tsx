@@ -155,6 +155,10 @@ describe('CustomerWithdrawalsPage live Firebase', () => {
       })
     ).toBeNull();
     expect(document.getElementById('btn-export-withdrawals')).toBeTruthy();
+    expect(
+      document.getElementById('btn-export-withdrawals')?.closest('.w-full')
+    ).toBeTruthy();
+    expect(document.querySelector('.max-w-7xl')).toBeNull();
   });
 });
 

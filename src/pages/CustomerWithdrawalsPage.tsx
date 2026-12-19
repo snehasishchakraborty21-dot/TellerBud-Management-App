@@ -289,7 +289,7 @@ export const CustomerWithdrawalsPage: React.FC = () => {
   }
 
   return (
-    <div className="space-y-4 sm:space-y-5 max-w-7xl mx-auto pb-16">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full pb-16">
       {/* 5 Clickable KPI Cards */}
       <CustomerWithdrawalKpiCards
         totalCount={kpiMetrics.totalCount}

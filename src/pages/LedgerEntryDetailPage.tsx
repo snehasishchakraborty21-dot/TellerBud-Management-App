@@ -78,8 +78,8 @@ export const LedgerEntryDetailPage: React.FC = () => {
 
   if (!entry) {
     return (
-      <div className="p-6">
-        <div className="bg-white border border-gray-200 rounded-xl p-8 text-center max-w-md mx-auto">
+      <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full">
+        <div className="bg-white border border-gray-200 rounded-xl p-8 text-center w-full">
           <BookOpen size={32} className="mx-auto text-slate-300 mb-2" />
           <h2 className="text-base font-bold text-slate-800">Ledger Entry Not Found</h2>
           <p className="text-xs text-slate-500 mt-1 mb-4">
@@ -133,7 +133,7 @@ export const LedgerEntryDetailPage: React.FC = () => {
       : 'Automated Clearing Engine (SYS-REC-01)';
 
   return (
-    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 space-y-4 pb-28">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full pb-28">
       {/* Top navigation */}
       <div>
         <Link

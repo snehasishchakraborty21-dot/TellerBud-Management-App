@@ -208,7 +208,7 @@ export const CustomerWithdrawalDetailPage: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="space-y-6 max-w-6xl mx-auto animate-pulse">
+      <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full animate-pulse">
         <div className="h-6 w-48 bg-gray-200 rounded" />
         <div className="h-20 bg-gray-200 rounded-xl" />
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -225,7 +225,7 @@ export const CustomerWithdrawalDetailPage: React.FC = () => {
 
   if (notFound || !withdrawal || !walletPosition) {
     return (
-      <div className="space-y-6 max-w-4xl mx-auto py-10">
+      <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full">
         <div>
           <button
             type="button"
@@ -237,7 +237,7 @@ export const CustomerWithdrawalDetailPage: React.FC = () => {
           </button>
         </div>
 
-        <div className="bg-white border border-gray-100 rounded-xl p-8 text-center shadow-sm max-w-md mx-auto">
+        <div className="bg-white border border-gray-100 rounded-xl p-8 text-center shadow-sm w-full">
           <div className="w-12 h-12 rounded-full bg-red-50 text-red-500 flex items-center justify-center mx-auto mb-4">
             <AlertCircle className="w-6 h-6" />
           </div>
@@ -260,7 +260,7 @@ export const CustomerWithdrawalDetailPage: React.FC = () => {
   }
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto pb-12">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full pb-12">
       {/* 1. Back Action */}
       <div>
         <button

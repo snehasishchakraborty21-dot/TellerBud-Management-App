@@ -146,7 +146,7 @@ export const WalletFundingPage: React.FC = () => {
   }
 
   return (
-    <div className="h-full flex flex-col min-h-0 p-3.5 sm:p-4 md:p-5 lg:p-6 space-y-2.5 overflow-hidden w-full select-text">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full select-text">
       {/* TOP FROZEN SECTION: KPI Cards + Compact Filter Bar */}
       <div
         id="frozen-wallet-funding-top-section"

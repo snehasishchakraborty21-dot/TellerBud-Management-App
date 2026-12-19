@@ -165,7 +165,7 @@ const DemoVendorDetailsPage: React.FC = () => {
     return (
       <div
         id="vendor-not-found-container"
-        className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-12"
+        className="p-4 sm:p-6 lg:p-8 space-y-4 w-full"
       >
         {/* Back to Vendors link */}
         <div className="mb-6">
@@ -179,7 +179,7 @@ const DemoVendorDetailsPage: React.FC = () => {
         </div>
 
         {/* Not Found Card */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-8 sm:p-12 text-center shadow-xs max-w-md mx-auto">
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-8 sm:p-12 text-center shadow-xs w-full">
           <div className="w-14 h-14 bg-rose-50 border border-rose-200/80 rounded-2xl flex items-center justify-center mx-auto mb-4 text-rose-600">
             <AlertCircle size={28} />
           </div>
@@ -204,7 +204,7 @@ const DemoVendorDetailsPage: React.FC = () => {
   return (
     <div
       id="vendor-details-page-container"
-      className="w-full h-auto min-h-0 space-y-3.5 px-3 sm:px-6 pt-1 pb-6"
+      className="p-4 sm:p-6 lg:p-8 space-y-4 w-full pb-6"
     >
       {/* Toast Notification */}
       {toastMessage && (

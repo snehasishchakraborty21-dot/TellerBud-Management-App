@@ -93,6 +93,15 @@ describe('Charges deep links live Firebase Super Admin', () => {
     });
     expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /Download/i })).toBeNull();
+    expect(screen.queryByText(/ZMW /)).toBeNull();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
+    expect(
+      screen
+        .getByRole('heading', {
+          name: /Business charges & revenue unavailable/i,
+        })
+        .closest('.w-full')
+    ).toBeTruthy();
   });
 
   it('blocks agent revenue deep link KPIs and export', async () => {
@@ -108,6 +117,15 @@ describe('Charges deep links live Firebase Super Admin', () => {
     });
     expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
     expect(screen.queryByText(/Revenue Generated/i)).toBeNull();
+    expect(screen.queryByText(/ZMW /)).toBeNull();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
+    expect(
+      screen
+        .getByRole('heading', {
+          name: /Agent revenue detail unavailable/i,
+        })
+        .closest('.w-full')
+    ).toBeTruthy();
   });
 
   it('preserves demo charge detail for local Super Admin', async () => {
@@ -123,5 +141,9 @@ describe('Charges deep links live Firebase Super Admin', () => {
         })
       ).toBeNull();
     });
+    expect(
+      document.getElementById('charge-detail-page')?.className ||
+        document.getElementById('detail-not-found')?.className
+    ).toMatch(/\bw-full\b/);
   });
 });

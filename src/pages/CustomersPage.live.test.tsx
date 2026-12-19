@@ -305,6 +305,8 @@ describe('CustomersPage live Firebase Super Admin', () => {
       expect(screen.getByText(/Demo Customer/i)).toBeTruthy();
     });
     expect(mockListPage).not.toHaveBeenCalled();
+    expect(screen.getByText(/Demo Customer/i).closest('.w-full')).toBeTruthy();
+    expect(document.querySelector('.max-w-7xl')).toBeNull();
   });
 
   it('keeps Credit Customer Wallet independent of directory callables', () => {

@@ -227,7 +227,7 @@ export const ChargeCommissionDetailPage: React.FC = () => {
   // Not found fallback
   if (!chargeRecord && !commissionRecord) {
     return (
-      <div id="detail-not-found" className="w-full max-w-4xl mx-auto py-12 px-4 text-center space-y-4">
+      <div id="detail-not-found" className="p-4 sm:p-6 lg:p-8 space-y-4 w-full text-center">
         <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-500 mx-auto flex items-center justify-center">
           <AlertCircle size={24} />
         </div>
@@ -250,27 +250,25 @@ export const ChargeCommissionDetailPage: React.FC = () => {
   // 1. RENDER CHARGE DETAIL PAGE
   // =========================================================================
   if (chargeRecord) {
-    // Normalise fields to user requested values for TB-CHG-9089-01
-    const isCurrent9089 = chargeRecord.reference === 'TB-CHG-9089-01' || chargeRecord.id === 'TB-CHG-9089-01';
-    const chargeRef = isCurrent9089 ? 'TB-CHG-9089-01' : chargeRecord.reference;
-    const originalTxn = isCurrent9089 ? 'TB-TXN-9089' : chargeRecord.transactionReference;
-    const resCharge = isCurrent9089 ? 50.0 : chargeRecord.reservationCharge;
-    const origTxnAmount = isCurrent9089 ? 8000.0 : chargeRecord.transactionAmount;
-    const serviceName = isCurrent9089 ? 'Cash Pickup' : chargeRecord.service;
-    const providerName = isCurrent9089 ? 'Airtel Money' : chargeRecord.provider;
-    const customerName = isCurrent9089 ? 'Mwamba Mulenga' : chargeRecord.customerName;
-    const customerId = isCurrent9089 ? 'TB-CUS-001052' : formatCustomerId(chargeRecord.customerId);
-    const customerWalletId = isCurrent9089 ? 'TB-WAL-1052' : (chargeRecord.customerWalletId || `TB-WAL-${chargeRecord.customerId.replace('TB-CUS-', '')}`);
-    const customerMobile = isCurrent9089 ? '+260 97 123 9012' : (chargeRecord.customerMobile || '+260 97 123 9012');
-    const transactionType = isCurrent9089 ? 'Deposit' : chargeRecord.transactionType;
-    const agentName = isCurrent9089 ? 'Mwansa Tembo' : (chargeRecord.agentName || 'Mwansa Tembo');
-    const agentId = isCurrent9089 ? 'TB-AGT-1007-01' : (chargeRecord.agentId || 'TB-AGT-1007-01');
-    const businessName = isCurrent9089 ? 'Lusaka Central Express Agency' : (chargeRecord.businessName || 'Lusaka Central Express Agency');
-    
+    const chargeRef = chargeRecord.reference;
+    const originalTxn = chargeRecord.transactionReference;
+    const resCharge = chargeRecord.reservationCharge;
+    const origTxnAmount = chargeRecord.transactionAmount;
+    const serviceName = chargeRecord.service;
+    const providerName = chargeRecord.provider;
+    const customerName = chargeRecord.customerName;
+    const customerId = formatCustomerId(chargeRecord.customerId);
+    const customerWalletId = chargeRecord.customerWalletId || `TB-WAL-${chargeRecord.customerId.replace('TB-CUS-', '')}`;
+    const customerMobile = chargeRecord.customerMobile || '—';
+    const transactionType = chargeRecord.transactionType;
+    const agentName = chargeRecord.agentName || '—';
+    const agentId = chargeRecord.agentId || '—';
+    const businessName = chargeRecord.businessName || '—';
+
     // Accounting Identifiers
-    const rateRuleVersion = isCurrent9089 ? 'TB-CHG-RULE-01-V1' : (chargeRecord.rateRuleVersion || 'TB-CHG-RULE-01-V1');
-    const idempotencyKey = isCurrent9089 ? 'IDEMP-TB-CHG-9089-01' : (chargeRecord.idempotencyKey || `IDEMP-TB-CHG-${chargeRecord.id}`);
-    const ledgerEntryRef = isCurrent9089 ? 'TB-LED-1052-06' : (chargeRecord.ledgerEntryReference || `TB-LED-${chargeRecord.customerId.replace('TB-CUS-', '')}-06`);
+    const rateRuleVersion = chargeRecord.rateRuleVersion || '—';
+    const idempotencyKey = chargeRecord.idempotencyKey || `IDEMP-TB-CHG-${chargeRecord.id}`;
+    const ledgerEntryRef = chargeRecord.ledgerEntryReference || `TB-LED-${chargeRecord.customerId.replace('TB-CUS-', '')}-06`;
     const accountingStatus = 'Posted';
 
     // Operational Lifecycle
@@ -281,7 +279,7 @@ export const ChargeCommissionDetailPage: React.FC = () => {
     ];
 
     return (
-      <div id="charge-detail-page" className="w-full space-y-4 px-3 sm:px-6 pt-2 pb-24 sm:pb-28">
+      <div id="charge-detail-page" className="p-4 sm:p-6 lg:p-8 space-y-4 w-full pb-24 sm:pb-28">
         {/* Dynamic Header & Back Navigation */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 shadow-xs">
           <div className="space-y-1">
@@ -607,7 +605,7 @@ export const ChargeCommissionDetailPage: React.FC = () => {
   ];
 
   return (
-    <div id="commission-detail-page" className="w-full space-y-4 px-3 sm:px-6 pt-2 pb-24 sm:pb-28">
+    <div id="commission-detail-page" className="p-4 sm:p-6 lg:p-8 space-y-4 w-full pb-24 sm:pb-28">
       {/* Dynamic Header & Back Navigation */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 shadow-xs">
         <div className="space-y-1">

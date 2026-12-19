@@ -314,7 +314,7 @@ const DemoVendorsPage: React.FC = () => {
   return (
     <div
       id="vendors-page-container"
-      className="w-full flex-1 flex flex-col min-h-0 h-full gap-2.5 sm:gap-3 px-3 sm:px-6 pt-1 pb-3 sm:pb-4 overflow-hidden"
+      className="p-4 sm:p-6 lg:p-8 space-y-4 w-full"
     >
       {/* Toast Notification */}
       {toastMessage && (

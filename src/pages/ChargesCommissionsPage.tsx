@@ -552,7 +552,7 @@ export const ChargesCommissionsPage: React.FC = () => {
   );
 
   return (
-    <div className="h-full flex flex-col min-h-0 md:overflow-hidden overflow-y-auto p-3 sm:p-4 lg:p-5 gap-3 sm:gap-4 max-w-[1720px] w-full mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full">
       {/* 1. SUMMARY KPI CARDS (3 Cards in one row) */}
       <div
         id="kpi-summary-cards"

@@ -381,5 +381,7 @@ describe('DashboardPage demo isolation', () => {
     expect(mockGetSummary).not.toHaveBeenCalled();
     expect(screen.getByText('4')).toBeTruthy();
     expect(screen.getByText('ACTIVE PICKUP REQUESTS')).toBeTruthy();
+    expect(screen.getByText('ACTIVE PICKUP REQUESTS').closest('.w-full')).toBeTruthy();
+    expect(document.querySelector('.max-w-7xl')).toBeNull();
   });
 });

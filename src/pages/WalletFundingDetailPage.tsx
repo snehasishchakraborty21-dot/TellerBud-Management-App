@@ -213,7 +213,7 @@ export const WalletFundingDetailPage: React.FC = () => {
 
   if (!record || !ext) {
     return (
-      <div className="w-full space-y-4 pb-16">
+      <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full pb-16">
         <button
           type="button"
           onClick={() => navigate('/super-admin/wallets/add-funds')}
@@ -225,7 +225,7 @@ export const WalletFundingDetailPage: React.FC = () => {
           <span>Back to Wallet Funding</span>
         </button>
 
-        <div className="bg-white border border-gray-200/80 rounded-xl p-12 text-center shadow-xs">
+        <div className="bg-white border border-gray-200/80 rounded-xl p-12 text-center shadow-xs w-full">
           <AlertTriangle size={32} className="text-amber-500 mx-auto mb-3" />
           <h2 className="text-base font-bold text-slate-900">
             Funding Attempt Not Found
@@ -374,7 +374,7 @@ export const WalletFundingDetailPage: React.FC = () => {
   const currentResponseTime = manualRefreshTime || ext.lastProviderResponseTime;
 
   return (
-    <div className="w-full space-y-6 pb-16">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full pb-16">
       {/* 1. Sub-Top-Bar Navigation & Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-gray-100">
         {/* Back to Wallet Funding */}

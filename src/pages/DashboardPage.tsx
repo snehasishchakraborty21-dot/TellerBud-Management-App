@@ -114,7 +114,7 @@ const DemoDashboardPage: React.FC = () => {
 
   if (isLoading || !metrics) {
     return (
-      <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto animate-pulse">
+      <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full animate-pulse">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {[...Array(4)].map((_, i) => (
             <div key={i} className="h-14 bg-slate-200 rounded-xl" />
@@ -130,7 +130,7 @@ const DemoDashboardPage: React.FC = () => {
   }
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full">
       <OperationalMetricsGrid metrics={metrics} />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">

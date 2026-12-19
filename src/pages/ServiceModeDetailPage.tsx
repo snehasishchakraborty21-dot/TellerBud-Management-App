@@ -187,7 +187,7 @@ const DemoServiceModeDetailPage: React.FC = () => {
 
   if (!service) {
     return (
-      <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-4">
+      <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full">
         <button
           type="button"
           onClick={handleReturn}
@@ -214,7 +214,7 @@ const DemoServiceModeDetailPage: React.FC = () => {
   return (
     <div
       id="service-mode-detail-container"
-      className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-5 pb-6"
+      className="p-4 sm:p-6 lg:p-8 space-y-4 w-full pb-6"
     >
       {/* Navigation Return Bar */}
       <div className="flex items-center justify-start">

@@ -31,6 +31,7 @@ import { AgentTransactionRevenueRecord } from '../types/chargesCommissions';
 import { formatZMW } from '../utils/formatters';
 import { isLiveFirebaseOwnerPortalSession } from '../auth/liveOwnerSession';
 import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
+import { LiveUnavailablePage } from '../components/admin/LiveUnavailablePage';
 
 export const AgentRevenueDetailPage: React.FC = () => {
   const { agentId } = useParams<{ agentId: string }>();
@@ -301,44 +302,38 @@ export const AgentRevenueDetailPage: React.FC = () => {
       ? '/business-owner/transactions/commissions'
       : '/super-admin/transactions/commissions';
     return (
-      <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
-        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
-          <h1 className="text-base font-bold text-[#102025]">
-            Agent revenue detail unavailable
-          </h1>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            {liveOwnerCharges
-              ? 'Live Business Owner sessions cannot open prototype agent revenue, commission, or export views. A URL copied from demo cannot show demo revenue or fee totals here.'
-              : 'Live Super Admin sessions cannot open prototype agent revenue, commission, or export views. No mock agent totals are shown for this deep link.'}
-          </p>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            Use{' '}
-            <Link
-              to={completedPath}
-              className="font-semibold text-[#0D93AA] underline"
-            >
-              Completed Cash Pickup
-            </Link>{' '}
-            for completed request facts only; saved reservationFee and
-            agentVisibleShare are not a commission ledger.
-          </p>
-          <button
-            type="button"
-            onClick={() => navigate(backPath)}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA] cursor-pointer"
+      <LiveUnavailablePage title="Agent revenue detail unavailable">
+        <p className="text-xs text-gray-600 leading-relaxed">
+          {liveOwnerCharges
+            ? 'Live Business Owner sessions cannot open agent revenue detail. Demo revenue is not shown.'
+            : 'Live Super Admin sessions cannot open agent revenue detail. Demo revenue is not shown.'}
+        </p>
+        <p className="text-xs text-gray-600 leading-relaxed">
+          Use{' '}
+          <Link
+            to={completedPath}
+            className="font-semibold text-[#0D93AA] underline"
           >
-            <ArrowLeft className="w-4 h-4" />
-            Back
-          </button>
-        </div>
-      </div>
+            Completed Cash Pickup
+          </Link>{' '}
+          for completed request facts.
+        </p>
+        <button
+          type="button"
+          onClick={() => navigate(backPath)}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA] cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Back
+        </button>
+      </LiveUnavailablePage>
     );
   }
 
   // 1. Loading State
   if (isLoading) {
     return (
-      <div className="w-full min-h-[500px] flex flex-col items-center justify-center p-8 space-y-3">
+      <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full min-h-[500px] flex flex-col items-center justify-center">
         <RefreshCw className="w-8 h-8 text-[#0D93AA] animate-spin" />
         <div className="text-sm font-medium text-slate-600">Loading agent revenue details...</div>
       </div>
@@ -348,7 +343,7 @@ export const AgentRevenueDetailPage: React.FC = () => {
   // 2. Not Found State
   if (!agent) {
     return (
-      <div className="w-full max-w-4xl mx-auto px-4 py-12 space-y-6">
+      <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full">
         <button
           onClick={handleBack}
           className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
@@ -356,7 +351,7 @@ export const AgentRevenueDetailPage: React.FC = () => {
           <ArrowLeft size={16} />
           Back to Charges &amp; Revenue
         </button>
-        <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center shadow-xs">
+        <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center shadow-xs w-full">
           <AlertCircle className="w-12 h-12 text-amber-500 mx-auto mb-3" />
           <h2 className="text-xl font-bold text-slate-900 mb-1">Agent Not Found</h2>
           <p className="text-sm text-slate-600 mb-6 max-w-md mx-auto">
@@ -376,7 +371,7 @@ export const AgentRevenueDetailPage: React.FC = () => {
   // 3. Access Denied State (Tenant Isolation)
   if (!isAgentInBusiness) {
     return (
-      <div className="w-full max-w-4xl mx-auto px-4 py-12 space-y-6">
+      <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full">
         <button
           onClick={handleBack}
           className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
@@ -384,7 +379,7 @@ export const AgentRevenueDetailPage: React.FC = () => {
           <ArrowLeft size={16} />
           Back to Charges &amp; Revenue
         </button>
-        <div className="bg-white border border-red-200 rounded-2xl p-8 text-center shadow-xs">
+        <div className="bg-white border border-red-200 rounded-2xl p-8 text-center shadow-xs w-full">
           <ShieldAlert className="w-12 h-12 text-rose-600 mx-auto mb-3" />
           <h2 className="text-xl font-bold text-slate-900 mb-1">Access Denied</h2>
           <p className="text-sm text-slate-600 mb-6 max-w-md mx-auto">
@@ -404,7 +399,7 @@ export const AgentRevenueDetailPage: React.FC = () => {
   return (
     <div
       id="agent-revenue-details-container"
-      className="w-full space-y-5 px-3 sm:px-6 pt-3 pb-8 max-w-[1600px] mx-auto"
+      className="p-4 sm:p-6 lg:p-8 space-y-4 w-full pb-8"
     >
       {/* 1. TOP NAVIGATION & HEADING */}
       <div className="space-y-2">
@@ -422,9 +417,9 @@ export const AgentRevenueDetailPage: React.FC = () => {
               {agent.avatarInitials}
             </div>
             <div className="min-w-0">
-              <h1 className="text-lg sm:text-xl md:text-2xl font-bold text-slate-900 tracking-tight flex flex-wrap items-center gap-2">
-                <span>Agent Revenue Details – {agent.agentName}</span>
-              </h1>
+              <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight flex flex-wrap items-center gap-2">
+                <span>{agent.agentName}</span>
+              </h2>
               <div className="flex flex-wrap items-center gap-x-2 sm:gap-x-3 gap-y-1 text-xs sm:text-sm text-slate-600 mt-1 font-medium">
                 <span className="font-mono font-semibold text-slate-800">{agent.agentId}</span>
                 <span className="text-slate-300">|</span>
