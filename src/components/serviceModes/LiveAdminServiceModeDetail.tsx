@@ -122,7 +122,7 @@ export const LiveAdminServiceModeDetail: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="p-6 flex items-center justify-center gap-2 text-xs text-gray-500">
+      <div className="p-4 sm:p-6 lg:p-8 w-full flex items-center justify-center gap-2 text-xs text-gray-500">
         <Loader2 className="w-4 h-4 animate-spin" />
         Loading service mode…
       </div>
@@ -131,24 +131,34 @@ export const LiveAdminServiceModeDetail: React.FC = () => {
 
   if (notFound) {
     return (
-      <div className="p-4 sm:p-6 lg:p-8 max-w-xl mx-auto space-y-3">
-        <button
-          type="button"
-          onClick={() => navigate('/super-admin/configuration/service-modes')}
-          className="inline-flex items-center gap-1 text-xs font-semibold text-[#0D93AA] cursor-pointer"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          Back to Service Modes
-        </button>
-        <div className="bg-white border border-gray-100 rounded-xl p-6 space-y-2">
+      <div className="p-4 sm:p-6 lg:p-8 w-full">
+        <div className="bg-white border border-gray-100 rounded-2xl p-6 space-y-3 shadow-sm">
           <h1 className="text-base font-bold text-[#102025]">
             Service mode not found
           </h1>
-          <p className="text-xs text-gray-600">
-            No Phase 1 catalog mode matches this serviceCode. Canonical codes
-            are cashPickup, walkIn, peerCashFloat, and ownerCashFloat.
-            Prototype TB-SVC ids and Cash Delivery are not accepted.
-          </p>
+          {serviceCode ? (
+            <p className="text-[11px] font-mono text-slate-400 break-all">
+              serviceCode: {serviceCode}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => navigate('/super-admin/configuration/service-modes')}
+              className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-white bg-[#0D93AA] rounded-lg cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Back
+            </button>
+            <button
+              type="button"
+              onClick={() => void load()}
+              className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Refresh
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -156,30 +166,32 @@ export const LiveAdminServiceModeDetail: React.FC = () => {
 
   if (error || !mode) {
     return (
-      <div className="p-4 sm:p-6 lg:p-8 max-w-xl mx-auto space-y-3">
-        <button
-          type="button"
-          onClick={() => navigate('/super-admin/configuration/service-modes')}
-          className="inline-flex items-center gap-1 text-xs font-semibold text-[#0D93AA] cursor-pointer"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          Back to Service Modes
-        </button>
+      <div className="p-4 sm:p-6 lg:p-8 w-full">
         <div
           role="alert"
-          className="flex flex-col gap-3 p-4 rounded-xl border border-red-200 bg-red-50 text-xs text-red-800"
+          className="bg-white border border-red-100 rounded-2xl p-6 space-y-3 shadow-sm"
         >
-          <div className="flex items-start gap-2">
+          <div className="flex items-start gap-2 text-xs text-red-800">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <p>{error || 'Unable to load service mode.'}</p>
           </div>
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="self-start text-xs font-bold text-[#0D93AA] cursor-pointer"
-          >
-            Retry
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => navigate('/super-admin/configuration/service-modes')}
+              className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Back
+            </button>
+            <button
+              type="button"
+              onClick={() => void load()}
+              className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-white bg-[#0D93AA] rounded-lg cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -193,42 +205,39 @@ export const LiveAdminServiceModeDetail: React.FC = () => {
       : mode.requestOrTransactionTypes.reason || 'Unavailable';
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-4 max-w-3xl mx-auto w-full">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <button
-          type="button"
-          onClick={() => navigate('/super-admin/configuration/service-modes')}
-          className="inline-flex items-center gap-1 text-xs font-semibold text-[#0D93AA] cursor-pointer"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          Back to Service Modes
-        </button>
+    <div className="space-y-5 w-full px-4 sm:px-6 py-6 pb-16">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={() => navigate('/super-admin/configuration/service-modes')}
+            className="mt-1 p-1.5 text-slate-500 hover:bg-slate-100 rounded-lg cursor-pointer"
+            aria-label="Back to Service Modes"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <div className="min-w-0">
+            <h1 className="text-base font-bold text-[#102025]">
+              {mode.displayName}
+            </h1>
+            <p className="text-[11px] font-mono text-slate-400 truncate">
+              {mode.serviceCode}
+            </p>
+          </div>
+        </div>
         <button
           type="button"
           onClick={() => void load()}
-          className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer"
+          className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg cursor-pointer"
         >
           <RefreshCw className="w-3.5 h-3.5" />
           Refresh
         </button>
       </div>
 
-      <div className="bg-white border border-gray-100 rounded-xl p-5 space-y-4 shadow-sm">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Server-owned catalog
-          </p>
-          <h1 className="text-lg font-bold text-[#102025] mt-0.5">
-            {mode.displayName}
-          </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Read-only Phase 1 service mode. Active/Inactive toggles, mode
-            edits, eligible-provider counts, change logs, and fee editors are
-            not available on this live contract.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <section className="bg-white border border-gray-100 rounded-2xl p-5 space-y-4 shadow-sm">
+        <h2 className="text-sm font-bold text-slate-900">Mode facts</h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <Fact label="Service code" value={mode.serviceCode} />
           <Fact label="Catalog source" value={mode.catalogSource} />
           <Fact
@@ -248,83 +257,80 @@ export const LiveAdminServiceModeDetail: React.FC = () => {
             value={types}
           />
         </div>
+      </section>
 
-        <div className="rounded-xl border border-slate-200 p-4 space-y-2">
-          <h2 className="text-xs font-bold text-[#102025]">Outcome</h2>
-          <p className="text-xs font-semibold text-slate-800">
-            {adminServiceModeOutcomeLabel(mode.outcomeKind)}
-          </p>
+      <section className="bg-white border border-gray-100 rounded-2xl p-5 space-y-2 shadow-sm">
+        <h2 className="text-sm font-bold text-slate-900">Outcome</h2>
+        <p className="text-xs font-semibold text-slate-800">
+          {adminServiceModeOutcomeLabel(mode.outcomeKind)}
+        </p>
+        <p className="text-[11px] text-slate-600 leading-relaxed">
+          {mode.outcomeNotes}
+        </p>
+        <p className="text-[11px] text-slate-500 leading-relaxed">
+          Not provider settlement or a wallet transfer.
+        </p>
+      </section>
+
+      <section className="bg-white border border-gray-100 rounded-2xl p-5 space-y-3 shadow-sm">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-sm font-bold text-slate-900">
+            Reservation fee details
+          </h2>
+          <FeeTone status={fee.status} />
+        </div>
+        <Fact label="Config source" value={fee.source} />
+        {fee.reason ? (
           <p className="text-[11px] text-slate-600 leading-relaxed">
-            {mode.outcomeNotes}
+            {fee.reason}
           </p>
-          <p className="text-[11px] text-slate-500 leading-relaxed">
-            This is not labeled as provider settlement or a wallet transfer.
-            Receipts and Agent confirmations remain attestations where the
-            backend says so.
-          </p>
-        </div>
+        ) : null}
 
-        <div className="rounded-xl border border-slate-200 p-4 space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-xs font-bold text-[#102025]">
-              Reservation fee details
-            </h2>
-            <FeeTone status={fee.status} />
+        {fee.status === 'configured' ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <Fact label="Currency" value={fee.currency || '—'} />
+            <Fact
+              label="Percentage rate"
+              value={`${fee.percentageRatePercent}%`}
+            />
+            <Fact
+              label="Time rate / minute"
+              value={`ZMW ${fee.timeRatePerMinuteZmw}`}
+            />
+            <Fact
+              label="Flat component"
+              value={`ZMW ${fee.flatComponentZmw}`}
+            />
+            <Fact
+              label="Agent visible share"
+              value={`${fee.agentVisibleSharePercent}%`}
+            />
           </div>
-          <Fact label="Config source" value={fee.source} />
-          {fee.reason ? (
-            <p className="text-[11px] text-slate-600 leading-relaxed">
-              {fee.reason}
-            </p>
-          ) : null}
+        ) : fee.status === 'unavailable' ? (
+          <p className="text-[11px] font-semibold text-amber-800">
+            Unavailable — no invented zero rates are shown.
+          </p>
+        ) : (
+          <p className="text-[11px] text-slate-600">
+            Not applicable for this mode.
+          </p>
+        )}
 
-          {fee.status === 'configured' ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Fact label="Currency" value={fee.currency || '—'} />
-              <Fact
-                label="Percentage rate"
-                value={`${fee.percentageRatePercent}%`}
-              />
-              <Fact
-                label="Time rate / minute"
-                value={`ZMW ${fee.timeRatePerMinuteZmw}`}
-              />
-              <Fact
-                label="Flat component"
-                value={`ZMW ${fee.flatComponentZmw}`}
-              />
-              <Fact
-                label="Agent visible share"
-                value={`${fee.agentVisibleSharePercent}%`}
-              />
-            </div>
-          ) : fee.status === 'unavailable' ? (
-            <p className="text-[11px] font-semibold text-amber-800">
-              Unavailable — no invented zero rates are shown.
-            </p>
-          ) : (
-            <p className="text-[11px] text-slate-600">
-              Not applicable for this mode. No reservation fee rate is offered
-              or editable here.
-            </p>
-          )}
+        {fee.formulaSummary ? (
+          <Fact label="Formula summary" value={fee.formulaSummary} />
+        ) : null}
+        {fee.walletHoldRule ? (
+          <Fact label="Wallet hold rule" value={fee.walletHoldRule} />
+        ) : null}
+      </section>
 
-          {fee.formulaSummary ? (
-            <Fact label="Formula summary" value={fee.formulaSummary} />
-          ) : null}
-          {fee.walletHoldRule ? (
-            <Fact label="Wallet hold rule" value={fee.walletHoldRule} />
-          ) : null}
-        </div>
-
-        <div className="space-y-2">
-          <Fact label="Durable identifiers" value={mode.durableIdentifiers} />
-          <Fact
-            label="Primary modules"
-            value={mode.primaryModules.join('\n')}
-          />
-        </div>
-      </div>
+      <section className="bg-white border border-gray-100 rounded-2xl p-5 space-y-4 shadow-sm">
+        <Fact label="Durable identifiers" value={mode.durableIdentifiers} />
+        <Fact
+          label="Primary modules"
+          value={mode.primaryModules.join('\n')}
+        />
+      </section>
     </div>
   );
 };

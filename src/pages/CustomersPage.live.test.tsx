@@ -109,6 +109,13 @@ afterEach(() => {
   };
 });
 
+function expectLivePageUsesFullWidth(container: HTMLElement) {
+  const root = container.firstElementChild as HTMLElement | null;
+  expect(root).toBeTruthy();
+  expect(root?.className).toMatch(/\bw-full\b/);
+  expect(root?.className).not.toMatch(/max-w-|mx-auto/);
+}
+
 function renderList(path = '/super-admin/people/customers') {
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -156,10 +163,12 @@ describe('CustomersPage live Firebase Super Admin', () => {
         nextPageToken: null,
       });
 
-    renderList();
+    const { container } = renderList();
     await waitFor(() => {
       expect(screen.getByText('Mwape Banda')).toBeTruthy();
     });
+    expectLivePageUsesFullWidth(container);
+    expect(screen.queryByText(/Live Firebase Customer directory/i)).toBeNull();
     expect(mockListPage).toHaveBeenCalledWith(
       expect.objectContaining({ pageSize: 20 })
     );
@@ -192,12 +201,13 @@ describe('CustomersPage live Firebase Super Admin', () => {
       entries: [],
       nextPageToken: null,
     });
-    renderProfile('/super-admin/people/customers/uid-cus-001');
+    const { container } = renderProfile('/super-admin/people/customers/uid-cus-001');
     await waitFor(() => {
       expect(
         screen.getByRole('heading', { name: 'Mwape Banda' })
       ).toBeTruthy();
     });
+    expectLivePageUsesFullWidth(container);
     expect(mockGetCustomer).toHaveBeenCalledWith('uid-cus-001');
     expect(screen.getByText(/Registration step flags/i)).toBeTruthy();
     await waitFor(() => {
@@ -213,12 +223,13 @@ describe('CustomersPage live Firebase Super Admin', () => {
       kind: 'not_found',
       message: 'Customer not found.',
     });
-    renderProfile('/super-admin/customers/TB-CUS-001021');
+    const { container } = renderProfile('/super-admin/customers/TB-CUS-001021');
     await waitFor(() => {
       expect(
         screen.getByRole('heading', { name: /Customer unavailable/i })
       ).toBeTruthy();
     });
+    expectLivePageUsesFullWidth(container);
     expect(screen.getByRole('button', { name: /Back/i })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Refresh/i })).toBeTruthy();
     expect(screen.queryByText(/Customer Not Found/i)).toBeNull();

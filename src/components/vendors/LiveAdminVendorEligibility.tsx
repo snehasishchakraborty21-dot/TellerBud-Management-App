@@ -310,19 +310,11 @@ export const LiveAdminVendorEligibility: React.FC = () => {
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-4 max-w-4xl mx-auto w-full">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
-        <div>
-          <h1 className="text-base font-bold text-[#102025]">
-            Vendor Eligibility
-          </h1>
-          <p className="text-xs text-gray-500 mt-1 max-w-2xl leading-relaxed">
-            Read-only Step 22V eligibility facts. Catalog membership does not
-            authorize every service. Five dimensions stay distinct — never
-            collapsed into a single eligible status. This view does not write
-            Cash Pickup provider approvals.
-          </p>
-        </div>
+        <h1 className="text-base font-bold text-[#102025]">
+          Vendor Eligibility
+        </h1>
         <button
           type="button"
           onClick={() => void loadEligibility()}
@@ -336,7 +328,7 @@ export const LiveAdminVendorEligibility: React.FC = () => {
         </button>
       </div>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-4 flex flex-col sm:flex-row gap-3 sm:items-end">
+      <div className="bg-white border border-gray-100 rounded-xl p-2.5 sm:p-3 shadow-sm flex flex-col sm:flex-row gap-3 sm:items-end">
         <label className="flex-1 space-y-1">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
             Vendor
@@ -393,11 +385,11 @@ export const LiveAdminVendorEligibility: React.FC = () => {
       ) : null}
 
       {!selectedVendorCode ? (
-        <div className="p-6 text-center text-xs text-gray-500 border border-dashed border-slate-200 rounded-xl bg-white">
+        <div className="bg-white border border-gray-100 rounded-xl p-8 text-center text-xs text-gray-500 shadow-sm w-full">
           Select a catalog vendor to load eligibility dimensions.
         </div>
       ) : loading && !eligibility ? (
-        <div className="p-8 flex items-center justify-center gap-2 text-xs text-gray-500">
+        <div className="bg-white border border-gray-100 rounded-xl p-8 flex items-center justify-center gap-2 text-xs text-gray-500 shadow-sm w-full">
           <Loader2 className="w-4 h-4 animate-spin" />
           Loading eligibility…
         </div>
@@ -431,59 +423,64 @@ export const LiveAdminVendorEligibility: React.FC = () => {
             · type {adminVendorTypeLabel(eligibility.vendor.vendorType)} ·
             source {eligibility.vendor.catalogSource}
           </p>
+          <p className="text-[11px] text-slate-500">
+            Five eligibility dimensions stay distinct.
+          </p>
 
-          <DimensionCard
-            title="Platform catalog"
-            status={eligibility.platformCatalog.status}
-            reason={eligibility.platformCatalog.reason}
-            extra={
-              <p className="text-[11px] text-slate-500">
-                {eligibility.platformCatalog.vendorName} ·{' '}
-                {adminVendorTypeLabel(eligibility.platformCatalog.vendorType)}
-              </p>
-            }
-          />
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            <DimensionCard
+              title="Platform catalog"
+              status={eligibility.platformCatalog.status}
+              reason={eligibility.platformCatalog.reason}
+              extra={
+                <p className="text-[11px] text-slate-500">
+                  {eligibility.platformCatalog.vendorName} ·{' '}
+                  {adminVendorTypeLabel(eligibility.platformCatalog.vendorType)}
+                </p>
+              }
+            />
 
-          <DimensionCard
-            title="Business approved provider"
-            status={eligibility.businessApprovedProvider.status}
-            reason={eligibility.businessApprovedProvider.reason}
-            extra={
-              <p className="text-[11px] text-slate-500">
-                businessId:{' '}
-                {eligibility.businessApprovedProvider.businessId || '—'} ·
-                approved:{' '}
-                {eligibility.businessApprovedProvider.approved === null
-                  ? '—'
-                  : eligibility.businessApprovedProvider.approved
-                    ? 'true'
-                    : 'false'}
-              </p>
-            }
-          />
+            <DimensionCard
+              title="Business approved provider"
+              status={eligibility.businessApprovedProvider.status}
+              reason={eligibility.businessApprovedProvider.reason}
+              extra={
+                <p className="text-[11px] text-slate-500">
+                  businessId:{' '}
+                  {eligibility.businessApprovedProvider.businessId || '—'} ·
+                  approved:{' '}
+                  {eligibility.businessApprovedProvider.approved === null
+                    ? '—'
+                    : eligibility.businessApprovedProvider.approved
+                      ? 'true'
+                      : 'false'}
+                </p>
+              }
+            />
 
-          <DimensionCard
-            title="Walk-In purchase"
-            status={eligibility.walkInPurchaseOperationalRule.status}
-            reason={eligibility.walkInPurchaseOperationalRule.reason}
-            extra={
-              <p className="text-[11px] font-mono text-slate-500">
-                source: {eligibility.walkInPurchaseOperationalRule.source}
-              </p>
-            }
-          />
+            <DimensionCard
+              title="Walk-In purchase"
+              status={eligibility.walkInPurchaseOperationalRule.status}
+              reason={eligibility.walkInPurchaseOperationalRule.reason}
+              extra={
+                <p className="text-[11px] font-mono text-slate-500">
+                  source: {eligibility.walkInPurchaseOperationalRule.source}
+                </p>
+              }
+            />
 
-          <DimensionCard
-            title="Service eligibility"
-            status={eligibility.platformServiceMatrix.status}
-            reason={eligibility.platformServiceMatrix.reason}
-          />
+            <DimensionCard
+              title="Service eligibility"
+              status={eligibility.platformServiceMatrix.status}
+              reason={eligibility.platformServiceMatrix.reason}
+            />
 
-          <DimensionCard
-            title="Supported transactions"
-            status={eligibility.supportedTransactionUsesCatalog.status}
-            reason={eligibility.supportedTransactionUsesCatalog.reason}
-          />
+            <DimensionCard
+              title="Supported transactions"
+              status={eligibility.supportedTransactionUsesCatalog.status}
+              reason={eligibility.supportedTransactionUsesCatalog.reason}
+            />
+          </div>
         </div>
       ) : null}
     </div>

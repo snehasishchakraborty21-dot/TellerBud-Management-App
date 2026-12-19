@@ -47,6 +47,13 @@ vi.mock('../services/revenueSplitService', () => ({
 
 import { RevenueSplitSettingsPage } from './RevenueSplitSettingsPage';
 
+function expectLivePageUsesFullWidth(container: HTMLElement) {
+  const root = container.firstElementChild as HTMLElement | null;
+  expect(root).toBeTruthy();
+  expect(root?.className).toMatch(/\bw-full\b/);
+  expect(root?.className).not.toMatch(/max-w-|mx-auto/);
+}
+
 const unsupported = {
   platformBusinessOwnerSplit: {
     status: 'unavailable' as const,
@@ -152,7 +159,7 @@ describe('live Super Admin Cash Pickup Fee Configuration (23A)', () => {
     mockGetSettings.mockResolvedValue(
       configuredPayload({ agentVisibleSharePercent: 0 })
     );
-    render(
+    const { container } = render(
       <MemoryRouter initialEntries={['/super-admin/configuration/revenue-split']}>
         <RevenueSplitSettingsPage />
       </MemoryRouter>
@@ -165,6 +172,7 @@ describe('live Super Admin Cash Pickup Fee Configuration (23A)', () => {
         })
       ).toBeTruthy();
     });
+    expectLivePageUsesFullWidth(container);
     expect(mockGetSettings).toHaveBeenCalled();
     expect(screen.getAllByText('config/reservationFees').length).toBeGreaterThan(
       0
@@ -184,7 +192,7 @@ describe('live Super Admin Cash Pickup Fee Configuration (23A)', () => {
 
   it('shows Unavailable for missing fee config and unsupported dimensions', async () => {
     mockGetSettings.mockResolvedValue(unavailablePayload());
-    render(
+    const { container } = render(
       <MemoryRouter
         initialEntries={['/super-admin/configuration/revenue-split-settings']}
       >
@@ -197,6 +205,7 @@ describe('live Super Admin Cash Pickup Fee Configuration (23A)', () => {
         screen.getByText(/never invented 0% or ZMW 0/i)
       ).toBeTruthy();
     });
+    expectLivePageUsesFullWidth(container);
     expect(screen.getAllByText('Unavailable').length).toBeGreaterThanOrEqual(5);
     expect(
       screen.getByText(/No saved tellerBudShare \/ businessOwnerShare/i)
@@ -261,7 +270,7 @@ describe('live Super Admin Cash Pickup Fee Configuration (23A)', () => {
       })
       .mockResolvedValueOnce(configuredPayload());
 
-    render(
+    const { container } = render(
       <MemoryRouter initialEntries={['/super-admin/configuration/revenue-split']}>
         <RevenueSplitSettingsPage />
       </MemoryRouter>
@@ -270,6 +279,7 @@ describe('live Super Admin Cash Pickup Fee Configuration (23A)', () => {
     await waitFor(() => {
       expect(screen.getByText(/temporarily unavailable/i)).toBeTruthy();
     });
+    expectLivePageUsesFullWidth(container);
     fireEvent.click(screen.getByRole('button', { name: /Retry/i }));
     await waitFor(() => {
       expect(screen.getByText('40%')).toBeTruthy();

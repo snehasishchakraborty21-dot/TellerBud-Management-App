@@ -44,6 +44,13 @@ vi.mock('../data/mockServiceModes', () => ({
 import { ServiceModesPage } from './ServiceModesPage';
 import { ServiceModeDetailPage } from './ServiceModeDetailPage';
 
+function expectLivePageUsesFullWidth(container: HTMLElement) {
+  const root = container.firstElementChild as HTMLElement | null;
+  expect(root).toBeTruthy();
+  expect(root?.className).toMatch(/\bw-full\b/);
+  expect(root?.className).not.toMatch(/max-w-|mx-auto/);
+}
+
 function listItem(
   overrides: Partial<{
     serviceCode: string;
@@ -224,7 +231,7 @@ describe('live Super Admin Service Modes (22Y)', () => {
         nextPageToken: null,
       });
 
-    render(
+    const { container } = render(
       <MemoryRouter initialEntries={['/super-admin/configuration/service-modes']}>
         <Routes>
           <Route
@@ -242,6 +249,10 @@ describe('live Super Admin Service Modes (22Y)', () => {
     await waitFor(() => {
       expect(screen.getByText('cashPickup')).toBeTruthy();
     });
+    expectLivePageUsesFullWidth(container);
+    expect(
+      screen.getByText(/not provider settlement or wallet transfer/i)
+    ).toBeTruthy();
     expect(screen.getByText(/Request requiring completion/i)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Export|Activate|Deactivate/i })).toBeNull();
     expect(screen.queryByText(/^Cash Delivery$/)).toBeNull();
@@ -284,7 +295,7 @@ describe('live Super Admin Service Modes (22Y)', () => {
     cleanup();
 
     mockGetMode.mockResolvedValueOnce({ serviceMode: detailConfigured() });
-    render(
+    const configured = render(
       <MemoryRouter
         initialEntries={['/super-admin/configuration/service-modes/cashPickup']}
       >
@@ -299,6 +310,10 @@ describe('live Super Admin Service Modes (22Y)', () => {
     await waitFor(() => {
       expect(screen.getByText(/config\/reservationFees/i)).toBeTruthy();
     });
+    expectLivePageUsesFullWidth(configured.container);
+    expect(
+      screen.getByText(/Not provider settlement or a wallet transfer/i)
+    ).toBeTruthy();
     expect(screen.getByText(/1\.2%/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Edit fee|Save fee/i })).toBeNull();
     cleanup();
@@ -331,7 +346,7 @@ describe('live Super Admin Service Modes (22Y)', () => {
       kind: 'not_found',
       message: 'Service mode not found.',
     });
-    render(
+    const { container } = render(
       <MemoryRouter
         initialEntries={[
           '/super-admin/configuration/service-modes/TB-SVC-CP-001',
@@ -350,6 +365,7 @@ describe('live Super Admin Service Modes (22Y)', () => {
         screen.getByRole('heading', { name: /Service mode not found/i })
       ).toBeTruthy();
     });
+    expectLivePageUsesFullWidth(container);
     expect(mockGetMode).toHaveBeenCalledWith('TB-SVC-CP-001');
   });
 

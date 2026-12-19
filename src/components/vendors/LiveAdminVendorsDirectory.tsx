@@ -121,20 +121,9 @@ export const LiveAdminVendorsDirectory: React.FC = () => {
   }, [sessionKey, loadFirstPage]);
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-4 max-w-7xl mx-auto w-full">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
-        <div>
-          <h1 className="text-base font-bold text-[#102025]">Vendors</h1>
-          <p className="text-xs text-gray-500 mt-1 max-w-2xl leading-relaxed">
-            Live Firebase Super Admin catalog from server-owned{' '}
-            <span className="font-semibold text-slate-700">
-              CASH_PICKUP_VENDORS
-            </span>
-            . Shown fields are vendorCode, vendorName, vendorType, and
-            catalogSource only — not Management mock statuses, TB-VND ids,
-            volumes, or editable catalog controls.
-          </p>
-        </div>
+        <h1 className="text-base font-bold text-[#102025]">Vendors</h1>
         <button
           type="button"
           onClick={() => void loadFirstPage()}
@@ -217,23 +206,33 @@ export const LiveAdminVendorsDirectory: React.FC = () => {
             </table>
           </div>
         )}
-      </div>
 
-      {nextPageToken ? (
-        <div className="flex justify-center">
-          <button
-            type="button"
-            onClick={() => void loadMore()}
-            disabled={loadingMore || loading}
-            className="inline-flex items-center gap-1.5 h-9 px-4 text-xs font-semibold text-[#0D93AA] bg-white border border-[#0D93AA]/30 rounded-lg hover:bg-teal-50 disabled:opacity-50 cursor-pointer"
-          >
-            {loadingMore ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : null}
-            Load more
-          </button>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-3 border-t border-slate-100 bg-slate-50/50">
+          <p className="text-[11px] text-slate-500">
+            Loaded {vendors.length} vendor
+            {vendors.length === 1 ? '' : 's'}
+            {nextPageToken
+              ? ' — use Load more for additional pages'
+              : vendors.length > 0
+                ? ' — end of loaded pages'
+                : ''}
+            . No total catalog count is available from the server.
+          </p>
+          {nextPageToken ? (
+            <button
+              type="button"
+              onClick={() => void loadMore()}
+              disabled={loadingMore || loading}
+              className="inline-flex items-center gap-1.5 h-8 px-3 text-[11px] font-semibold text-white bg-[#0D93AA] rounded-lg hover:bg-[#0b8296] disabled:opacity-50 cursor-pointer"
+            >
+              {loadingMore ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : null}
+              Load more
+            </button>
+          ) : null}
         </div>
-      ) : null}
+      </div>
     </div>
   );
 };

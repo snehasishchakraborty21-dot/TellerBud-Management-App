@@ -108,20 +108,15 @@ export const LiveAdminCashPickupFeeConfiguration: React.FC = () => {
     settings.cashPickupFeeShare.status === 'configured';
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-4 max-w-4xl mx-auto w-full">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
           <h1 className="text-base font-bold text-[#102025]">
             Cash Pickup Reservation Fee Configuration
           </h1>
-          <p className="text-xs text-gray-500 mt-1 max-w-2xl leading-relaxed">
-            Saved Cash Pickup reservation fee facts from{' '}
-            <span className="font-semibold text-slate-700">
-              config/reservationFees
-            </span>
-            . This is fee configuration only — not a TellerBud / Business Owner
-            revenue split, Agent payout instruction, or proof that fee share was
-            settled to any wallet.
+          <p className="text-[11px] text-slate-500 mt-1">
+            Fee configuration only — not a TellerBud / Business Owner revenue
+            split, Agent payout, or wallet settlement.
           </p>
         </div>
         <button
@@ -136,7 +131,10 @@ export const LiveAdminCashPickupFeeConfiguration: React.FC = () => {
       </div>
 
       {error ? (
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-3 rounded-xl border border-red-200 bg-red-50 text-xs text-red-800">
+        <div
+          role="alert"
+          className="flex flex-col sm:flex-row sm:items-center gap-3 p-3 rounded-xl border border-red-200 bg-red-50 text-xs text-red-800"
+        >
           <div className="flex items-start gap-2 flex-1">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <p>{error}</p>
@@ -152,7 +150,7 @@ export const LiveAdminCashPickupFeeConfiguration: React.FC = () => {
       ) : null}
 
       {loading && !settings ? (
-        <div className="p-8 flex items-center justify-center gap-2 text-xs text-gray-500">
+        <div className="bg-white border border-gray-100 rounded-xl p-8 flex items-center justify-center gap-2 text-xs text-gray-500 shadow-sm w-full">
           <Loader2 className="w-4 h-4 animate-spin" />
           Loading Cash Pickup fee configuration…
         </div>
@@ -170,7 +168,7 @@ export const LiveAdminCashPickupFeeConfiguration: React.FC = () => {
                   Configured
                 </span>
               </div>
-              <div className="grid sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <Fact label="Config source" value={settings.configSource} />
                 <Fact
                   label="Applicable service"
@@ -248,26 +246,28 @@ export const LiveAdminCashPickupFeeConfiguration: React.FC = () => {
             </section>
           )}
 
-          <UnavailableSection
-            title="Platform / Business Owner revenue split"
-            dimension={settings.platformBusinessOwnerSplit}
-          />
-          <UnavailableSection
-            title="Version history"
-            dimension={settings.versionHistory}
-          />
-          <UnavailableSection
-            title="Scheduled changes"
-            dimension={settings.scheduledChanges}
-          />
-          <UnavailableSection
-            title="Ledger payout settlement"
-            dimension={settings.ledgerPayoutSettlement}
-          />
-          <UnavailableSection
-            title="Business wallet fee credit"
-            dimension={settings.businessWalletFeeCredit}
-          />
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            <UnavailableSection
+              title="Platform / Business Owner revenue split"
+              dimension={settings.platformBusinessOwnerSplit}
+            />
+            <UnavailableSection
+              title="Version history"
+              dimension={settings.versionHistory}
+            />
+            <UnavailableSection
+              title="Scheduled changes"
+              dimension={settings.scheduledChanges}
+            />
+            <UnavailableSection
+              title="Ledger payout settlement"
+              dimension={settings.ledgerPayoutSettlement}
+            />
+            <UnavailableSection
+              title="Business wallet fee credit"
+              dimension={settings.businessWalletFeeCredit}
+            />
+          </div>
         </div>
       ) : null}
     </div>

@@ -18,7 +18,15 @@ import { getAdminCustomer } from '../../services/adminCustomersService';
 import type { AdminCustomerListItem } from '../../types/adminCustomers';
 import { LiveAdminCustomerWalletSection } from './LiveAdminCustomerWalletSection';
 
-function FlagRow({ label, value, hint }: { label: string; value: boolean; hint: string }) {
+function FlagRow({
+  label,
+  value,
+  hint,
+}: {
+  label: string;
+  value: boolean;
+  hint?: string;
+}) {
   return (
     <div className="flex flex-col gap-0.5 py-2 border-b border-slate-100 last:border-0">
       <div className="flex items-center justify-between gap-3 text-xs">
@@ -29,7 +37,9 @@ function FlagRow({ label, value, hint }: { label: string; value: boolean; hint: 
           {value ? 'Yes' : 'No'}
         </span>
       </div>
-      <p className="text-[10px] text-slate-400 leading-relaxed">{hint}</p>
+      {hint ? (
+        <p className="text-[10px] text-slate-400 leading-relaxed">{hint}</p>
+      ) : null}
     </div>
   );
 }
@@ -48,23 +58,23 @@ function Fact({ label, value }: { label: string; value: string }) {
 const UNSUPPORTED_SECTIONS = [
   {
     title: 'Requests',
-    body: 'Customer request history is not available on this directory view.',
+    body: 'Request history unavailable.',
   },
   {
     title: 'Transactions',
-    body: 'Transaction and activity history is not available on this directory view.',
+    body: 'Transaction history unavailable.',
   },
   {
     title: 'Identity documents',
-    body: 'NRC and selfie contents are not returned by getAdminCustomer. Registration only exposes whether those steps were submitted as boolean flags.',
+    body: 'NRC and selfie contents unavailable. Registration exposes submitted flags only.',
   },
   {
     title: 'Security material',
-    body: 'Passcodes, security answers, and recovery material are not shown. Only boolean step flags (passcode saved / security questions saved) are available.',
+    body: 'Passcodes, security answers, and recovery material unavailable.',
   },
   {
     title: 'Account actions',
-    body: 'Suspension, edits, exports, and recovery actions are not supported on the live Customer directory.',
+    body: 'Suspension, edits, exports, and recovery unavailable.',
   },
 ] as const;
 
@@ -145,7 +155,7 @@ export const LiveAdminCustomerDetail: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="p-6 flex items-center justify-center gap-2 text-xs text-gray-500">
+      <div className="p-4 sm:p-6 lg:p-8 w-full flex items-center justify-center gap-2 text-xs text-gray-500">
         <Loader2 className="w-4 h-4 animate-spin" />
         Loading Customer…
       </div>
@@ -154,16 +164,11 @@ export const LiveAdminCustomerDetail: React.FC = () => {
 
   if (notFound || (!customer && !error)) {
     return (
-      <div className="max-w-lg mx-auto py-12 px-4">
+      <div className="p-4 sm:p-6 lg:p-8 w-full">
         <div className="bg-white border border-gray-100 rounded-2xl p-6 space-y-3 shadow-sm">
           <h1 className="text-base font-bold text-[#102025]">
             Customer unavailable
           </h1>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            The requested Customer could not be loaded from getAdminCustomer.
-            Missing or unmappable profiles show this state — mock Customers and
-            list-row substitution are not used.
-          </p>
           {id && (
             <p className="text-[11px] font-mono text-slate-400 break-all">
               customerId: {id}
@@ -194,7 +199,7 @@ export const LiveAdminCustomerDetail: React.FC = () => {
 
   if (error) {
     return (
-      <div className="max-w-lg mx-auto py-12 px-4">
+      <div className="p-4 sm:p-6 lg:p-8 w-full">
         <div
           role="alert"
           className="bg-white border border-red-100 rounded-2xl p-6 space-y-3 shadow-sm"
@@ -230,7 +235,7 @@ export const LiveAdminCustomerDetail: React.FC = () => {
   const registrationLabel = adminCustomerRegistrationLabel(customer);
 
   return (
-    <div className="space-y-5 max-w-4xl mx-auto px-4 sm:px-6 py-6 pb-16">
+    <div className="space-y-5 w-full px-4 sm:px-6 py-6 pb-16">
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
         <div className="flex items-start gap-3 min-w-0">
           <button
@@ -279,7 +284,7 @@ export const LiveAdminCustomerDetail: React.FC = () => {
 
       <section className="bg-white border border-gray-100 rounded-2xl p-5 space-y-4 shadow-sm">
         <h2 className="text-sm font-bold text-slate-900">Profile & registration</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <Fact label="Customer name" value={adminCustomerDisplayName(customer)} />
           <Fact label="Verified phone" value={customer.phoneE164 || '—'} />
           <Fact
@@ -325,29 +330,23 @@ export const LiveAdminCustomerDetail: React.FC = () => {
           Registration step flags
         </h2>
         <p className="text-[11px] text-slate-500 mb-3 leading-relaxed">
-          These are boolean completion flags from registration steps — not
-          document previews, selfie images, or identity verification approvals.
+          Boolean registration flags only. Document previews, passcodes, and
+          security answers are not shown.
         </p>
-        <FlagRow
-          label="NRC submitted"
-          value={customer.nrcSubmitted}
-          hint="Indicates the NRC registration step was recorded as submitted."
-        />
-        <FlagRow
-          label="Selfie submitted"
-          value={customer.selfieSubmitted}
-          hint="Indicates the selfie registration step was recorded as submitted."
-        />
-        <FlagRow
-          label="Passcode saved"
-          value={customer.passcodeSaved}
-          hint="Indicates a passcode was saved during registration. The passcode itself is never shown."
-        />
-        <FlagRow
-          label="Security questions saved"
-          value={customer.securityQuestionsSaved}
-          hint="Indicates security questions were saved. Answers are never shown."
-        />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
+          <FlagRow label="NRC submitted" value={customer.nrcSubmitted} />
+          <FlagRow label="Selfie submitted" value={customer.selfieSubmitted} />
+          <FlagRow
+            label="Passcode saved"
+            value={customer.passcodeSaved}
+            hint="Passcode saved. The passcode is never shown."
+          />
+          <FlagRow
+            label="Security questions saved"
+            value={customer.securityQuestionsSaved}
+            hint="Security questions saved. Answers are never shown."
+          />
+        </div>
       </section>
 
       <LiveAdminCustomerWalletSection
@@ -359,22 +358,24 @@ export const LiveAdminCustomerDetail: React.FC = () => {
         <h2 className="text-sm font-bold text-slate-900">
           Unsupported on live directory
         </h2>
-        {UNSUPPORTED_SECTIONS.map((section) => (
-          <div
-            key={section.title}
-            className="bg-slate-50 border border-slate-100 rounded-xl p-4 flex gap-2.5"
-          >
-            <ShieldAlert className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-            <div>
-              <p className="text-xs font-semibold text-slate-700">
-                {section.title} unavailable
-              </p>
-              <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                {section.body}
-              </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {UNSUPPORTED_SECTIONS.map((section) => (
+            <div
+              key={section.title}
+              className="bg-slate-50 border border-slate-100 rounded-xl p-4 flex gap-2.5"
+            >
+              <ShieldAlert className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-xs font-semibold text-slate-700">
+                  {section.title} unavailable
+                </p>
+                <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                  {section.body}
+                </p>
+              </div>
             </div>
-          </div>
-        ))}
+          ))}
+        </div>
         <Link
           to="/super-admin/wallets/credit-customer-wallet"
           className="inline-flex text-xs font-semibold text-[#0D93AA] hover:underline"

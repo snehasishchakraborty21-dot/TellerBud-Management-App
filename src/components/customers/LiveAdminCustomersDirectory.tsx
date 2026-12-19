@@ -122,17 +122,9 @@ export const LiveAdminCustomersDirectory: React.FC = () => {
   }, [sessionKey, loadFirstPage]);
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-4 max-w-7xl mx-auto w-full">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
-        <div>
-          <h1 className="text-base font-bold text-[#102025]">Customers</h1>
-          <p className="text-xs text-gray-500 mt-1 max-w-2xl leading-relaxed">
-            Live Firebase Customer directory. Shown fields are saved or derived
-            registration facts only — not wallet balances, activity counts, or
-            identity document previews. Pagination uses the server cursor; this
-            page does not invent a total Customer count.
-          </p>
-        </div>
+        <h1 className="text-base font-bold text-[#102025]">Customers</h1>
         <button
           type="button"
           onClick={() => void loadFirstPage()}

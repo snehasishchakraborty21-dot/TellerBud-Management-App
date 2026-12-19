@@ -73,6 +73,13 @@ import { VendorsPage } from './VendorsPage';
 import { VendorDetailsPage } from './VendorDetailsPage';
 import { VendorEligibilityPage } from './VendorEligibilityPage';
 
+function expectLivePageUsesFullWidth(container: HTMLElement) {
+  const root = container.firstElementChild as HTMLElement | null;
+  expect(root).toBeTruthy();
+  expect(root?.className).toMatch(/\bw-full\b/);
+  expect(root?.className).not.toMatch(/max-w-|mx-auto/);
+}
+
 const vendor = {
   vendorCode: 'MTN-ZM',
   vendorName: 'MTN',
@@ -163,7 +170,7 @@ describe('live Super Admin Vendors + Vendor Eligibility (22W)', () => {
         nextPageToken: null,
       });
 
-    render(
+    const { container } = render(
       <MemoryRouter initialEntries={['/super-admin/configuration/vendors']}>
         <VendorsPage />
       </MemoryRouter>
@@ -172,6 +179,8 @@ describe('live Super Admin Vendors + Vendor Eligibility (22W)', () => {
     await waitFor(() => {
       expect(screen.getByText('MTN-ZM')).toBeTruthy();
     });
+    expectLivePageUsesFullWidth(container);
+    expect(screen.queryByText(/Live Firebase Super Admin catalog/i)).toBeNull();
     expect(screen.getAllByText('CASH_PICKUP_VENDORS').length).toBeGreaterThan(0);
     expect(screen.queryByText(/Add Vendor|Create|Archive|Export/i)).toBeNull();
     expect(mockUpdateVendor).not.toHaveBeenCalled();
@@ -188,7 +197,7 @@ describe('live Super Admin Vendors + Vendor Eligibility (22W)', () => {
   });
 
   it('loads detail via getAdminVendor and shows missing vendor', async () => {
-    render(
+    const { container } = render(
       <MemoryRouter
         initialEntries={['/super-admin/configuration/vendors/MTN-ZM']}
       >
@@ -204,8 +213,13 @@ describe('live Super Admin Vendors + Vendor Eligibility (22W)', () => {
     await waitFor(() => {
       expect(mockGetVendor).toHaveBeenCalledWith('MTN-ZM');
     });
+    expectLivePageUsesFullWidth(container);
     expect(screen.getByRole('heading', { name: 'MTN' })).toBeTruthy();
-    expect(screen.getByText(/Server-owned catalog/i)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /Catalog facts/i })).toBeTruthy();
+    expect(screen.getByText('CASH_PICKUP_VENDORS')).toBeTruthy();
+    expect(
+      screen.getByText(/Catalog membership is separate from eligibility/i)
+    ).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Edit|Activate|Archive|Delete/i })).toBeNull();
     cleanup();
 
@@ -213,7 +227,7 @@ describe('live Super Admin Vendors + Vendor Eligibility (22W)', () => {
       kind: 'not_found',
       message: 'Vendor not found.',
     });
-    render(
+    const notFound = render(
       <MemoryRouter
         initialEntries={['/configuration/vendors/TB-VND-MTN-001']}
       >
@@ -228,10 +242,11 @@ describe('live Super Admin Vendors + Vendor Eligibility (22W)', () => {
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: /Vendor not found/i })).toBeTruthy();
     });
+    expectLivePageUsesFullWidth(notFound.container);
   });
 
   it('shows all eligibility dimensions and business selection reset', async () => {
-    render(
+    const { container } = render(
       <MemoryRouter
         initialEntries={[
           '/super-admin/configuration/vendor-eligibility?vendorCode=MTN-ZM',
@@ -244,6 +259,10 @@ describe('live Super Admin Vendors + Vendor Eligibility (22W)', () => {
     await waitFor(() => {
       expect(screen.getByText('Platform catalog')).toBeTruthy();
     });
+    expectLivePageUsesFullWidth(container);
+    expect(
+      screen.getByText(/Five eligibility dimensions stay distinct/i)
+    ).toBeTruthy();
     expect(screen.getByText('Business approved provider')).toBeTruthy();
     expect(screen.getByText('Walk-In purchase')).toBeTruthy();
     expect(screen.getByText('Service eligibility')).toBeTruthy();
