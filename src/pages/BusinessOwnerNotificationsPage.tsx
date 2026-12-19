@@ -862,12 +862,22 @@ const BusinessOwnerNotificationsPageBody: React.FC = () => {
   const individualReadsBlocked = liveOwnerNotifications && isMarkingAllRead;
 
   return (
-    <div className="h-full flex flex-col min-h-0 md:overflow-hidden overflow-y-auto p-3 sm:p-4 lg:p-5 gap-3 sm:gap-3.5 max-w-[1600px] w-full mx-auto select-none">
+    <div
+      className={
+        liveOwnerNotifications
+          ? 'h-full flex flex-col min-h-0 md:overflow-hidden overflow-y-auto p-4 sm:p-6 lg:p-8 gap-3 sm:gap-3.5 w-full select-none'
+          : 'h-full flex flex-col min-h-0 md:overflow-hidden overflow-y-auto p-3 sm:p-4 lg:p-5 gap-3 sm:gap-3.5 max-w-[1600px] w-full mx-auto select-none'
+      }
+    >
       {/* Top Action Bar (Frozen upper section) */}
       <div className="flex items-center justify-between shrink-0 gap-3 flex-wrap">
-        <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-          Overview
-        </span>
+        {liveOwnerNotifications ? (
+          <span />
+        ) : (
+          <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+            Overview
+          </span>
+        )}
         <div className="flex items-center gap-2 flex-wrap">
           {liveOwnerNotifications && refreshFailedAfterMarkAll && (
             <button

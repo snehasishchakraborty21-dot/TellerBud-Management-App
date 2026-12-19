@@ -133,20 +133,15 @@ export const ChargesCommissionsPage: React.FC = () => {
 
   if (liveOwnerPortal) {
     return (
-      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
-        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-2 max-w-xl">
-          <h1 className="text-base font-bold text-[#102025]">
-            Charges & Revenue unavailable
-          </h1>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            Prototype charges, revenue, commission, and settlement views are not
-            connected to Firebase Management read contracts. Completed Cash
-            Pickup, Completed Agent Liquidity, and Completed Owner Cash/Float are
-            available under Completed Transactions; Agent-Reported Walk-In
-            Activity stays on its own page.
-          </p>
-        </div>
-      </div>
+      <LiveUnavailablePage title="Charges & Revenue unavailable">
+        <p className="text-xs text-gray-600 leading-relaxed">
+          Prototype charges, revenue, commission, and settlement views are not
+          connected to Firebase Management read contracts. Completed Cash
+          Pickup, Completed Agent Liquidity, and Completed Owner Cash/Float are
+          available under Completed Transactions; Agent-Reported Walk-In
+          Activity stays on its own page.
+        </p>
+      </LiveUnavailablePage>
     );
   }
 

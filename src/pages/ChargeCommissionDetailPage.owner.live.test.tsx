@@ -105,6 +105,38 @@ describe('Owner Charges & Revenue deep links live Firebase', () => {
     ).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Print/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
+    expect(
+      screen
+        .getByRole('heading', {
+          name: /Charge \/ commission detail unavailable/i,
+        })
+        .closest('.w-full')
+    ).toBeTruthy();
+  });
+
+  it('blocks live Business Admin record detail without Owner callable copy mixup', async () => {
+    authState.currentUser = {
+      role: 'business_admin',
+      authSource: 'firebase',
+      businessId: 'TB-BIZ-009901',
+      businessName: 'Live Agency',
+    };
+    renderOwnerRoutes(
+      '/business-owner/transactions/commissions/CHG-DEMO-001'
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', {
+          name: /Charge \/ commission detail unavailable/i,
+        })
+      ).toBeTruthy();
+    });
+    expect(
+      screen.getByText(/Live Business Admin sessions cannot open/i)
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
   });
 
   it('blocks legacy record aliases and root charges-commissions deep links', async () => {

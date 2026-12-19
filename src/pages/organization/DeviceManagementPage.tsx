@@ -104,7 +104,7 @@ export const DeviceManagementPage: React.FC = () => {
   // Live Firebase BA: BA device callables only — never mount Owner mutations or demo.
   if (isLiveFirebaseBusinessAdminSession(currentUser)) {
     return (
-      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
+      <div className="h-full min-h-0 p-4 sm:p-6 lg:p-8 space-y-4 w-full">
         {deviceId ? (
           <BusinessAdminDeviceDetailPanel
             deviceId={deviceId}
@@ -920,15 +920,27 @@ const DeviceManagementPageBody: React.FC = () => {
     : 'Tenant Device Pool (BIZ-LUS-001)';
 
   return (
-    <div className="h-full flex flex-col min-h-0 md:overflow-hidden overflow-y-auto p-3 sm:p-4 lg:p-5 gap-3 sm:gap-3.5 max-w-[1720px] w-full mx-auto">
+    <div
+      className={
+        liveOwnerDevices
+          ? 'h-full flex flex-col min-h-0 md:overflow-hidden overflow-y-auto p-4 sm:p-6 lg:p-8 gap-3 sm:gap-3.5 w-full'
+          : 'h-full flex flex-col min-h-0 md:overflow-hidden overflow-y-auto p-3 sm:p-4 lg:p-5 gap-3 sm:gap-3.5 max-w-[1720px] w-full mx-auto'
+      }
+    >
       <div className="shrink-0 flex flex-col gap-3 sm:gap-3.5">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-700">
-            <Smartphone className="w-3.5 h-3.5" />
-            <span>Organization Management</span>
-            <span className="text-slate-300">/</span>
-            <span className="text-slate-500">Devices & Terminals</span>
-          </div>
+        <div
+          className={`flex flex-col sm:flex-row sm:items-center gap-3 ${
+            liveOwnerDevices ? 'sm:justify-end' : 'sm:justify-between'
+          }`}
+        >
+          {!liveOwnerDevices && (
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-700">
+              <Smartphone className="w-3.5 h-3.5" />
+              <span>Organization Management</span>
+              <span className="text-slate-300">/</span>
+              <span className="text-slate-500">Devices & Terminals</span>
+            </div>
+          )}
 
           <div className="flex items-center gap-2">
             {liveOwnerDevices && (

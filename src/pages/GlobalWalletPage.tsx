@@ -23,6 +23,7 @@ import {
   isLiveFirebaseSession,
   LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE,
 } from '../auth/liveFinancialSession';
+import { LiveUnavailablePage } from '../components/admin/LiveUnavailablePage';
 
 // Allowed transaction types in the Global Wallet
 const ALLOWED_WALLET_TYPES: GlobalWalletTransactionType[] = [
@@ -265,21 +266,16 @@ export const GlobalWalletPage: React.FC = () => {
 
   if (liveFirebaseSession) {
     return (
-      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
-        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
-          <h1 className="text-base font-bold text-[#102025]">
-            Global Wallet unavailable
-          </h1>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            {LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE}
-          </p>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            Mock balances, activity rows, funding, withdrawals, and ledger
-            shortcuts are blocked in live Owner sessions. No business scope is
-            inferred from this URL.
-          </p>
-        </div>
-      </div>
+      <LiveUnavailablePage title="Global Wallet unavailable">
+        <p className="text-xs text-gray-600 leading-relaxed">
+          {LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE}
+        </p>
+        <p className="text-xs text-gray-600 leading-relaxed">
+          Mock balances, activity rows, funding, withdrawals, and ledger
+          shortcuts are blocked in live Management sessions. No business scope is
+          inferred from this URL.
+        </p>
+      </LiveUnavailablePage>
     );
   }
 

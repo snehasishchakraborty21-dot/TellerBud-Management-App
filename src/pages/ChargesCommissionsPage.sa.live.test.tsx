@@ -125,5 +125,27 @@ describe('ChargesCommissionsPage live Firebase Super Admin', () => {
       screen.getByText(/not connected to Firebase Management read contracts/i)
     ).toBeTruthy();
     expect(mockList).not.toHaveBeenCalled();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
+    expect(
+      screen
+        .getByRole('heading', { name: /Charges & Revenue unavailable/i })
+        .closest('.w-full')
+    ).toBeTruthy();
+  });
+
+  it('keeps Firebase Business Admin charges unavailable guard', async () => {
+    authState.currentUser = {
+      role: 'business_admin',
+      authSource: 'firebase',
+      uid: 'ba-1',
+    };
+    renderPage('/business-owner/transactions/commissions');
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /Charges & Revenue unavailable/i })
+      ).toBeTruthy();
+    });
+    expect(mockList).not.toHaveBeenCalled();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
   });
 });

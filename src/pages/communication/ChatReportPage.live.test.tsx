@@ -86,13 +86,21 @@ describe('ChatReportPage live Firebase Owner', () => {
   it('wires Cash Pickup Conversations and never loads mock Chat Report', async () => {
     renderPage();
     await waitFor(() => {
-      expect(screen.getByText('Cash Pickup Conversations')).toBeTruthy();
+      expect(
+        screen.getByText(
+          /Cash Pickup Conversations for requests assigned to your business/i
+        )
+      ).toBeTruthy();
     });
     expect(mockListPage).toHaveBeenCalled();
     expect(mockGetFiltered).not.toHaveBeenCalled();
     expect(mockGetKPIs).not.toHaveBeenCalled();
     expect(mockExportReport).not.toHaveBeenCalled();
     expect(screen.queryByText(/Messages Today|CHAT-DEMO-1|Active/i)).toBeNull();
+    expect(
+      screen.queryByRole('heading', { name: 'Cash Pickup Conversations' })
+    ).toBeNull();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
   });
 
   it('does not grant the Owner callable to live Business Admin', async () => {
@@ -107,6 +115,10 @@ describe('ChatReportPage live Firebase Owner', () => {
     });
     expect(mockListPage).not.toHaveBeenCalled();
     expect(mockGetFiltered).not.toHaveBeenCalled();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
+    expect(
+      screen.getByRole('heading', { name: /Chat Report unavailable/i }).closest('.w-full')
+    ).toBeTruthy();
   });
 });
 

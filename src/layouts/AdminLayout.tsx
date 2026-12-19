@@ -426,7 +426,10 @@ export const AdminLayout: React.FC = () => {
       pathname.includes('/communication/chat-report/') ||
       pathname.includes('/chat-report/')
     ) {
-      return 'Chat Details';
+      return currentUser?.role === 'business_owner' &&
+        currentUser.authSource === 'firebase'
+        ? 'Cash Pickup Conversation'
+        : 'Chat Details';
     }
 
     if (
@@ -435,7 +438,10 @@ export const AdminLayout: React.FC = () => {
       pathname.endsWith('/communication/chat-report') ||
       pathname.endsWith('/chat-report')
     ) {
-      return 'Chat Report';
+      return currentUser?.role === 'business_owner' &&
+        currentUser.authSource === 'firebase'
+        ? 'Cash Pickup Conversations'
+        : 'Chat Report';
     }
 
     if (
@@ -649,6 +655,13 @@ export const AdminLayout: React.FC = () => {
       pathname === '/business-owner/people/business-profile'
     ) {
       return 'Business Profile';
+    }
+
+    if (
+      pathname.startsWith('/business-owner/organization/devices/') &&
+      pathname !== '/business-owner/organization/devices'
+    ) {
+      return 'Device Details';
     }
 
     if (

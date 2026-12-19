@@ -114,7 +114,9 @@ export const ChargeCommissionDetailPage: React.FC = () => {
       <LiveUnavailablePage title="Charge / commission detail unavailable">
         <p className="text-xs text-gray-600 leading-relaxed">
           {liveOwnerCharges
-            ? 'Live Business Owner sessions cannot open prototype charge, commission, or settlement detail. A URL copied from demo cannot show demo amounts, fees, commissions, or revenue here.'
+            ? currentUser?.role === 'business_admin'
+              ? 'Live Business Admin sessions cannot open prototype charge, commission, or settlement detail. A URL copied from demo cannot show demo amounts, fees, commissions, or revenue here.'
+              : 'Live Business Owner sessions cannot open prototype charge, commission, or settlement detail. A URL copied from demo cannot show demo amounts, fees, commissions, or revenue here.'
             : 'Reservation Charge reads are not enabled for this session. No mock record is substituted for this deep link.'}
         </p>
         <p className="text-xs text-gray-600 leading-relaxed">

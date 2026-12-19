@@ -84,7 +84,7 @@ describe('BusinessAdminDevicesMonitor', () => {
     await waitFor(() => {
       expect(screen.getByText('TB-DEV-000001')).toBeTruthy();
     });
-    expect(screen.getByText('Device Management')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Device Management' })).toBeNull();
     expect(
       screen.getAllByText(/Devices allocated to your business/i).length
     ).toBeGreaterThan(0);

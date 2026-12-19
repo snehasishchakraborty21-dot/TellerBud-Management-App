@@ -157,6 +157,36 @@ describe('production path allow-list', () => {
     expect(
       isPathAllowedInProduction('/business-owner/organization/users', true)
     ).toBe(true);
+    for (const allowed of [
+      '/business-owner/transactions/commissions',
+      '/business-owner/transactions/commissions/CHG-1',
+      '/business-owner/mobile-money-transactions',
+      '/business-owner/wallets/global-wallet',
+      '/business-owner/wallets/ledger',
+      '/business-owner/communication/notifications',
+      '/business-owner/communication/chat-report',
+      '/business-owner/communication/chat-report/REQ-1',
+      '/business-owner/organization/devices',
+      '/business-owner/organization/devices/TB-DEV-1',
+      '/business-owner/organization/balance-adjustments',
+    ]) {
+      expect(isPathAllowedInProduction(allowed, true)).toBe(true);
+    }
+    for (const blocked of [
+      '/transactions/commissions',
+      '/mobile-money-transactions',
+      '/wallets/global-wallet',
+      '/wallets/ledger',
+      '/wallet-ledger',
+      '/communication/notifications',
+      '/notifications',
+      '/communication/chat-report',
+      '/chat-report',
+      '/organization/devices',
+      '/organization/balance-adjustments',
+    ]) {
+      expect(isPathAllowedInProduction(blocked, true)).toBe(false);
+    }
     expect(
       getProductionBlockedRedirect('/business-owner/dashboard', false, true)
     ).toBeNull();

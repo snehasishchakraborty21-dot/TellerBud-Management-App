@@ -24,6 +24,7 @@ import {
   LIVE_OWNER_MOCK_BALANCE_ADJUSTMENT_READ_BLOCKED_MESSAGE,
   LIVE_OWNER_MOCK_MUTATION_BLOCKED_MESSAGE,
 } from '../../auth/liveOwnerSession';
+import { LiveUnavailablePage } from '../../components/admin/LiveUnavailablePage';
 import { formatZmwListingAmount } from '../../utils/formatters';
 import { organizationService } from '../../services/organizationService';
 import {
@@ -165,22 +166,22 @@ export const BalanceAdjustmentsPage: React.FC = () => {
   // Live Firebase Owner/Admin: no authoritative adjustment ledger — do not show zero KPIs as live history
   if (liveOwnerAdjustments) {
     return (
-      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
-        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
-          <h1 className="text-base font-bold text-[#102025]">
-            Balance Adjustments unavailable
-          </h1>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            {LIVE_OWNER_MOCK_BALANCE_ADJUSTMENT_READ_BLOCKED_MESSAGE}
-          </p>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            Mock adjustment directories, KPI totals, agent balance previews,
-            detail modals, and CSV exports are blocked in live sessions.
-            Create remains blocked ({LIVE_OWNER_MOCK_MUTATION_BLOCKED_MESSAGE})
-            and does not create a success row or audit entry.
-          </p>
-        </div>
-      </div>
+      <LiveUnavailablePage title="Balance Adjustments unavailable">
+        <p className="text-xs text-gray-600 leading-relaxed">
+          {currentUser?.role === 'business_admin'
+            ? 'Mock Balance Adjustments data is not available in a live Business Admin session. There is no authoritative Firebase staff balance-adjustment ledger, summary, or export read for this portal. Create/edit actions stay blocked until a live backend callable exists; Credit Customer Wallet and Super Admin Shared Wallet Summary are separate flows.'
+            : LIVE_OWNER_MOCK_BALANCE_ADJUSTMENT_READ_BLOCKED_MESSAGE}
+        </p>
+        <p className="text-xs text-gray-600 leading-relaxed">
+          Mock adjustment directories, KPI totals, agent balance previews,
+          detail modals, and CSV exports are blocked in live sessions.
+          Create remains blocked (
+          {currentUser?.role === 'business_admin'
+            ? 'This action is not available in a live Business Admin session. It only exists in the prototype demo and is not connected to Firebase.'
+            : LIVE_OWNER_MOCK_MUTATION_BLOCKED_MESSAGE}
+          ) and does not create a success row or audit entry.
+        </p>
+      </LiveUnavailablePage>
     );
   }
 

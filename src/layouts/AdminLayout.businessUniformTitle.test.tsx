@@ -142,6 +142,46 @@ function renderOwnerPortal(path: string) {
               path="people/attendance/declarations/:shiftId"
               element={<p>Owner declaration alias body</p>}
             />
+            <Route
+              path="transactions/commissions"
+              element={<h1>Charges & Revenue unavailable</h1>}
+            />
+            <Route
+              path="mobile-money-transactions"
+              element={<h1>Mobile Money Transactions unavailable</h1>}
+            />
+            <Route
+              path="wallets/global-wallet"
+              element={<h1>Global Wallet unavailable</h1>}
+            />
+            <Route
+              path="wallets/ledger"
+              element={<h1>Wallet Ledger unavailable</h1>}
+            />
+            <Route
+              path="communication/notifications"
+              element={<p>Owner notifications body</p>}
+            />
+            <Route
+              path="communication/chat-report"
+              element={<p>Owner conversations body</p>}
+            />
+            <Route
+              path="communication/chat-report/:chatReference"
+              element={<p>Owner transcript body</p>}
+            />
+            <Route
+              path="organization/devices"
+              element={<p>Owner devices body</p>}
+            />
+            <Route
+              path="organization/devices/:deviceId"
+              element={<p>Owner device detail body</p>}
+            />
+            <Route
+              path="organization/balance-adjustments"
+              element={<h1>Balance Adjustments unavailable</h1>}
+            />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -179,6 +219,30 @@ function renderAdminPortal(path: string) {
             <Route
               path="people/attendance/declarations/:shiftId"
               element={<p>BA declaration alias body</p>}
+            />
+            <Route
+              path="transactions/commissions"
+              element={<h1>Charges & Revenue unavailable</h1>}
+            />
+            <Route
+              path="communication/notifications"
+              element={<p>BA notifications body</p>}
+            />
+            <Route
+              path="communication/chat-report"
+              element={<h1>Chat Report unavailable</h1>}
+            />
+            <Route
+              path="organization/devices"
+              element={<p>BA devices body</p>}
+            />
+            <Route
+              path="organization/devices/:deviceId"
+              element={<p>BA device detail body</p>}
+            />
+            <Route
+              path="organization/balance-adjustments"
+              element={<h1>Balance Adjustments unavailable</h1>}
             />
           </Route>
         </Routes>
@@ -368,5 +432,96 @@ describe('AdminLayout Business Owner / Business Admin uniform titles', () => {
       expect(screen.getByText('Credit body')).toBeTruthy();
     });
     expectSingleHeaderTitle('Credit Customer Wallet');
+  });
+
+  it('shows one Management header title for live Owner batch-2 routes', async () => {
+    renderOwnerPortal('/business-owner/transactions/commissions');
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Charges & Revenue unavailable' })
+      ).toBeTruthy();
+    });
+    expect(
+      screen.getByRole('heading', { name: 'Charges & Revenue' })
+    ).toBeTruthy();
+
+    cleanup();
+    renderOwnerPortal('/business-owner/communication/notifications');
+    await waitFor(() => {
+      expect(screen.getByText('Owner notifications body')).toBeTruthy();
+    });
+    expectSingleHeaderTitle('Notifications');
+
+    cleanup();
+    renderOwnerPortal('/business-owner/communication/chat-report');
+    await waitFor(() => {
+      expect(screen.getByText('Owner conversations body')).toBeTruthy();
+    });
+    expectSingleHeaderTitle('Cash Pickup Conversations');
+
+    cleanup();
+    renderOwnerPortal(
+      '/business-owner/communication/chat-report/TB-CPR-000001'
+    );
+    await waitFor(() => {
+      expect(screen.getByText('Owner transcript body')).toBeTruthy();
+    });
+    expectSingleHeaderTitle('Cash Pickup Conversation');
+
+    cleanup();
+    renderOwnerPortal('/business-owner/organization/devices');
+    await waitFor(() => {
+      expect(screen.getByText('Owner devices body')).toBeTruthy();
+    });
+    expectSingleHeaderTitle('Device Management');
+
+    cleanup();
+    renderOwnerPortal('/business-owner/organization/devices/TB-DEV-000001');
+    await waitFor(() => {
+      expect(screen.getByText('Owner device detail body')).toBeTruthy();
+    });
+    expectSingleHeaderTitle('Device Details');
+  });
+
+  it('shows one Management header title for live Business Admin batch-2 routes', async () => {
+    renderAdminPortal('/business-owner/communication/notifications');
+    await waitFor(() => {
+      expect(screen.getByText('BA notifications body')).toBeTruthy();
+    });
+    expectSingleHeaderTitle('Notifications');
+
+    cleanup();
+    renderAdminPortal('/business-owner/organization/devices');
+    await waitFor(() => {
+      expect(screen.getByText('BA devices body')).toBeTruthy();
+    });
+    expectSingleHeaderTitle('Device Management');
+
+    cleanup();
+    renderAdminPortal('/business-owner/organization/devices/TB-DEV-000001');
+    await waitFor(() => {
+      expect(screen.getByText('BA device detail body')).toBeTruthy();
+    });
+    expectSingleHeaderTitle('Device Details');
+
+    cleanup();
+    renderAdminPortal('/business-owner/communication/chat-report');
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Chat Report unavailable' })
+      ).toBeTruthy();
+    });
+    expect(screen.getByRole('heading', { name: 'Chat Report' })).toBeTruthy();
+
+    cleanup();
+    renderAdminPortal('/business-owner/organization/balance-adjustments');
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Balance Adjustments unavailable' })
+      ).toBeTruthy();
+    });
+    expect(
+      screen.getByRole('heading', { name: 'Balance Adjustments' })
+    ).toBeTruthy();
   });
 });

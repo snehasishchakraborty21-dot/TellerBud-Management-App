@@ -128,6 +128,13 @@ describe('BusinessAdminNotificationsPage', () => {
     });
     expect(screen.queryByText(/unread/i)).toBeNull();
     expect(mockList).toHaveBeenCalled();
+    expect(
+      screen.queryByRole('heading', { name: /^Notifications$/i })
+    ).toBeNull();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
+    expect(
+      screen.getByRole('button', { name: /Refresh notifications/i }).closest('.w-full')
+    ).toBeTruthy();
   });
 
   it('shows error with Retry', async () => {

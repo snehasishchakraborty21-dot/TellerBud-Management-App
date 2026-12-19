@@ -8,7 +8,6 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import {
-  LIVE_OWNER_CASH_PICKUP_CHAT_METADATA_NOTE,
   LIVE_OWNER_CASH_PICKUP_CHAT_SCAN_CAPPED_NOTE,
   LIVE_OWNER_CASH_PICKUP_CHAT_SCOPE_LABEL,
   LIVE_OWNER_CASH_PICKUP_CHAT_SORT_NOTE,
@@ -101,12 +100,8 @@ export const OwnerCashPickupConversationsMonitor: React.FC = () => {
       <div className="shrink-0 space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
           <div>
-            <h1 className="text-base font-bold text-[#102025]">
-              Cash Pickup Conversations
-            </h1>
-            <p className="text-xs text-gray-500 mt-0.5">
-              {LIVE_OWNER_CASH_PICKUP_CHAT_SCOPE_LABEL}.{' '}
-              {LIVE_OWNER_CASH_PICKUP_CHAT_METADATA_NOTE}
+            <p className="text-xs text-gray-500">
+              {LIVE_OWNER_CASH_PICKUP_CHAT_SCOPE_LABEL}.
             </p>
             <p className="text-[11px] text-gray-400 mt-1">
               {LIVE_OWNER_CASH_PICKUP_CHAT_SORT_NOTE}

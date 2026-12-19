@@ -86,6 +86,12 @@ describe('BusinessOwnerMobileMoneyPage live honesty', () => {
     );
     expect(mockGetMM).not.toHaveBeenCalled();
     expect(mockGetKPIs).not.toHaveBeenCalled();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
+    expect(
+      screen
+        .getByRole('heading', { name: /Mobile Money Transactions unavailable/i })
+        .closest('.w-full')
+    ).toBeTruthy();
   });
 
   it('shows unavailable for live Firebase BA without Walk-In deep-link grant', async () => {
@@ -109,6 +115,10 @@ describe('BusinessOwnerMobileMoneyPage live honesty', () => {
     expect(mockGetMM).not.toHaveBeenCalled();
     expect(mockGetKPIs).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
+    expect(
+      screen.getByText(/no Firebase Business Admin Mobile Money/i)
+    ).toBeTruthy();
   });
 
   it('keeps prototype Mobile Money for local Owners', async () => {

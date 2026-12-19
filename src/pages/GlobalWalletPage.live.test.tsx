@@ -93,6 +93,40 @@ describe('GlobalWalletPage live Firebase Owner', () => {
     expect(mockGetActivities).not.toHaveBeenCalled();
     expect(screen.queryByText(/99999/)).toBeNull();
     expect(screen.queryByText(/Mock funding/i)).toBeNull();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
+    expect(
+      screen
+        .getByRole('heading', { name: /Global Wallet unavailable/i })
+        .closest('.w-full')
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/blocked in live Management sessions/i)
+    ).toBeTruthy();
+  });
+
+  it('shows unavailable for live Business Admin without mock wallet reads', async () => {
+    authState.currentUser = {
+      role: 'business_admin',
+      authSource: 'firebase',
+      fullName: 'Live Admin',
+      businessId: 'TB-BIZ-000001',
+    };
+    render(
+      <MemoryRouter>
+        <GlobalWalletPage />
+      </MemoryRouter>
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /Global Wallet unavailable/i })
+      ).toBeTruthy();
+    });
+    expect(mockGetBusinessWallet).not.toHaveBeenCalled();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
+    expect(
+      screen.getByText(/blocked in live Management sessions/i)
+    ).toBeTruthy();
+    expect(screen.queryByText(/blocked in live Owner sessions/i)).toBeNull();
   });
 
   it('preserves demo Owner overview and loads mock services', async () => {
@@ -199,6 +233,33 @@ describe('Wallet Ledger and Funding live Firebase', () => {
     });
     expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
     expect(screen.queryByText(/888,?570/)).toBeNull();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
+    expect(
+      screen
+        .getByRole('heading', { name: /Wallet Ledger unavailable/i })
+        .closest('.w-full')
+    ).toBeTruthy();
+  });
+
+  it('shows Wallet Ledger unavailable for live Business Admin', async () => {
+    authState.currentUser = {
+      role: 'business_admin',
+      authSource: 'firebase',
+      fullName: 'Live Admin',
+      businessId: 'TB-BIZ-000001',
+    };
+    render(
+      <MemoryRouter>
+        <WalletLedgerPage />
+      </MemoryRouter>
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /Wallet Ledger unavailable/i })
+      ).toBeTruthy();
+    });
+    expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
   });
 
   it('shows Wallet Ledger unavailable for live Super Admin', async () => {

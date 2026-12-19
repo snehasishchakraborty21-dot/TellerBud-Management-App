@@ -109,6 +109,12 @@ describe('BalanceAdjustmentsPage live Firebase', () => {
     expect(
       screen.queryByRole('button', { name: /New Balance Adjustment/i })
     ).toBeNull();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
+    expect(
+      screen
+        .getByRole('heading', { name: /Balance Adjustments unavailable/i })
+        .closest('.w-full')
+    ).toBeTruthy();
   });
 
   it('shows unavailable for live Business Admin deep link', async () => {
@@ -126,6 +132,14 @@ describe('BalanceAdjustmentsPage live Firebase', () => {
     });
     expect(screen.queryByText(/Restricted Access/i)).toBeNull();
     expect(mockGetAdjustments).not.toHaveBeenCalled();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
+    expect(
+      screen.getAllByText(/not available in a live Business Admin session/i)
+        .length
+    ).toBeGreaterThan(0);
+    expect(
+      screen.queryByText(/not available in a live Business Owner session/i)
+    ).toBeNull();
   });
 
   it('switches from demo to Firebase and hides mock ledger', async () => {

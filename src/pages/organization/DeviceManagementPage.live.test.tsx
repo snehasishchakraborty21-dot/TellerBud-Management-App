@@ -166,6 +166,8 @@ describe('DeviceManagementPage live Firebase Owner', () => {
     expect(mockGetDevices).not.toHaveBeenCalled();
     expect(mockBaList).not.toHaveBeenCalled();
     expect(screen.queryByText('Demo POS')).toBeNull();
+    expect(document.querySelector('.max-w-\\[1720px\\]')).toBeNull();
+    expect(screen.queryByText('Devices & Terminals')).toBeNull();
   });
 });
 
@@ -329,6 +331,10 @@ describe('DeviceManagementPage live Firebase Business Admin', () => {
     expect(screen.queryByRole('button', { name: /Register/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /Delete/i })).toBeNull();
     expect(mockListDevices).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole('heading', { name: 'Device Management' })
+    ).toBeNull();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
   });
 
   it('loads BA detail via getBusinessAdminDevice without Owner/mock', async () => {
@@ -344,6 +350,32 @@ describe('DeviceManagementPage live Firebase Business Admin', () => {
       expect(screen.getByText('BA POS 1')).toBeTruthy();
     });
     expect(mockBaGet).toHaveBeenCalledWith('TB-DEV-000001');
+    expect(mockListDevices).not.toHaveBeenCalled();
+    expect(mockGetDevices).not.toHaveBeenCalled();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
+    expect(
+      screen
+        .getByRole('button', { name: /Back to Device Management/i })
+        .closest('.w-full')
+    ).toBeTruthy();
+  });
+
+  it('shows BA device unavailable without Owner inventory fallback', async () => {
+    authState.currentUser = {
+      role: 'business_admin',
+      authSource: 'firebase',
+      fullName: 'Live Admin',
+      businessId: 'TB-BIZ-009901',
+      businessName: 'Live Agency',
+    };
+    mockBaGet.mockRejectedValue({
+      kind: 'not_found',
+      message: 'Device was not found.',
+    });
+    renderPage('/business-owner/organization/devices/TB-DEV-MISSING');
+    await waitFor(() => {
+      expect(screen.getByText('Device unavailable')).toBeTruthy();
+    });
     expect(mockListDevices).not.toHaveBeenCalled();
     expect(mockGetDevices).not.toHaveBeenCalled();
   });

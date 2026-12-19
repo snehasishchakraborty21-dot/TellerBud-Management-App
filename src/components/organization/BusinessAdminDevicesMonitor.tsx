@@ -162,10 +162,7 @@ export const BusinessAdminDevicesMonitor: React.FC = () => {
       <div className="shrink-0 space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
           <div>
-            <h1 className="text-base font-bold text-[#102025]">
-              Device Management
-            </h1>
-            <p className="text-xs text-gray-500 mt-0.5">
+            <p className="text-xs text-gray-500">
               {LIVE_BA_DEVICES_SCOPE_LABEL} {LIVE_BA_DEVICES_READ_ONLY_NOTE}
             </p>
             <p className="text-[11px] text-gray-400 mt-1">

@@ -7,6 +7,7 @@ import {
 } from '../auth/liveOwnerSession';
 import { isValidDateString } from '../utils/dateUtils';
 import { adminService } from '../services/adminService';
+import { LiveUnavailablePage } from '../components/admin/LiveUnavailablePage';
 import {
   MobileMoneyTransaction,
   MobileMoneySortField,
@@ -35,35 +36,30 @@ export const BusinessOwnerMobileMoneyPage: React.FC = () => {
 
   if (liveOwnerPortal) {
     return (
-      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
-        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
-          <h1 className="text-base font-bold text-[#102025]">
-            Mobile Money Transactions unavailable
-          </h1>
+      <LiveUnavailablePage title="Mobile Money Transactions unavailable">
+        <p className="text-xs text-gray-600 leading-relaxed">
+          This live view cannot show Pickup, Liquidity Transfer, fees,
+          commissions, SMS/API confirmation, provider settlement, or
+          synthetic Mobile Money KPIs. Those sources are not covered by the
+          Owner Walk-In activity API.
+        </p>
+        {currentUser?.role === 'business_owner' ? (
           <p className="text-xs text-gray-600 leading-relaxed">
-            This live view cannot show Pickup, Liquidity Transfer, fees,
-            commissions, SMS/API confirmation, provider settlement, or
-            synthetic Mobile Money KPIs. Those sources are not covered by the
-            Owner Walk-In activity API.
+            For Agent-reported OTC activity, open{' '}
+            <Link
+              to="/business-owner/walk-in-transactions"
+              className="font-semibold text-[#0D93AA] underline"
+            >
+              Agent-Reported Walk-In Activity
+            </Link>
+            .
           </p>
-          {currentUser?.role === 'business_owner' ? (
-            <p className="text-xs text-gray-600 leading-relaxed">
-              For Agent-reported OTC activity, open{' '}
-              <Link
-                to="/business-owner/walk-in-transactions"
-                className="font-semibold text-[#0D93AA] underline"
-              >
-                Agent-Reported Walk-In Activity
-              </Link>
-              .
-            </p>
-          ) : (
-            <p className="text-xs text-gray-600 leading-relaxed">
-              {LIVE_BA_MOCK_MOBILE_MONEY_BLOCKED_MESSAGE}
-            </p>
-          )}
-        </div>
-      </div>
+        ) : (
+          <p className="text-xs text-gray-600 leading-relaxed">
+            {LIVE_BA_MOCK_MOBILE_MONEY_BLOCKED_MESSAGE}
+          </p>
+        )}
+      </LiveUnavailablePage>
     );
   }
 

@@ -95,6 +95,12 @@ describe('ChatDetailPage live Firebase Owner', () => {
     expect(mockGetByRef).not.toHaveBeenCalled();
     expect(mockExportTranscript).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: /send|export/i })).toBeNull();
+    expect(screen.getByText('Read only')).toBeTruthy();
+    expect(
+      screen.queryByRole('heading', { name: 'Cash Pickup Conversation' })
+    ).toBeNull();
+    expect(screen.getByText('Ready').closest('.max-w-3xl')).toBeTruthy();
+    expect(document.querySelector('.max-w-3xl.mx-auto')).toBeNull();
     fireEvent.click(
       screen.getByRole('button', { name: /Back to Cash Pickup Conversations/i })
     );
@@ -123,11 +129,37 @@ describe('ChatDetailPage live Firebase Owner', () => {
     expect(mockListMessages).toHaveBeenLastCalledWith({ requestId: 'REQ-123456', pageToken: 'next' });
   });
 
+  it('keeps empty and error transcript states read-only', async () => {
+    mockListMessages.mockResolvedValueOnce({
+      requestId: 'REQ-EMPTY',
+      messages: [],
+      nextPageToken: null,
+    });
+    renderLive('/business-owner/communication/chat-report/REQ-EMPTY');
+    await waitFor(() => {
+      expect(screen.getByText('No saved messages.')).toBeTruthy();
+    });
+    expect(screen.getByText('Read only')).toBeTruthy();
+
+    cleanup();
+    mockListMessages.mockRejectedValueOnce({
+      kind: 'service_unavailable',
+      message: 'Transcript is temporarily unavailable.',
+    });
+    renderLive('/business-owner/communication/chat-report/REQ-ERR');
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeTruthy();
+    });
+    expect(screen.getByRole('button', { name: /Retry/i })).toBeTruthy();
+    expect(mockGetByRef).not.toHaveBeenCalled();
+  });
+
   it('does not call the Owner transcript for a live Business Admin', async () => {
     authState.currentUser = { ...authState.currentUser, role: 'business_admin' };
     renderLive();
     expect(screen.getByText(/Conversation unavailable/i)).toBeTruthy();
     expect(mockListMessages).not.toHaveBeenCalled();
+    expect(document.querySelector('.max-w-xl')).toBeNull();
   });
 
   it('does not expose demo transcripts to a live Super Admin direct route', () => {

@@ -221,15 +221,9 @@ export const BusinessAdminNotificationsPage: React.FC = () => {
   };
 
   return (
-    <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
-      <div className="bg-white rounded-xl border border-gray-100 overflow-hidden flex flex-col min-h-[420px]">
-        <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-gray-100">
-          <div className="flex items-center gap-2 min-w-0">
-            <Bell size={16} className="text-[#0D93AA] flex-shrink-0" />
-            <div className="min-w-0">
-              <h1 className="text-sm font-bold text-[#102025]">Notifications</h1>
-            </div>
-          </div>
+    <div className="h-full min-h-0 p-4 sm:p-6 lg:p-8 space-y-4 w-full">
+      <div className="bg-white rounded-xl border border-gray-100 overflow-hidden flex flex-col min-h-[420px] w-full">
+        <div className="flex items-center justify-end gap-3 px-4 py-3 border-b border-gray-100">
           <button
             type="button"
             onClick={() => void loadFirstPage({ quiet: true })}

@@ -35,6 +35,7 @@ import {
   formatToCAT,
   maskPhoneNumber,
 } from '../../services/chatReportService';
+import { LiveUnavailablePage } from '../../components/admin/LiveUnavailablePage';
 
 export const ChatDetailPage: React.FC = () => {
   const { currentUser } = useAuth();
@@ -110,24 +111,23 @@ const LiveOwnerChatDetail: React.FC = () => {
   };
 
   return (
-    <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 py-5 space-y-4">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full">
       <button type="button" onClick={() => navigate('/business-owner/communication/chat-report')}
         className="inline-flex items-center gap-2 text-sm font-semibold text-slate-600">
         <ArrowLeft className="w-4 h-4" /> Back to Cash Pickup Conversations
       </button>
-      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+      <div className="bg-white border border-gray-100 rounded-xl p-5 space-y-3 w-full">
         <div className="flex items-center justify-between gap-2">
-          <h1 className="font-bold text-slate-900">Cash Pickup Conversation</h1>
+          <p className="font-mono text-xs text-slate-500">{requestId}</p>
           <span className="text-xs text-slate-500">Read only</span>
         </div>
-        <p className="font-mono text-xs text-slate-500">{requestId}</p>
         {error && <div role="alert" className="text-sm text-red-700">{error}
           <button type="button" onClick={() => setRetrySeq((value) => value + 1)}
             className="ml-2 underline">Retry</button>
         </div>}
         {!loading && !error && messages.length === 0 &&
           <p className="text-sm text-slate-500">No saved messages.</p>}
-        <ol className="space-y-3" aria-label="Messages, newest first">
+        <ol className="space-y-3 max-w-3xl" aria-label="Messages, newest first">
           {messages.map((message) => (
             <li key={message.messageId} className="border border-slate-100 rounded-lg p-3">
               <div className="flex justify-between text-xs text-slate-500 mb-1">
@@ -156,18 +156,11 @@ const LiveChatTranscriptUnavailable: React.FC = () => {
   }, []);
 
   return (
-    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
-      <div className="space-y-4 max-w-xl">
-        <div className="bg-white rounded-xl border border-gray-100 p-5 shadow-2xs space-y-2">
-          <h1 className="text-base font-bold text-[#102025]">
-            Conversation unavailable
-          </h1>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            This account cannot view the requested transcript.
-          </p>
-        </div>
-      </div>
-    </div>
+    <LiveUnavailablePage title="Conversation unavailable">
+      <p className="text-xs text-gray-600 leading-relaxed">
+        This account cannot view the requested transcript.
+      </p>
+    </LiveUnavailablePage>
   );
 };
 

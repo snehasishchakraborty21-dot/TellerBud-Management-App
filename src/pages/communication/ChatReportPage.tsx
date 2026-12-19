@@ -34,6 +34,7 @@ import {
   maskPhoneNumber,
 } from '../../services/chatReportService';
 import { OwnerCashPickupConversationsMonitor } from '../../components/communication/OwnerCashPickupConversationsMonitor';
+import { LiveUnavailablePage } from '../../components/admin/LiveUnavailablePage';
 
 export const ChatReportPage: React.FC = () => {
   const { currentUser } = useAuth();
@@ -54,7 +55,7 @@ export const ChatReportPage: React.FC = () => {
 
   if (liveOwnerChat) {
     return (
-      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
+      <div className="h-full min-h-0 p-4 sm:p-6 lg:p-8 space-y-4 w-full">
         <OwnerCashPickupConversationsMonitor />
       </div>
     );
@@ -62,18 +63,13 @@ export const ChatReportPage: React.FC = () => {
 
   if (liveAdminUnavailable) {
     return (
-      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5">
-        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-2 max-w-xl">
-          <h1 className="text-base font-bold text-[#102025]">
-            Chat Report unavailable
-          </h1>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            Cash Pickup Conversations are scoped to Business Owners via Firebase
-            Owner reads. Live Business Admin sessions cannot open prototype Chat
-            Report data or the Owner conversation directory from this route.
-          </p>
-        </div>
-      </div>
+      <LiveUnavailablePage title="Chat Report unavailable">
+        <p className="text-xs text-gray-600 leading-relaxed">
+          Cash Pickup Conversations are scoped to Business Owners via Firebase
+          Owner reads. Live Business Admin sessions cannot open prototype Chat
+          Report data or the Owner conversation directory from this route.
+        </p>
+      </LiveUnavailablePage>
     );
   }
 

@@ -71,10 +71,15 @@ describe('OwnerCashPickupConversationsMonitor', () => {
     await waitFor(() => {
       expect(screen.getByText('TB-CPR-000001')).toBeTruthy();
     });
-    expect(screen.getByText('Cash Pickup Conversations')).toBeTruthy();
     expect(
-      screen.getByText(/Open a request to read its messages/i)
+      screen.getByText(/Cash Pickup Conversations for requests assigned to your business/i)
     ).toBeTruthy();
+    expect(
+      screen.queryByRole('heading', { name: 'Cash Pickup Conversations' })
+    ).toBeNull();
+    expect(
+      screen.queryByText(/Open a request to read its messages/i)
+    ).toBeNull();
     expect(screen.getByRole('link', { name: 'View messages for TB-CPR-000001' })
       .getAttribute('href')).toBe('/business-owner/communication/chat-report/TB-CPR-000001');
     expect(screen.getByText(/Sorted by assignment time/i)).toBeTruthy();
