@@ -56,7 +56,7 @@ const LiveBaCashFloatRequestDetailPage: React.FC = () => {
   const requestId = (reference || '').trim();
 
   return (
-    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full">
       {requestId ? (
         <BusinessAdminCashFloatRequestDetailPanel
           requestId={requestId}
@@ -65,10 +65,10 @@ const LiveBaCashFloatRequestDetailPage: React.FC = () => {
           }
         />
       ) : (
-        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
-          <h1 className="text-base font-bold text-[#102025]">
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 w-full">
+          <h2 className="text-base font-bold text-[#102025]">
             Cash / Float request unavailable
-          </h1>
+          </h2>
           <p className="text-xs text-gray-600 leading-relaxed">
             No request reference was provided.
           </p>
@@ -435,9 +435,19 @@ const CashFloatRequestDetailPageBody: React.FC = () => {
     }
   };
 
+  const liveShellClass = liveOwnerCashFloat
+    ? 'p-4 sm:p-6 lg:p-8 space-y-4 w-full'
+    : '';
+
   if (loading) {
     return (
-      <div className="p-6 space-y-6 max-w-6xl mx-auto animate-pulse">
+      <div
+        className={
+          liveOwnerCashFloat
+            ? `${liveShellClass} animate-pulse`
+            : 'p-6 space-y-6 max-w-6xl mx-auto animate-pulse'
+        }
+      >
         <div className="h-6 w-56 bg-gray-200 rounded" />
         <div className="h-20 bg-gray-200 rounded-xl" />
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -455,7 +465,13 @@ const CashFloatRequestDetailPageBody: React.FC = () => {
 
   if (loadError && !request) {
     return (
-      <div className="p-6 space-y-6 max-w-4xl mx-auto py-10">
+      <div
+        className={
+          liveOwnerCashFloat
+            ? liveShellClass
+            : 'p-6 space-y-6 max-w-4xl mx-auto py-10'
+        }
+      >
         <div>
           <button
             type="button"
@@ -467,7 +483,11 @@ const CashFloatRequestDetailPageBody: React.FC = () => {
           </button>
         </div>
 
-        <div className="bg-white border border-red-100 rounded-xl p-8 text-center shadow-sm max-w-md mx-auto space-y-4">
+        <div
+          className={`bg-white border border-red-100 rounded-xl p-8 text-center shadow-sm space-y-4 ${
+            liveOwnerCashFloat ? 'w-full' : 'max-w-md mx-auto'
+          }`}
+        >
           <div className="w-12 h-12 rounded-full bg-red-50 text-red-500 flex items-center justify-center mx-auto">
             <AlertCircle className="w-6 h-6" />
           </div>
@@ -500,7 +520,13 @@ const CashFloatRequestDetailPageBody: React.FC = () => {
 
   if (notFound || !request) {
     return (
-      <div className="p-6 space-y-6 max-w-4xl mx-auto py-10">
+      <div
+        className={
+          liveOwnerCashFloat
+            ? liveShellClass
+            : 'p-6 space-y-6 max-w-4xl mx-auto py-10'
+        }
+      >
         <div>
           <button
             type="button"
@@ -512,7 +538,11 @@ const CashFloatRequestDetailPageBody: React.FC = () => {
           </button>
         </div>
 
-        <div className="bg-white border border-gray-100 rounded-xl p-8 text-center shadow-sm max-w-md mx-auto">
+        <div
+          className={`bg-white border border-gray-100 rounded-xl p-8 text-center shadow-sm ${
+            liveOwnerCashFloat ? 'w-full' : 'max-w-md mx-auto'
+          }`}
+        >
           <div className="w-12 h-12 rounded-full bg-red-50 text-red-500 flex items-center justify-center mx-auto mb-4">
             <AlertCircle className="w-6 h-6" />
           </div>
@@ -537,7 +567,13 @@ const CashFloatRequestDetailPageBody: React.FC = () => {
   }
 
   return (
-    <div className="p-6 space-y-6 max-w-6xl mx-auto pb-12">
+    <div
+      className={
+        liveOwnerCashFloat
+          ? `${liveShellClass} pb-12`
+          : 'p-6 space-y-6 max-w-6xl mx-auto pb-12'
+      }
+    >
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <button
           type="button"

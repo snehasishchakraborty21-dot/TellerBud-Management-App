@@ -123,6 +123,11 @@ describe('WalkInDetailPage live Firebase Owner', () => {
     expect(screen.queryByText('Completed')).toBeNull();
     expect(screen.queryByText(/Commission|Open API/i)).toBeNull();
     expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
+    expect(screen.getByText('TB-WLK-000001').closest('.w-full')).toBeTruthy();
+    expect(document.querySelector('.max-w-6xl')).toBeNull();
+    expect(
+      screen.getByText(/not settled volume, revenue, or wallet movement/i)
+    ).toBeTruthy();
 
     fireEvent.click(
       screen.getByRole('button', { name: /Back to Walk-In Activity/i })
@@ -164,6 +169,8 @@ describe('WalkInDetailPage live Firebase Business Admin', () => {
     expect(mockGetByRef).not.toHaveBeenCalled();
     expect(screen.queryByText('Completed')).toBeNull();
     expect(screen.queryByText(/Commission|Open API/i)).toBeNull();
+    expect(screen.getByText('TB-WLK-000001').closest('.w-full')).toBeTruthy();
+    expect(document.querySelector('.max-w-6xl')).toBeNull();
   });
 
   it('shows unavailable for foreign/missing BA records with Back and Refresh', async () => {

@@ -102,7 +102,7 @@ export const OwnerPeerCashFloatTransactionDetailPanel: React.FC<
 }) => {
   if (loading) {
     return (
-      <div className="bg-white rounded-xl border border-gray-100 p-10 text-center">
+      <div className="bg-white rounded-xl border border-gray-100 p-10 text-center w-full">
         <div className="inline-block animate-spin rounded-full h-8 w-8 border-3 border-gray-200 border-t-[#0D93AA]" />
         <p className="mt-3 text-xs text-gray-500 font-medium">
           Loading completed Agent Liquidity…
@@ -113,7 +113,7 @@ export const OwnerPeerCashFloatTransactionDetailPanel: React.FC<
 
   if (!transaction) {
     return (
-      <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-4">
+      <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-4 w-full">
         <button
           type="button"
           onClick={onBack}
@@ -149,7 +149,7 @@ export const OwnerPeerCashFloatTransactionDetailPanel: React.FC<
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 w-full">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <button
           type="button"
@@ -247,9 +247,6 @@ export const OwnerPeerCashFloatTransactionDetailPanel: React.FC<
         </h3>
         <p className="text-xs text-gray-600 leading-relaxed">
           {LIVE_OWNER_PEER_CF_RECEIPT_NOTE}
-        </p>
-        <p className="text-[11px] text-gray-400 leading-relaxed">
-          {transaction.receiptNote}
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Fact label="Received full amount">

@@ -576,14 +576,12 @@ export const AdminLayout: React.FC = () => {
       return 'Wallet Funding';
     }
 
-    if (
-      pathname.includes('/mobile-money-transactions/') ||
-      pathname.includes('/walk-in-transactions/')
-    ) {
-      return currentUser?.authSource === 'firebase' &&
-        pathname.includes('/walk-in-transactions/')
-        ? 'Walk-In Activity Detail'
-        : 'Mobile Money Transaction Details';
+    if (pathname.includes('/walk-in-transactions/')) {
+      return 'Walk-In Activity Detail';
+    }
+
+    if (pathname.includes('/mobile-money-transactions/')) {
+      return 'Mobile Money Transaction Details';
     }
 
     if (
@@ -597,7 +595,8 @@ export const AdminLayout: React.FC = () => {
     }
 
     if (
-      pathname.includes('/operations/cash-float-requests/') &&
+      (pathname.includes('/operations/cash-float-requests/') ||
+        pathname.includes('/cash-float-requests/')) &&
       !pathname.endsWith('/cash-float-requests')
     ) {
       return 'Cash / Float Request Details';

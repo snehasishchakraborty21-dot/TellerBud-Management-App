@@ -85,7 +85,7 @@ const LiveBaPeerCashFloatRequestDetailFromLiquidityRoute: React.FC = () => {
   }, []);
 
   return (
-    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full">
       {lookupKey ? (
         <BusinessAdminPeerCashFloatRequestDetailPanel
           requestId={lookupKey}
@@ -94,10 +94,10 @@ const LiveBaPeerCashFloatRequestDetailFromLiquidityRoute: React.FC = () => {
           }
         />
       ) : (
-        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 max-w-xl">
-          <h1 className="text-base font-bold text-[#102025]">
+        <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-3 w-full">
+          <h2 className="text-base font-bold text-[#102025]">
             Agent Liquidity request unavailable
-          </h1>
+          </h2>
           <p className="text-xs text-gray-600 leading-relaxed">
             No request reference was provided.
           </p>
@@ -195,7 +195,7 @@ const LiveOwnerPeerCashFloatDetailFromLiquidityRoute: React.FC = () => {
   }, [loadTransaction]);
 
   return (
-    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full">
       <OwnerPeerCashFloatTransactionDetailPanel
         transaction={transaction}
         loading={loading}

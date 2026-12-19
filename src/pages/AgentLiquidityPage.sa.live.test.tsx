@@ -62,6 +62,7 @@ vi.mock('../context/AuthContext', () => ({
 
 import { AgentLiquidityPage } from './AgentLiquidityPage';
 import { AgentLiquidityDetailPage } from './AgentLiquidityDetailPage';
+import { getBusinessOwnerCompletedPeerCashFloat } from '../services/businessOwnerPeerCashFloatTransactionsService';
 
 function renderList(path = '/super-admin/operations/agent-to-agent-liquidity') {
   return render(
@@ -87,6 +88,14 @@ function renderDetail(
         />
         <Route
           path="/operations/agent-to-agent-liquidity/:reference"
+          element={<AgentLiquidityDetailPage />}
+        />
+        <Route
+          path="/business-owner/operations/agent-to-agent-liquidity/:reference"
+          element={<AgentLiquidityDetailPage />}
+        />
+        <Route
+          path="/business-owner/agent-to-agent-liquidity/:reference"
           element={<AgentLiquidityDetailPage />}
         />
       </Routes>
@@ -285,6 +294,78 @@ describe('AgentLiquidityPage live Firebase Super Admin', () => {
     });
     expect(mockGetRequests).not.toHaveBeenCalled();
   });
+
+  it('loads Owner completed peer detail without mock or BA get', async () => {
+    authState.currentUser = {
+      role: 'business_owner',
+      authSource: 'firebase',
+    };
+    vi.mocked(getBusinessOwnerCompletedPeerCashFloat).mockResolvedValue({
+      transaction: {
+        transactionId: 'peer_cash_float:TB-ATL-000001',
+        requestId: 'TB-ATL-000001',
+        source: 'peer_cash_float',
+        status: 'completed',
+        requestType: 'float',
+        amountNgwee: 150000,
+        amount: '1500.00',
+        currency: 'ZMW',
+        completedAt: '2026-08-14T10:00:00.000Z',
+        vendorType: 'mno',
+        vendorName: 'MTN',
+        vendorCode: 'mtn',
+        requester: {
+          publicAgentId: 'TB-AGT-000001',
+          displayName: 'Requester Agent',
+          storeId: 'TB-STR-000001',
+          storeName: 'Cairo Road',
+          boothId: 'TB-BTH-000001',
+          boothName: 'Counter 1',
+          businessId: 'TB-BIZ-000001',
+        },
+        matchedAgent: {
+          publicAgentId: 'TB-AGT-000099',
+          displayName: 'Matched Agent',
+          storeId: null,
+          storeName: 'Other Store',
+          boothId: null,
+          boothName: 'Booth A',
+          businessId: 'TB-BIZ-000099',
+        },
+        receipt: {
+          receivedFullAmount: true,
+          amount: '1500.00',
+          amountNgwee: 150000,
+          currency: 'ZMW',
+          recordedAt: '2026-08-14T09:55:00.000Z',
+          confirmedByPublicAgentId: 'TB-AGT-000001',
+          vendorType: 'mno',
+          vendorName: 'MTN',
+          vendorCode: 'mtn',
+        },
+        receiptNote:
+          'Receipt fields attest that the requester Agent confirmed receiving the full amount. This is not a wallet transfer or provider settlement.',
+      },
+    });
+    renderDetail(
+      '/business-owner/operations/agent-to-agent-liquidity/TB-ATL-000001'
+    );
+    await waitFor(() => {
+      expect(screen.getByText('TB-ATL-000001')).toBeTruthy();
+    });
+    expect(getBusinessOwnerCompletedPeerCashFloat).toHaveBeenCalledWith(
+      'TB-ATL-000001'
+    );
+    expect(mockGetByRef).not.toHaveBeenCalled();
+    expect(mockBaGet).not.toHaveBeenCalled();
+    expect(screen.getAllByText('ZMW 1500.00').length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText(/not a wallet transfer/i).length
+    ).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /Cancel/i })).toBeNull();
+    expect(screen.getByText('TB-ATL-000001').closest('.w-full')).toBeTruthy();
+    expect(document.querySelector('.max-w-6xl')).toBeNull();
+  });
 });
 
 describe('AgentLiquidityPage live Firebase Business Admin', () => {
@@ -339,6 +420,34 @@ describe('AgentLiquidityPage live Firebase Business Admin', () => {
     expect(mockGetByRef).not.toHaveBeenCalled();
     expect(screen.queryByText('Mock Agent')).toBeNull();
     expect(screen.getByText(/BA Requester/i)).toBeTruthy();
+    expect(screen.getByText('TB-ATL-000001').closest('.w-full')).toBeTruthy();
+    expect(document.querySelector('.max-w-6xl')).toBeNull();
+  });
+
+  it('loads BA detail on the agent-to-agent alias route', async () => {
+    authState.currentUser = {
+      role: 'business_admin',
+      authSource: 'firebase',
+    };
+    render(
+      <MemoryRouter
+        initialEntries={[
+          '/business-owner/agent-to-agent-liquidity/TB-ATL-000001',
+        ]}
+      >
+        <Routes>
+          <Route
+            path="/business-owner/agent-to-agent-liquidity/:reference"
+            element={<AgentLiquidityDetailPage />}
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+    await waitFor(() => {
+      expect(screen.getByText('TB-ATL-000001')).toBeTruthy();
+    });
+    expect(mockBaGet).toHaveBeenCalledWith('TB-ATL-000001');
+    expect(mockGetByRef).not.toHaveBeenCalled();
   });
 
   it('preserves demo Agent Liquidity for local Business Admin', async () => {

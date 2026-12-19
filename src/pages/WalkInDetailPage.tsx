@@ -143,7 +143,7 @@ const LiveBaWalkInDetailPage: React.FC = () => {
   }, [loadRecord]);
 
   return (
-    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full">
       <BusinessAdminWalkInDetailPanel
         record={record}
         loading={loading}
@@ -196,7 +196,7 @@ const LiveOwnerWalkInDetailPage: React.FC = () => {
   }, [loadRecord]);
 
   return (
-    <div className="w-full max-w-none box-border px-4 sm:px-5 lg:px-6 py-4 sm:py-5">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full">
       <OwnerWalkInDetailPanel
         record={record}
         loading={loading}

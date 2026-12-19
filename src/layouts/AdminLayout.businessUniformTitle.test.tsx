@@ -182,6 +182,26 @@ function renderOwnerPortal(path: string) {
               path="organization/balance-adjustments"
               element={<h1>Balance Adjustments unavailable</h1>}
             />
+            <Route
+              path="operations/cash-float-requests/:reference"
+              element={<p>Owner cash-float detail body</p>}
+            />
+            <Route
+              path="cash-float-requests/:reference"
+              element={<p>Owner cash-float alias body</p>}
+            />
+            <Route
+              path="operations/agent-to-agent-liquidity/:reference"
+              element={<p>Owner liquidity detail body</p>}
+            />
+            <Route
+              path="agent-to-agent-liquidity/:reference"
+              element={<p>Owner liquidity alias body</p>}
+            />
+            <Route
+              path="walk-in-transactions/:reference"
+              element={<p>Owner walk-in detail body</p>}
+            />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -243,6 +263,26 @@ function renderAdminPortal(path: string) {
             <Route
               path="organization/balance-adjustments"
               element={<h1>Balance Adjustments unavailable</h1>}
+            />
+            <Route
+              path="operations/cash-float-requests/:reference"
+              element={<p>BA cash-float detail body</p>}
+            />
+            <Route
+              path="cash-float-requests/:reference"
+              element={<p>BA cash-float alias body</p>}
+            />
+            <Route
+              path="operations/agent-to-agent-liquidity/:reference"
+              element={<p>BA liquidity detail body</p>}
+            />
+            <Route
+              path="agent-to-agent-liquidity/:reference"
+              element={<p>BA liquidity alias body</p>}
+            />
+            <Route
+              path="walk-in-transactions/:reference"
+              element={<p>BA walk-in detail body</p>}
             />
           </Route>
         </Routes>
@@ -523,5 +563,85 @@ describe('AdminLayout Business Owner / Business Admin uniform titles', () => {
     expect(
       screen.getByRole('heading', { name: 'Balance Adjustments' })
     ).toBeTruthy();
+  });
+
+  it('shows one Management header title for live Owner batch-3 detail routes', async () => {
+    renderOwnerPortal(
+      '/business-owner/operations/cash-float-requests/TB-CFR-000001'
+    );
+    await waitFor(() => {
+      expect(screen.getByText('Owner cash-float detail body')).toBeTruthy();
+    });
+    expectSingleHeaderTitle('Cash / Float Request Details');
+
+    cleanup();
+    renderOwnerPortal('/business-owner/cash-float-requests/TB-CFR-000001');
+    await waitFor(() => {
+      expect(screen.getByText('Owner cash-float alias body')).toBeTruthy();
+    });
+    expectSingleHeaderTitle('Cash / Float Request Details');
+
+    cleanup();
+    renderOwnerPortal(
+      '/business-owner/operations/agent-to-agent-liquidity/TB-ATL-000001'
+    );
+    await waitFor(() => {
+      expect(screen.getByText('Owner liquidity detail body')).toBeTruthy();
+    });
+    expectSingleHeaderTitle('Agent-to-Agent Liquidity Details');
+
+    cleanup();
+    renderOwnerPortal('/business-owner/agent-to-agent-liquidity/TB-ATL-000001');
+    await waitFor(() => {
+      expect(screen.getByText('Owner liquidity alias body')).toBeTruthy();
+    });
+    expectSingleHeaderTitle('Agent-to-Agent Liquidity Details');
+
+    cleanup();
+    renderOwnerPortal('/business-owner/walk-in-transactions/TB-WLK-000001');
+    await waitFor(() => {
+      expect(screen.getByText('Owner walk-in detail body')).toBeTruthy();
+    });
+    expectSingleHeaderTitle('Walk-In Activity Detail');
+  });
+
+  it('shows one Management header title for live Business Admin batch-3 detail routes', async () => {
+    renderAdminPortal(
+      '/business-owner/operations/cash-float-requests/TB-CFR-000001'
+    );
+    await waitFor(() => {
+      expect(screen.getByText('BA cash-float detail body')).toBeTruthy();
+    });
+    expectSingleHeaderTitle('Cash / Float Request Details');
+
+    cleanup();
+    renderAdminPortal('/business-owner/cash-float-requests/TB-CFR-000001');
+    await waitFor(() => {
+      expect(screen.getByText('BA cash-float alias body')).toBeTruthy();
+    });
+    expectSingleHeaderTitle('Cash / Float Request Details');
+
+    cleanup();
+    renderAdminPortal(
+      '/business-owner/operations/agent-to-agent-liquidity/TB-ATL-000001'
+    );
+    await waitFor(() => {
+      expect(screen.getByText('BA liquidity detail body')).toBeTruthy();
+    });
+    expectSingleHeaderTitle('Agent-to-Agent Liquidity Details');
+
+    cleanup();
+    renderAdminPortal('/business-owner/agent-to-agent-liquidity/TB-ATL-000001');
+    await waitFor(() => {
+      expect(screen.getByText('BA liquidity alias body')).toBeTruthy();
+    });
+    expectSingleHeaderTitle('Agent-to-Agent Liquidity Details');
+
+    cleanup();
+    renderAdminPortal('/business-owner/walk-in-transactions/TB-WLK-000001');
+    await waitFor(() => {
+      expect(screen.getByText('BA walk-in detail body')).toBeTruthy();
+    });
+    expectSingleHeaderTitle('Walk-In Activity Detail');
   });
 });

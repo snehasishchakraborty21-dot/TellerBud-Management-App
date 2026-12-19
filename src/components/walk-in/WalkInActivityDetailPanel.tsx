@@ -74,7 +74,7 @@ export const WalkInActivityDetailPanel: React.FC<
 }) => {
   if (loading) {
     return (
-      <div className="bg-white rounded-xl border border-gray-100 p-10 text-center">
+      <div className="bg-white rounded-xl border border-gray-100 p-10 text-center w-full">
         <div className="inline-block animate-spin rounded-full h-8 w-8 border-3 border-gray-200 border-t-[#0D93AA]" />
         <p className="mt-3 text-xs text-gray-500 font-medium">
           Loading Walk-In activity…
@@ -85,7 +85,7 @@ export const WalkInActivityDetailPanel: React.FC<
 
   if (!record) {
     return (
-      <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-4">
+      <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-4 w-full">
         <button
           type="button"
           onClick={onBack}
@@ -118,7 +118,7 @@ export const WalkInActivityDetailPanel: React.FC<
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 w-full">
       <div className="flex items-center justify-between gap-3">
         <button
           type="button"
@@ -164,10 +164,6 @@ export const WalkInActivityDetailPanel: React.FC<
             {ownerWalkInUiStatusLabel()}
           </span>
         </div>
-
-        <p className="text-[11px] text-gray-500 leading-relaxed">
-          {record.statusDescription}
-        </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Fact label="Type">

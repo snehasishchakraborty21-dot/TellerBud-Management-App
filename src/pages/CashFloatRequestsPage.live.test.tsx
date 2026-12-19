@@ -229,6 +229,55 @@ describe('CashFloatRequestsPage live Firebase Business Admin', () => {
   });
 });
 
+describe('CashFloatRequestDetailPage live Firebase Owner', () => {
+  it('loads Owner get detail with decision controls on a full-width shell', async () => {
+    mockGetByRef.mockResolvedValue({ request: BA_ROW });
+    renderDetail();
+    await waitFor(() => {
+      expect(screen.getAllByText('TB-CFR-000001').length).toBeGreaterThan(0);
+    });
+    expect(mockGetByRef).toHaveBeenCalledWith('TB-CFR-000001');
+    expect(mockBaGet).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /Approve/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Reject/i })).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: /Report Fulfilment/i })
+    ).toBeNull();
+    expect(
+      screen.getAllByText('TB-CFR-000001')[0].closest('.w-full')
+    ).toBeTruthy();
+    expect(document.querySelector('.max-w-6xl')).toBeNull();
+  });
+
+  it('loads Owner detail on the cash-float alias route', async () => {
+    mockGetByRef.mockResolvedValue({ request: BA_ROW });
+    renderDetail('/business-owner/cash-float-requests/TB-CFR-000001');
+    await waitFor(() => {
+      expect(screen.getAllByText('TB-CFR-000001').length).toBeGreaterThan(0);
+    });
+    expect(mockGetByRef).toHaveBeenCalledWith('TB-CFR-000001');
+    expect(mockBaGet).not.toHaveBeenCalled();
+  });
+
+  it('shows Owner not-found without mock substitution', async () => {
+    mockGetByRef.mockRejectedValue({
+      kind: 'not_found',
+      message: 'Cash / Float request was not found for this Business Owner.',
+    });
+    renderDetail(
+      '/business-owner/operations/cash-float-requests/TB-CFR-009999'
+    );
+    await waitFor(() => {
+      expect(screen.getByText(/Cash \/ Float request not found/i)).toBeTruthy();
+    });
+    expect(mockBaGet).not.toHaveBeenCalled();
+    expect(screen.queryByText('Demo Agent')).toBeNull();
+    expect(
+      screen.getByText(/Cash \/ Float request not found/i).closest('.w-full')
+    ).toBeTruthy();
+  });
+});
+
 describe('CashFloatRequestDetailPage live Firebase Business Admin', () => {
   beforeEach(() => {
     authState.currentUser = {
@@ -252,6 +301,8 @@ describe('CashFloatRequestDetailPage live Firebase Business Admin', () => {
     expect(
       screen.queryByRole('button', { name: /Report Fulfilment/i })
     ).toBeNull();
+    expect(screen.getByText('TB-CFR-000001').closest('.w-full')).toBeTruthy();
+    expect(document.querySelector('.max-w-6xl')).toBeNull();
   });
 
   it('shows unavailable for missing/foreign detail without list-row substitute', async () => {

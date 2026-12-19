@@ -95,6 +95,8 @@ describe('BusinessAdminPeerCashFloatRequestDetailPanel', () => {
     expect(screen.getByText('Completed')).toBeTruthy();
     expect(screen.getByText('Agent full-amount attestation')).toBeTruthy();
     expect(screen.getByText(/not a wallet transfer/i)).toBeTruthy();
+    expect(screen.getByText(/Requests from your business/i)).toBeTruthy();
+    expect(screen.getByText('TB-ATL-000010').closest('.w-full')).toBeTruthy();
     expect(screen.getByText('Matched Peer')).toBeTruthy();
     expect(screen.getAllByText(/MTN/).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: /Cancel/i })).toBeNull();

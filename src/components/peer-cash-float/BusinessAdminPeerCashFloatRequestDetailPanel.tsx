@@ -4,7 +4,6 @@ import {
   LIVE_BA_PEER_CF_REQ_PRE_MATCH_NOTE,
   LIVE_BA_PEER_CF_REQ_READ_ONLY_NOTE,
   LIVE_BA_PEER_CF_REQ_RECEIPT_NOTE,
-  LIVE_BA_PEER_CF_REQ_SCOPE_LABEL,
   LIVE_BA_PEER_CF_REQ_SCOPE_NOTE,
   baPeerCashFloatRequestTypeLabel,
   baPeerCashFloatStatusLabel,
@@ -94,7 +93,7 @@ export const BusinessAdminPeerCashFloatRequestDetailPanel: React.FC<
 
   if (loading && !request) {
     return (
-      <div className="bg-white rounded-xl border border-gray-100 p-10 text-center">
+      <div className="bg-white rounded-xl border border-gray-100 p-10 text-center w-full">
         <div className="inline-block animate-spin rounded-full h-8 w-8 border-3 border-gray-200 border-t-[#0D93AA]" />
         <p className="mt-3 text-xs text-gray-500 font-medium">
           Loading Agent Liquidity request…
@@ -105,7 +104,7 @@ export const BusinessAdminPeerCashFloatRequestDetailPanel: React.FC<
 
   if (!request) {
     return (
-      <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-4">
+      <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-4 w-full">
         <button
           type="button"
           onClick={onBack}
@@ -150,7 +149,7 @@ export const BusinessAdminPeerCashFloatRequestDetailPanel: React.FC<
     request.status === BA_PEER_CF_REQ_STATUS_COMPLETED && !!request.receipt;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 w-full">
       <div className="flex items-center justify-between gap-3">
         <button
           type="button"
@@ -179,9 +178,7 @@ export const BusinessAdminPeerCashFloatRequestDetailPanel: React.FC<
       <div className="flex items-start gap-2.5 p-3 bg-cyan-50 border border-cyan-200 rounded-xl text-xs text-cyan-900">
         <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#0D93AA]" />
         <div className="space-y-1">
-          <p>
-            {LIVE_BA_PEER_CF_REQ_SCOPE_LABEL} {LIVE_BA_PEER_CF_REQ_READ_ONLY_NOTE}
-          </p>
+          <p>{LIVE_BA_PEER_CF_REQ_READ_ONLY_NOTE}</p>
           <p className="text-[11px] text-cyan-800/80">
             {LIVE_BA_PEER_CF_REQ_SCOPE_NOTE}
           </p>
