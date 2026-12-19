@@ -33,6 +33,8 @@ import {
 import { formatCustomerId } from '../utils/formatters';
 import { isLiveFirebaseOwnerPortalSession } from '../auth/liveOwnerSession';
 import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
+import { areLiveAdminChargesReadsEnabled } from '../config/liveAdminChargesReads';
+import { LiveAdminReservationChargeDetailPage } from './LiveAdminReservationChargeDetailPage';
 
 function formatZMW(amount: number): string {
   return `ZMW ${amount.toLocaleString('en-US', {
@@ -47,12 +49,16 @@ export const ChargeCommissionDetailPage: React.FC = () => {
   const { currentUser } = useAuth();
   const liveSaCharges = isLiveFirebaseSuperAdminSession(currentUser);
   const liveOwnerCharges = isLiveFirebaseOwnerPortalSession(currentUser);
-  const liveChargesBlocked = liveSaCharges || liveOwnerCharges;
+  const liveSaChargeReads =
+    liveSaCharges && areLiveAdminChargesReadsEnabled();
+  const liveChargesBlocked =
+    (liveSaCharges && !liveSaChargeReads) || liveOwnerCharges;
+  const skipMockChargeLookup = liveChargesBlocked || liveSaChargeReads;
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Find record in charge records or commission records
   const chargeRecord = useMemo(() => {
-    if (liveChargesBlocked) return undefined;
+    if (skipMockChargeLookup) return undefined;
     if (!recordId) return MOCK_CHARGE_RECORDS[0];
     const found = MOCK_CHARGE_RECORDS.find(
       (r) =>
@@ -66,16 +72,16 @@ export const ChargeCommissionDetailPage: React.FC = () => {
       return MOCK_CHARGE_RECORDS[0];
     }
     return undefined;
-  }, [recordId, liveChargesBlocked]);
+  }, [recordId, skipMockChargeLookup]);
 
   const commissionRecord = useMemo(() => {
-    if (liveChargesBlocked || !recordId) return undefined;
+    if (skipMockChargeLookup || !recordId) return undefined;
     return MOCK_COMMISSION_RECORDS.find(
       (r) =>
         r.id.toLowerCase() === recordId.toLowerCase() ||
         r.reference.toLowerCase() === recordId.toLowerCase()
     );
-  }, [recordId, liveChargesBlocked]);
+  }, [recordId, skipMockChargeLookup]);
 
   const isCommission = Boolean(commissionRecord && !chargeRecord);
 
@@ -91,6 +97,10 @@ export const ChargeCommissionDetailPage: React.FC = () => {
       document.title = `Charge Details - ${chargeRecord.reference} | TellerBud Admin`;
     }
   }, [liveChargesBlocked, isCommission, commissionRecord, chargeRecord]);
+
+  if (liveSaChargeReads) {
+    return <LiveAdminReservationChargeDetailPage />;
+  }
 
   if (liveChargesBlocked) {
     const completedPath = liveOwnerCharges

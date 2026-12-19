@@ -79,7 +79,7 @@ describe('live Super Admin Cash Pickup navigation', () => {
     ).toBe('Agent-to-Agent Liquidity');
   });
 
-  it('marks Charges & Revenue unavailable for live Firebase Super Admin', () => {
+  it('exposes live Charges & Revenue for live Firebase Super Admin', () => {
     const firebaseNav = getNavigationConfigForRole(
       'super_admin',
       false,
@@ -88,7 +88,8 @@ describe('live Super Admin Cash Pickup navigation', () => {
     const liveCharges = firebaseNav
       .flatMap((g) => g.items)
       .find((i) => i.id === 'charges-commissions');
-    expect(liveCharges?.label).toBe('Charges & Revenue (Unavailable)');
+    expect(liveCharges?.label).toBe('Charges & Revenue');
+    expect(liveCharges?.path).toBe('/super-admin/transactions/commissions');
     expect(liveCharges?.badge).toBeUndefined();
 
     const demoNav = getNavigationConfigForRole('super_admin', false, 'local');

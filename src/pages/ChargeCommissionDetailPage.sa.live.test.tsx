@@ -15,6 +15,12 @@ vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({ currentUser: authState.currentUser }),
 }));
 
+const mockGet = vi.fn();
+
+vi.mock('../services/adminChargesService', () => ({
+  getAdminCharge: (...args: unknown[]) => mockGet(...args),
+}));
+
 import { ChargeCommissionDetailPage } from './ChargeCommissionDetailPage';
 import { BusinessChargesRevenueDetailPage } from './BusinessChargesRevenueDetailPage';
 import { AgentRevenueDetailPage } from './AgentRevenueDetailPage';
@@ -52,22 +58,26 @@ beforeEach(() => {
     role: 'super_admin',
     authSource: 'firebase',
   };
+  mockGet.mockRejectedValue({
+    kind: 'not_found',
+    message: 'Charge was not found.',
+  });
 });
 
 describe('Charges deep links live Firebase Super Admin', () => {
-  it('blocks charge/commission detail without substituting a mock record', async () => {
+  it('loads live charge detail by id without substituting a mock record', async () => {
     renderChargeDetail();
     await waitFor(() => {
       expect(
-        screen.getByRole('heading', {
-          name: /Charge \/ commission detail unavailable/i,
-        })
+        screen.getByRole('heading', { name: 'Charge unavailable' })
       ).toBeTruthy();
     });
-    expect(screen.getByText(/No mock record is substituted/i)).toBeTruthy();
+    expect(mockGet).toHaveBeenCalledWith('CHG-001');
+    expect(screen.getByText('chargeId: CHG-001')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Print/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
     expect(screen.queryByText(/Wallet ledger/i)).toBeNull();
+    expect(screen.queryByText(/CHG-001.*ZMW/i)).toBeNull();
   });
 
   it('blocks business charges revenue deep link KPIs and export', async () => {

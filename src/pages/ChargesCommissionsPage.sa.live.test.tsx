@@ -8,14 +8,40 @@ const authState = vi.hoisted(() => ({
   currentUser: {
     role: 'super_admin' as string,
     authSource: 'firebase' as 'firebase' | 'local',
+    uid: 'sa-1',
   },
 }));
+
+const mockList = vi.fn();
 
 vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({ currentUser: authState.currentUser }),
 }));
 
+vi.mock('../services/adminChargesService', () => ({
+  listAdminCharges: (...args: unknown[]) => mockList(...args),
+}));
+
 import { ChargesCommissionsPage } from './ChargesCommissionsPage';
+
+const dimensions = {
+  reservationCharges: {
+    status: 'available' as const,
+    source: 'customers/{customerId}/requests/{requestId}',
+    reason: 'stored',
+  },
+  platformRevenue: { status: 'unavailable' as const, reason: 'n/a' },
+  tellerBudCharges: { status: 'unavailable' as const, reason: 'n/a' },
+  businessRevenue: { status: 'unavailable' as const, reason: 'n/a' },
+  commissions: { status: 'unavailable' as const, reason: 'n/a' },
+  settlements: { status: 'unavailable' as const, reason: 'n/a' },
+  payouts: { status: 'unavailable' as const, reason: 'n/a' },
+  walkInFees: { status: 'not_applicable' as const, reason: 'n/a' },
+  cashPickupTransactionFees: { status: 'not_applicable' as const, reason: 'n/a' },
+  postCaptureRefunds: { status: 'unavailable' as const, reason: 'n/a' },
+  kpiTotals: { status: 'unavailable' as const, reason: 'n/a' },
+  businessDate: { status: 'unavailable' as const, reason: 'n/a' },
+};
 
 function renderPage(path = '/super-admin/transactions/commissions') {
   return render(
@@ -34,32 +60,39 @@ beforeEach(() => {
   authState.currentUser = {
     role: 'super_admin',
     authSource: 'firebase',
+    uid: 'sa-1',
   };
+  mockList.mockResolvedValue({
+    contract: 'reservation_charges_v1',
+    charges: [],
+    nextPageToken: null,
+    dimensions,
+  });
 });
 
 describe('ChargesCommissionsPage live Firebase Super Admin', () => {
-  it('shows unavailable state without mock KPIs, tables, or export controls', async () => {
+  it('mounts the live Reservation Charges list without mock KPIs or exports', async () => {
     renderPage();
     await waitFor(() => {
       expect(
-        screen.getByRole('heading', { name: /Charges & Revenue unavailable/i })
+        screen.getByRole('heading', { name: 'Reservation Charges' })
       ).toBeTruthy();
     });
-    expect(
-      screen.getByText(/not connected to a Firebase Super Admin read contract/i)
-    ).toBeTruthy();
-    expect(screen.getByRole('link', { name: /Completed Cash Pickup/i })).toBeTruthy();
-    expect(screen.queryByText(/Reservation Charges/i)).toBeNull();
+    expect(mockList).toHaveBeenCalled();
     expect(screen.queryByText(/TellerBud Charges/i)).toBeNull();
     expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /Download/i })).toBeNull();
     expect(screen.queryByText(/Total revenue/i)).toBeNull();
+    expect(
+      screen.getByText(/Revenue, commissions, payouts, settlements, refunds, KPI totals/i)
+    ).toBeTruthy();
   });
 
   it('preserves demo Charges & Revenue for local Super Admin', async () => {
     authState.currentUser = {
       role: 'super_admin',
       authSource: 'local',
+      uid: 'demo-sa',
     };
     renderPage();
     await waitFor(() => {
@@ -70,12 +103,14 @@ describe('ChargesCommissionsPage live Firebase Super Admin', () => {
       ).toBeNull();
     });
     expect(document.getElementById('kpi-reservation-charges')).toBeTruthy();
+    expect(mockList).not.toHaveBeenCalled();
   });
 
   it('keeps Firebase Business Owner charges unavailable guard', async () => {
     authState.currentUser = {
       role: 'business_owner',
       authSource: 'firebase',
+      uid: 'owner-1',
     };
     renderPage('/business-owner/transactions/commissions');
     await waitFor(() => {
@@ -86,5 +121,6 @@ describe('ChargesCommissionsPage live Firebase Super Admin', () => {
     expect(
       screen.getByText(/not connected to Firebase Management read contracts/i)
     ).toBeTruthy();
+    expect(mockList).not.toHaveBeenCalled();
   });
 });

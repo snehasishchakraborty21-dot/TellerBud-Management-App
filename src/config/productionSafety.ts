@@ -23,6 +23,9 @@
  * Firestore indexes. Shared `/notifications` aliases stay off this list.
  * System Settings (`/super-admin/configuration/settings`) is the live
  * configuration hub. Shared `/settings` aliases stay off this list.
+ * Reservation Charges (`/super-admin/transactions/commissions` and
+ * `/:recordId`) are live after sa_reads listAdminCharges / getAdminCharge.
+ * Shared charges aliases stay off this list.
  */
 
 export const PRODUCTION_SUPER_ADMIN_HOME =
@@ -41,6 +44,7 @@ export const PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES = [
   '/super-admin/operations/requests',
   '/super-admin/walk-in-transactions',
   '/super-admin/transactions/all',
+  '/super-admin/transactions/commissions',
   '/super-admin/people/customers',
   '/super-admin/people/agents',
   '/super-admin/people/businesses',

@@ -748,7 +748,7 @@ export function applyLiveSuperAdminNavigation(config: NavGroup[]): NavGroup[] {
       if (item.id === 'charges-commissions') {
         return {
           ...item,
-          label: 'Charges & Revenue (Unavailable)',
+          label: 'Charges & Revenue',
           badge: undefined,
         };
       }

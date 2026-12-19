@@ -112,7 +112,6 @@ describe('production path allow-list', () => {
       '/super-admin/wallets/customer-withdrawals',
       '/super-admin/wallets/add-funds',
       '/super-admin/wallets/reconciliation',
-      '/super-admin/transactions/commissions',
       '/super-admin/operations/agent-to-agent-liquidity',
       '/super-admin/mobile-money-transactions',
     ];
@@ -181,6 +180,9 @@ describe('production path allow-list', () => {
     );
     expect(PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES).toContain(
       '/super-admin/transactions/all'
+    );
+    expect(PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES).toContain(
+      '/super-admin/transactions/commissions'
     );
     expect(PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES).toContain(
       '/super-admin/people/agents'
@@ -380,6 +382,19 @@ describe('production path allow-list', () => {
         true
       )
     ).toBe(true);
+    expect(
+      isPathAllowedInProduction('/super-admin/transactions/commissions', true)
+    ).toBe(true);
+    expect(
+      isPathAllowedInProduction(
+        '/super-admin/transactions/commissions/TB-REQ-CHG010',
+        true
+      )
+    ).toBe(true);
+    expect(
+      isPathAllowedInProduction('/super-admin/charges-commissions', true)
+    ).toBe(false);
+    expect(isPathAllowedInProduction('/charges-commissions', true)).toBe(false);
     expect(PRODUCTION_DEFERRED_SUPER_ADMIN_PATH_PREFIXES).not.toContain(
       '/super-admin/people/businesses'
     );
@@ -429,7 +444,12 @@ describe('production navigation', () => {
     expect(paths).toContain('/super-admin/configuration/devices');
     expect(paths).toContain('/super-admin/walk-in-transactions');
     expect(paths).toContain('/super-admin/transactions/all');
+    expect(paths).toContain('/super-admin/transactions/commissions');
     expect(paths).toContain('/super-admin/configuration/provinces-cities');
+    const charges = nav
+      .flatMap((group) => group.items)
+      .find((item) => item.path === '/super-admin/transactions/commissions');
+    expect(charges?.label).toBe('Charges & Revenue');
     const employees = nav
       .flatMap((group) => group.items)
       .find((item) => item.path === '/super-admin/people/agents');

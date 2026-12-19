@@ -36,6 +36,8 @@ import {
 } from '../utils/dateUtils';
 import { useAuth } from '../context/AuthContext';
 import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
+import { areLiveAdminChargesReadsEnabled } from '../config/liveAdminChargesReads';
+import { LiveAdminReservationChargesPage } from './LiveAdminReservationChargesPage';
 import { AgentRevenueBreakdownTable } from '../components/charges/AgentRevenueBreakdownTable';
 import { ChargesRevenueFilterDateInput } from '../components/charges/ChargesRevenueFilterDateInput';
 
@@ -92,10 +94,17 @@ export const ChargesCommissionsPage: React.FC = () => {
   const liveSaCharges = isLiveFirebaseSuperAdminSession(currentUser);
 
   useEffect(() => {
+    if (liveSaCharges && areLiveAdminChargesReadsEnabled()) {
+      return;
+    }
     if (liveOwnerPortal || liveSaCharges) {
       document.title = 'Charges & Revenue Unavailable | TellerBud';
     }
   }, [liveOwnerPortal, liveSaCharges]);
+
+  if (liveSaCharges && areLiveAdminChargesReadsEnabled()) {
+    return <LiveAdminReservationChargesPage />;
+  }
 
   if (liveSaCharges) {
     return (
