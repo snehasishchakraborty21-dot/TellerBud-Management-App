@@ -27,6 +27,8 @@ import type {
   AdminPeerCashFloatRequestType,
 } from '../../types/adminPeerCashFloatTransactions';
 import { DEFAULT_ADMIN_PEER_CF_PAGE_SIZE } from '../../types/adminPeerCashFloatTransactions';
+import type { AdminLiveMonitorScope } from '../../types/adminAllTransactionsBusinessRows';
+import { buildAdminLiveMonitorDetailSearch } from '../../auth/adminAllTransactionsBusinessRows';
 import {
   OWNER_PEER_CF_TYPE_CASH,
   OWNER_PEER_CF_TYPE_FLOAT,
@@ -41,12 +43,16 @@ type TypeFilter = AdminPeerCashFloatRequestType | 'ALL';
  * Requires an explicit selected businessId from listAdminBusinesses
  * (requester-business scope). Never uses Owner peer CF callables.
  */
-export const AdminPeerCashFloatTransactionsMonitor: React.FC = () => {
+export const AdminPeerCashFloatTransactionsMonitor: React.FC<{
+  scope?: AdminLiveMonitorScope;
+}> = ({ scope }) => {
   const navigate = useNavigate();
+  const lockBusiness = Boolean(scope?.lockBusiness && scope.businessId);
   const [businesses, setBusinesses] = useState<AdminBusinessListItem[]>([]);
   const [businessesLoading, setBusinessesLoading] = useState(true);
   const [businessesError, setBusinessesError] = useState<string | null>(null);
   const [selectedBusinessId, setSelectedBusinessId] = useState<string>(() => {
+    if (scope?.businessId) return scope.businessId;
     try {
       return sessionStorage.getItem(SA_PEER_CF_BUSINESS_STORAGE_KEY) || '';
     } catch {
@@ -54,9 +60,13 @@ export const AdminPeerCashFloatTransactionsMonitor: React.FC = () => {
     }
   });
 
-  const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL');
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>(
+    scope?.requestType === 'cash' || scope?.requestType === 'float'
+      ? scope.requestType
+      : 'ALL'
+  );
+  const [fromDate, setFromDate] = useState(scope?.fromDate || '');
+  const [toDate, setToDate] = useState(scope?.toDate || '');
   const [transactions, setTransactions] = useState<
     AdminCompletedPeerCashFloatView[]
   >([]);
@@ -87,6 +97,7 @@ export const AdminPeerCashFloatTransactionsMonitor: React.FC = () => {
         if (cancelled) return;
         setBusinesses(rows);
         if (
+          !lockBusiness &&
           selectedBusinessId &&
           !rows.some((b) => b.businessId === selectedBusinessId)
         ) {
@@ -224,8 +235,15 @@ export const AdminPeerCashFloatTransactionsMonitor: React.FC = () => {
 
   const openDetail = (requestId: string) => {
     if (!selectedBusinessId) return;
+    const query = buildAdminLiveMonitorDetailSearch({
+      businessId: selectedBusinessId,
+      sourceQuery: 'peer_liquidity',
+      fromDate,
+      toDate,
+      requestType: typeFilter === 'ALL' ? null : typeFilter,
+    });
     navigate(
-      `/super-admin/transactions/all/${encodeURIComponent(requestId)}?businessId=${encodeURIComponent(selectedBusinessId)}&source=peer_liquidity`
+      `/super-admin/transactions/all/${encodeURIComponent(requestId)}?${query}`
     );
   };
 
@@ -242,6 +260,14 @@ export const AdminPeerCashFloatTransactionsMonitor: React.FC = () => {
               >
                 Business
               </label>
+              {lockBusiness ? (
+                <div
+                  id="admin-peer-cf-business"
+                  className="w-full h-9 px-3 text-xs bg-slate-50/70 border border-slate-200 rounded-lg font-medium text-slate-700 flex items-center"
+                >
+                  {selectedBusinessId}
+                </div>
+              ) : (
               <select
                 id="admin-peer-cf-business"
                 value={selectedBusinessId}
@@ -261,6 +287,7 @@ export const AdminPeerCashFloatTransactionsMonitor: React.FC = () => {
                   </option>
                 ))}
               </select>
+              )}
             </div>
             <div>
               <label

@@ -32,6 +32,12 @@ import {
   isLiveFirebaseBusinessAdminSession,
   refuseLiveOwnerMockAllTransactionsRead,
 } from '../auth/liveOwnerSession';
+import { resolveAdminAllTxnDetailBackHref } from '../auth/adminAllTransactionsBusinessRows';
+import {
+  ADMIN_ALL_TXN_SOURCE_CASH_PICKUP,
+  ADMIN_ALL_TXN_SOURCE_OWNER_CASH_FLOAT,
+  ADMIN_ALL_TXN_SOURCE_PEER_CASH_FLOAT,
+} from '../types/adminAllTransactionsBusinessRows';
 import { OwnerCashPickupTransactionDetailPanel } from '../components/cash-pickup/OwnerCashPickupTransactionDetailPanel';
 import { AdminCashPickupTransactionDetailPanel } from '../components/cash-pickup/AdminCashPickupTransactionDetailPanel';
 import { OwnerPeerCashFloatTransactionDetailPanel } from '../components/peer-cash-float/OwnerPeerCashFloatTransactionDetailPanel';
@@ -437,7 +443,15 @@ const LiveAdminCashPickupTransactionDetailPage: React.FC = () => {
         loading={loading}
         error={error}
         isRefreshing={isRefreshing}
-        onBack={() => navigate('/super-admin/transactions/all')}
+        onBack={() =>
+          navigate(
+            resolveAdminAllTxnDetailBackHref(
+              searchParams,
+              '/super-admin/transactions/all',
+              ADMIN_ALL_TXN_SOURCE_CASH_PICKUP
+            )
+          )
+        }
         onRefresh={() => {
           setIsRefreshing(true);
           void loadTransaction();
@@ -513,7 +527,13 @@ const LiveAdminPeerCashFloatTransactionDetailPage: React.FC = () => {
         error={error}
         isRefreshing={isRefreshing}
         onBack={() =>
-          navigate('/super-admin/transactions/all?source=peer_liquidity')
+          navigate(
+            resolveAdminAllTxnDetailBackHref(
+              searchParams,
+              '/super-admin/transactions/all?source=peer_liquidity',
+              ADMIN_ALL_TXN_SOURCE_PEER_CASH_FLOAT
+            )
+          )
         }
         onRefresh={() => {
           setIsRefreshing(true);
@@ -590,7 +610,13 @@ const LiveAdminCashFloatTransactionDetailPage: React.FC = () => {
         error={error}
         isRefreshing={isRefreshing}
         onBack={() =>
-          navigate('/super-admin/transactions/all?source=owner_cash_float')
+          navigate(
+            resolveAdminAllTxnDetailBackHref(
+              searchParams,
+              '/super-admin/transactions/all?source=owner_cash_float',
+              ADMIN_ALL_TXN_SOURCE_OWNER_CASH_FLOAT
+            )
+          )
         }
         onRefresh={() => {
           setIsRefreshing(true);

@@ -27,6 +27,8 @@ import type {
   AdminCompletedCashFloatTransactionView,
 } from '../../types/adminCashFloatTransactions';
 import { DEFAULT_ADMIN_CF_TXN_PAGE_SIZE } from '../../types/adminCashFloatTransactions';
+import type { AdminLiveMonitorScope } from '../../types/adminAllTransactionsBusinessRows';
+import { buildAdminLiveMonitorDetailSearch } from '../../auth/adminAllTransactionsBusinessRows';
 import {
   OWNER_CF_TXN_TYPE_CASH,
   OWNER_CF_TXN_TYPE_FLOAT,
@@ -41,12 +43,16 @@ type TypeFilter = AdminCashFloatTxnRequestType | 'ALL';
  * Requires an explicit selected businessId from listAdminBusinesses.
  * Never uses Owner-scoped Cash/Float callables.
  */
-export const AdminCashFloatTransactionsMonitor: React.FC = () => {
+export const AdminCashFloatTransactionsMonitor: React.FC<{
+  scope?: AdminLiveMonitorScope;
+}> = ({ scope }) => {
   const navigate = useNavigate();
+  const lockBusiness = Boolean(scope?.lockBusiness && scope.businessId);
   const [businesses, setBusinesses] = useState<AdminBusinessListItem[]>([]);
   const [businessesLoading, setBusinessesLoading] = useState(true);
   const [businessesError, setBusinessesError] = useState<string | null>(null);
   const [selectedBusinessId, setSelectedBusinessId] = useState<string>(() => {
+    if (scope?.businessId) return scope.businessId;
     try {
       return sessionStorage.getItem(SA_CF_TXN_BUSINESS_STORAGE_KEY) || '';
     } catch {
@@ -54,9 +60,13 @@ export const AdminCashFloatTransactionsMonitor: React.FC = () => {
     }
   });
 
-  const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL');
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>(
+    scope?.requestType === 'cash' || scope?.requestType === 'float'
+      ? scope.requestType
+      : 'ALL'
+  );
+  const [fromDate, setFromDate] = useState(scope?.fromDate || '');
+  const [toDate, setToDate] = useState(scope?.toDate || '');
   const [transactions, setTransactions] = useState<
     AdminCompletedCashFloatTransactionView[]
   >([]);
@@ -87,6 +97,7 @@ export const AdminCashFloatTransactionsMonitor: React.FC = () => {
         if (cancelled) return;
         setBusinesses(rows);
         if (
+          !lockBusiness &&
           selectedBusinessId &&
           !rows.some((b) => b.businessId === selectedBusinessId)
         ) {
@@ -224,8 +235,15 @@ export const AdminCashFloatTransactionsMonitor: React.FC = () => {
 
   const openDetail = (requestId: string) => {
     if (!selectedBusinessId) return;
+    const query = buildAdminLiveMonitorDetailSearch({
+      businessId: selectedBusinessId,
+      sourceQuery: 'owner_cash_float',
+      fromDate,
+      toDate,
+      requestType: typeFilter === 'ALL' ? null : typeFilter,
+    });
     navigate(
-      `/super-admin/transactions/all/${encodeURIComponent(requestId)}?businessId=${encodeURIComponent(selectedBusinessId)}&source=owner_cash_float`
+      `/super-admin/transactions/all/${encodeURIComponent(requestId)}?${query}`
     );
   };
 
@@ -242,6 +260,14 @@ export const AdminCashFloatTransactionsMonitor: React.FC = () => {
               >
                 Business
               </label>
+              {lockBusiness ? (
+                <div
+                  id="admin-cf-txn-business"
+                  className="w-full h-9 px-3 text-xs bg-slate-50/70 border border-slate-200 rounded-lg font-medium text-slate-700 flex items-center"
+                >
+                  {selectedBusinessId}
+                </div>
+              ) : (
               <select
                 id="admin-cf-txn-business"
                 value={selectedBusinessId}
@@ -261,6 +287,7 @@ export const AdminCashFloatTransactionsMonitor: React.FC = () => {
                   </option>
                 ))}
               </select>
+              )}
             </div>
             <div>
               <label

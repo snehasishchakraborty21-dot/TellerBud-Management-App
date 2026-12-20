@@ -24,6 +24,8 @@ import { listAdminCompletedCashPickupTransactionsPage } from '../../services/adm
 import type { AdminBusinessListItem } from '../../types/adminBusinesses';
 import type { AdminCompletedCashPickupTransactionView } from '../../types/adminCashPickupTransactions';
 import { DEFAULT_ADMIN_CP_TXN_PAGE_SIZE } from '../../types/adminCashPickupTransactions';
+import type { AdminLiveMonitorScope } from '../../types/adminAllTransactionsBusinessRows';
+import { buildAdminLiveMonitorDetailSearch } from '../../auth/adminAllTransactionsBusinessRows';
 
 const SA_CP_TXN_BUSINESS_STORAGE_KEY = 'sa_cp_txn_selected_business_id';
 
@@ -31,12 +33,16 @@ const SA_CP_TXN_BUSINESS_STORAGE_KEY = 'sa_cp_txn_selected_business_id';
  * Live Firebase Super Admin completed Cash Pickup directory.
  * Requires an explicit selected businessId from listAdminBusinesses.
  */
-export const AdminCashPickupTransactionsMonitor: React.FC = () => {
+export const AdminCashPickupTransactionsMonitor: React.FC<{
+  scope?: AdminLiveMonitorScope;
+}> = ({ scope }) => {
   const navigate = useNavigate();
+  const lockBusiness = Boolean(scope?.lockBusiness && scope.businessId);
   const [businesses, setBusinesses] = useState<AdminBusinessListItem[]>([]);
   const [businessesLoading, setBusinessesLoading] = useState(true);
   const [businessesError, setBusinessesError] = useState<string | null>(null);
   const [selectedBusinessId, setSelectedBusinessId] = useState<string>(() => {
+    if (scope?.businessId) return scope.businessId;
     try {
       return sessionStorage.getItem(SA_CP_TXN_BUSINESS_STORAGE_KEY) || '';
     } catch {
@@ -44,8 +50,8 @@ export const AdminCashPickupTransactionsMonitor: React.FC = () => {
     }
   });
 
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
+  const [fromDate, setFromDate] = useState(scope?.fromDate || '');
+  const [toDate, setToDate] = useState(scope?.toDate || '');
   const [transactions, setTransactions] = useState<
     AdminCompletedCashPickupTransactionView[]
   >([]);
@@ -76,6 +82,7 @@ export const AdminCashPickupTransactionsMonitor: React.FC = () => {
         if (cancelled) return;
         setBusinesses(rows);
         if (
+          !lockBusiness &&
           selectedBusinessId &&
           !rows.some((b) => b.businessId === selectedBusinessId)
         ) {
@@ -212,8 +219,14 @@ export const AdminCashPickupTransactionsMonitor: React.FC = () => {
 
   const openDetail = (requestId: string) => {
     if (!selectedBusinessId) return;
+    const query = buildAdminLiveMonitorDetailSearch({
+      businessId: selectedBusinessId,
+      sourceQuery: 'cash_pickup',
+      fromDate,
+      toDate,
+    });
     navigate(
-      `/super-admin/transactions/all/${encodeURIComponent(requestId)}?businessId=${encodeURIComponent(selectedBusinessId)}&source=cash_pickup`
+      `/super-admin/transactions/all/${encodeURIComponent(requestId)}?${query}`
     );
   };
 
@@ -230,6 +243,14 @@ export const AdminCashPickupTransactionsMonitor: React.FC = () => {
               >
                 Business
               </label>
+              {lockBusiness ? (
+                <div
+                  id="admin-cp-txn-business"
+                  className="w-full h-9 px-3 text-xs bg-slate-50/70 border border-slate-200 rounded-lg font-medium text-slate-700 flex items-center"
+                >
+                  {selectedBusinessId}
+                </div>
+              ) : (
               <select
                 id="admin-cp-txn-business"
                 value={selectedBusinessId}
@@ -249,6 +270,7 @@ export const AdminCashPickupTransactionsMonitor: React.FC = () => {
                   </option>
                 ))}
               </select>
+              )}
             </div>
             <div>
               <label

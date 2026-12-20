@@ -34,6 +34,8 @@ import type { BusinessOwnerWalkInRecordView } from '../types/businessOwnerWalkIn
 import type { BusinessAdminWalkInRecordView } from '../types/businessAdminWalkIn';
 import type { AdminWalkInRecordView } from '../types/adminWalkIn';
 import { isLiveFirebaseBusinessAdminSession } from '../auth/liveOwnerSession';
+import { resolveAdminAllTxnDetailBackHref } from '../auth/adminAllTransactionsBusinessRows';
+import { ADMIN_ALL_TXN_SOURCE_WALK_IN } from '../types/adminAllTransactionsBusinessRows';
 
 const getVendorDisplayName = (vendor?: string): string => {
   if (!vendor || vendor === '—') return '—';
@@ -265,7 +267,15 @@ const LiveAdminWalkInDetailPage: React.FC = () => {
         scopeLabel={LIVE_ADMIN_WALK_IN_SCOPE_LABEL}
         labelUnavailableNames
         unavailableFallback="This Walk-In record was not found for the selected Business, or cannot be shown from the allowlisted Super Admin read."
-        onBack={() => navigate('/super-admin/walk-in-transactions')}
+        onBack={() =>
+          navigate(
+            resolveAdminAllTxnDetailBackHref(
+              searchParams,
+              '/super-admin/walk-in-transactions',
+              ADMIN_ALL_TXN_SOURCE_WALK_IN
+            )
+          )
+        }
         onRefresh={() => {
           setIsRefreshing(true);
           void loadRecord();

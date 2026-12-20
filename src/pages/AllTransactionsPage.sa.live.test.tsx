@@ -10,13 +10,20 @@ import {
 } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
+const mockListRows = vi.fn();
 const mockListAdminCp = vi.fn();
 const mockListAdminPeer = vi.fn();
 const mockListAdminCf = vi.fn();
+const mockListAdminWalkIn = vi.fn();
 const mockListOwnerCp = vi.fn();
 const mockListOwnerPeer = vi.fn();
 const mockListOwnerCf = vi.fn();
 const mockListBusinesses = vi.fn();
+
+vi.mock('../services/adminAllTransactionsBusinessRowsService', () => ({
+  listAdminAllTransactionsBusinessRowsPage: (...args: unknown[]) =>
+    mockListRows(...args),
+}));
 
 vi.mock('../services/adminCashPickupTransactionsService', () => ({
   listAdminCompletedCashPickupTransactionsPage: (...args: unknown[]) =>
@@ -34,6 +41,12 @@ vi.mock('../services/adminCashFloatTransactionsService', () => ({
   listAdminCompletedCashFloatTransactionsPage: (...args: unknown[]) =>
     mockListAdminCf(...args),
   getAdminCompletedCashFloatTransaction: vi.fn(),
+}));
+
+vi.mock('../services/adminWalkInService', () => ({
+  listAdminWalkInRecordsPage: (...args: unknown[]) =>
+    mockListAdminWalkIn(...args),
+  getAdminWalkInRecord: vi.fn(),
 }));
 
 vi.mock('../services/businessOwnerCashPickupTransactionsService', () => ({
@@ -71,6 +84,59 @@ vi.mock('../context/AuthContext', () => ({
 
 import { AllTransactionsPage } from './AllTransactionsPage';
 
+function listingPage() {
+  return {
+    source: 'completedCashPickup',
+    fromDate: '2026-08-01',
+    toDate: '2026-08-14',
+    timeZone: 'Africa/Lusaka',
+    dateField: 'completedAtIso',
+    amountField: 'reservationAmountNgwee',
+    amountNote: 'note',
+    transactionType: null,
+    requestType: null,
+    status: null,
+    pageSize: 10,
+    directoryOrder: 'activatedAtIsoDescBusinessIdDesc',
+    scanDocumentLimitPerBusiness: 500,
+    scanDocumentLimitPerRequest: 2000,
+    scanDeadlineMs: 45000,
+    agentsOnline: { state: 'unavailable', reason: 'unavailable' },
+    mixedTransactionCount: { state: 'unavailable', reason: 'unavailable' },
+    mixedTransactionValue: { state: 'unavailable', reason: 'unavailable' },
+    pendingOrProcessing: { state: 'unavailable', reason: 'unavailable' },
+    failedOrCancelled: { state: 'unavailable', reason: 'unavailable' },
+    lastActivity: { state: 'unavailable', reason: 'unavailable' },
+    businesses: [
+      {
+        businessId: 'TB-BIZ-000001',
+        name: 'Cairo Agency',
+        status: 'Active',
+        ownerPublicId: null,
+        ownerName: 'Amina Banda',
+        ownerEmail: null,
+        registeredAgentCount: { state: 'complete', count: 2 },
+        agentsOnline: { state: 'unavailable', reason: 'unavailable' },
+        sourceCountKind: 'completed',
+        sourceCount: { state: 'complete', count: 1 },
+        sourceAmount: {
+          state: 'complete',
+          amountNgwee: 500000,
+          amount: '5000.00',
+          currency: 'ZMW',
+        },
+        excludedUnmappableCount: 0,
+        mixedTransactionCount: { state: 'unavailable', reason: 'unavailable' },
+        mixedTransactionValue: { state: 'unavailable', reason: 'unavailable' },
+        pendingOrProcessing: { state: 'unavailable', reason: 'unavailable' },
+        failedOrCancelled: { state: 'unavailable', reason: 'unavailable' },
+        lastActivity: { state: 'unavailable', reason: 'unavailable' },
+      },
+    ],
+    nextPageToken: null,
+  };
+}
+
 function renderPage(path = '/super-admin/transactions/all') {
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -105,6 +171,7 @@ beforeEach(() => {
       updatedAt: null,
     },
   ]);
+  mockListRows.mockResolvedValue(listingPage());
   mockListAdminCp.mockResolvedValue({
     transactions: [],
     nextPageToken: null,
@@ -117,196 +184,138 @@ beforeEach(() => {
     transactions: [],
     nextPageToken: null,
   });
+  mockListAdminWalkIn.mockResolvedValue({
+    records: [],
+    nextPageToken: null,
+  });
 });
 
 describe('AllTransactionsPage live Firebase Super Admin', () => {
-  it('hosts three separate completed tabs — no Owner API or mock totals', async () => {
+  it('shows the all-Business overview without source tabs or a Business selector', async () => {
     renderPage();
-    await waitFor(() => {
-      expect(
-        screen.getByRole('heading', { name: 'Completed Cash Pickup' })
-      ).toBeTruthy();
-    });
+    expect(screen.getByLabelText('All Transactions source')).toBeTruthy();
     expect(
-      screen.getByRole('tab', { name: 'Completed Cash Pickup' })
-    ).toBeTruthy();
+      screen.queryByRole('tab', { name: 'Completed Cash Pickup' })
+    ).toBeNull();
     expect(
-      screen.getByRole('tab', { name: 'Completed Agent Liquidity' })
-    ).toBeTruthy();
-    expect(
-      screen.getByRole('tab', { name: 'Completed Owner Cash/Float' })
-    ).toBeTruthy();
-    expect(mockListOwnerCp).not.toHaveBeenCalled();
-    expect(mockListOwnerPeer).not.toHaveBeenCalled();
-    expect(mockListOwnerCf).not.toHaveBeenCalled();
-    expect(mockListAdminCp).not.toHaveBeenCalled();
-    expect(mockListAdminPeer).not.toHaveBeenCalled();
-    expect(mockListAdminCf).not.toHaveBeenCalled();
-    expect(screen.getByTestId('live-sa-completed-kpi-cards')).toBeTruthy();
+      screen.queryByLabelText(/Completed Cash Pickup Business selector/i)
+    ).toBeNull();
     expect(screen.getByTestId('live-sa-kpi-total').textContent).toBe('—');
     expect(screen.getByTestId('live-sa-kpi-completed').textContent).toBe('—');
     expect(screen.getByTestId('live-sa-kpi-pending').textContent).toBe('—');
     expect(screen.getByTestId('live-sa-kpi-failed').textContent).toBe('—');
     expect(screen.getByTestId('live-sa-kpi-value').textContent).toBe('—');
-    expect(screen.getByText('Total Transactions')).toBeTruthy();
-    expect(screen.getAllByText('Completed').length).toBeGreaterThan(0);
-    expect(screen.getByText('Pending or Processing')).toBeTruthy();
-    expect(screen.getByText('Failed or Cancelled')).toBeTruthy();
-    expect(screen.getByText('Total Transaction Value')).toBeTruthy();
-    expect(
-      screen.queryByText(/Sources stay separate — no cross-source grand total/i)
-    ).toBeNull();
-    expect(
-      screen.queryByText(/Demo businesses are never used/i)
-    ).toBeNull();
-    expect(
-      screen.queryByText(/frozen from the assignment snapshot/i)
-    ).toBeNull();
-    expect(screen.queryByText(/reservationFee/i)).toBeNull();
     expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
-    expect(screen.queryByText(/Total revenue/i)).toBeNull();
-    expect(screen.queryByText(/ZMW 0/i)).toBeNull();
-    expect(screen.queryByText(/^0$/)).toBeNull();
-
-    fireEvent.change(
-      screen.getByLabelText(/Completed Cash Pickup Business selector/i),
-      { target: { value: 'TB-BIZ-000001' } }
-    );
-    await waitFor(() => {
-      expect(mockListAdminCp).toHaveBeenCalledWith(
-        expect.objectContaining({ businessId: 'TB-BIZ-000001' })
-      );
-    });
+    expect(mockListRows).not.toHaveBeenCalled();
+    expect(mockListAdminCp).not.toHaveBeenCalled();
     expect(mockListOwnerCp).not.toHaveBeenCalled();
-    expect(mockListAdminPeer).not.toHaveBeenCalled();
-    expect(mockListAdminCf).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText(/from date \(Africa\/Lusaka\)/i), {
+      target: { value: '2026-08-01' },
+    });
+    fireEvent.change(screen.getByLabelText(/to date \(Africa\/Lusaka\)/i), {
+      target: { value: '2026-08-14' },
+    });
+    await waitFor(() => {
+      expect(screen.getByText('Cairo Agency')).toBeTruthy();
+    });
+    expect(mockListRows).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source: 'completedCashPickup',
+        fromDate: '2026-08-01',
+        toDate: '2026-08-14',
+      })
+    );
     expect(screen.getByTestId('live-sa-kpi-total').textContent).toBe('—');
-    expect(screen.getByTestId('live-sa-kpi-value').textContent).toBe('—');
-    expect(screen.queryByText(/No completed Cash Pickup transactions/i)).toBeTruthy();
-
-    fireEvent.click(
-      screen.getByRole('tab', { name: 'Completed Agent Liquidity' })
-    );
-    await waitFor(() => {
-      expect(
-        screen.getByRole('heading', { name: 'Completed Agent Liquidity' })
-      ).toBeTruthy();
-    });
-    expect(screen.getByTestId('live-sa-completed-kpi-cards')).toBeTruthy();
-    expect(screen.getByTestId('live-sa-kpi-pending').textContent).toBe('—');
-    expect(
-      screen.queryByText(/Sources stay separate — no cross-source grand total/i)
-    ).toBeNull();
-    expect(screen.queryByText(/receipt attestation/i)).toBeNull();
-    expect(mockListAdminPeer).not.toHaveBeenCalled();
-    fireEvent.change(
-      screen.getByLabelText(/Completed Agent Liquidity Business selector/i),
-      { target: { value: 'TB-BIZ-000001' } }
-    );
-    await waitFor(() => {
-      expect(mockListAdminPeer).toHaveBeenCalledWith(
-        expect.objectContaining({ businessId: 'TB-BIZ-000001' })
-      );
-    });
-    expect(mockListOwnerPeer).not.toHaveBeenCalled();
-
-    fireEvent.click(
-      screen.getByRole('tab', { name: 'Completed Owner Cash/Float' })
-    );
-    await waitFor(() => {
-      expect(
-        screen.getByRole('heading', { name: 'Completed Owner Cash/Float' })
-      ).toBeTruthy();
-    });
-    expect(mockListAdminCf).not.toHaveBeenCalled();
-    fireEvent.change(
-      screen.getByLabelText(/Completed Owner Cash\/Float Business selector/i),
-      { target: { value: 'TB-BIZ-000001' } }
-    );
-    await waitFor(() => {
-      expect(mockListAdminCf).toHaveBeenCalledWith(
-        expect.objectContaining({ businessId: 'TB-BIZ-000001' })
-      );
-    });
-    expect(mockListOwnerCf).not.toHaveBeenCalled();
-    expect(screen.getByTestId('live-sa-kpi-failed').textContent).toBe('—');
-    expect(screen.queryByText(/Owner fulfilment/i)).toBeNull();
-    expect(screen.queryByText(/settlement actions/i)).toBeNull();
-  });
-
-  it('keeps KPI cards unavailable after a loaded completed page', async () => {
-    mockListAdminCp.mockResolvedValue({
-      transactions: [
-        {
-          transactionId: 'cash_pickup:req-done-1',
-          requestId: 'req-done-1',
-          source: 'cash_pickup',
-          serviceType: 'cashPickup',
-          status: 'completed',
-          transactionType: 'withdrawal',
-          vendorType: 'mno',
-          vendorName: 'MTN',
-          vendorCode: 'mtn',
-          amountNgwee: 500000,
-          amount: '5000.00',
-          currency: 'ZMW',
-          completedAt: '2026-08-14T10:00:00.000Z',
-          assigned: {
-            publicAgentId: 'TB-AGT-000001',
-            agentDisplayName: 'Synth BoothAgent',
-            businessId: 'TB-BIZ-000001',
-            businessName: 'Live Agency',
-            storeId: 'TB-STR-000001',
-            storeName: 'Cairo Road',
-            boothId: 'TB-BTH-000001',
-            boothName: 'Counter 1',
-            servicePointLabel: null,
-            assignedAt: '2026-08-14T09:00:00.000Z',
-          },
-          reservationFee: '50.00',
-          agentVisibleShare: '35.00',
-        },
-      ],
-      nextPageToken: 'page-2',
-    });
-    renderPage();
-    await waitFor(() => {
-      expect(
-        screen.getByLabelText(/Completed Cash Pickup Business selector/i)
-      ).toBeTruthy();
-    });
-    fireEvent.change(
-      screen.getByLabelText(/Completed Cash Pickup Business selector/i),
-      { target: { value: 'TB-BIZ-000001' } }
-    );
-    await waitFor(() => {
-      expect(screen.getByText('req-done-1')).toBeTruthy();
-    });
-    expect(screen.getByTestId('live-sa-kpi-total').textContent).toBe('—');
-    expect(screen.getByTestId('live-sa-kpi-completed').textContent).toBe('—');
-    expect(screen.getByTestId('live-sa-kpi-value').textContent).toBe('—');
-    expect(screen.getByTestId('live-sa-kpi-total').textContent).not.toBe('1');
     expect(screen.getByTestId('live-sa-kpi-value').textContent).not.toMatch(
       /5,?000/
     );
   });
 
-  it('shows a compact empty directory state without supportive copy', async () => {
-    mockListBusinesses.mockResolvedValue([]);
-    renderPage();
+  it('opens a locked Business-scoped Cash Pickup view with the selected dates', async () => {
+    renderPage(
+      '/super-admin/transactions/all?source=cash_pickup&businessId=TB-BIZ-000001&fromDate=2026-08-01&toDate=2026-08-14'
+    );
     await waitFor(() => {
-      expect(
-        screen.getByRole('heading', { name: 'No Businesses available' })
-      ).toBeTruthy();
+      expect(mockListAdminCp).toHaveBeenCalledWith(
+        expect.objectContaining({
+          businessId: 'TB-BIZ-000001',
+          fromDate: '2026-08-01',
+          toDate: '2026-08-14',
+        })
+      );
+    });
+    expect(screen.getByText('Back to All Transactions')).toBeTruthy();
+    expect(
+      screen.queryByLabelText(/Completed Cash Pickup Business selector/i)
+    ).toBeNull();
+    expect(mockListRows).not.toHaveBeenCalled();
+    expect(screen.getByText('TB-BIZ-000001')).toBeTruthy();
+  });
+
+  it('opens a locked Walk-In view with the same type and dates', async () => {
+    renderPage(
+      '/super-admin/transactions/all?source=walk_in&businessId=TB-BIZ-000001&fromDate=2026-08-01&toDate=2026-08-14&transactionType=deposit'
+    );
+    await waitFor(() => {
+      expect(mockListAdminWalkIn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          businessId: 'TB-BIZ-000001',
+          fromDate: '2026-08-01',
+          toDate: '2026-08-14',
+          transactionType: 'deposit',
+        })
+      );
+    });
+    expect(screen.queryByLabelText(/Walk-In Business selector/i)).toBeNull();
+  });
+
+  it('opens locked Agent Liquidity and Owner Cash/Float views with the same dates and type', async () => {
+    const { unmount } = renderPage(
+      '/super-admin/transactions/all?source=peer_liquidity&businessId=TB-BIZ-000001&fromDate=2026-08-01&toDate=2026-08-14&requestType=float'
+    );
+    await waitFor(() => {
+      expect(mockListAdminPeer).toHaveBeenCalledWith(
+        expect.objectContaining({
+          businessId: 'TB-BIZ-000001',
+          fromDate: '2026-08-01',
+          toDate: '2026-08-14',
+          requestType: 'float',
+        })
+      );
     });
     expect(
-      screen.queryByText(/The Business Directory returned no Businesses/i)
+      screen.queryByLabelText(/Completed Agent Liquidity Business selector/i)
     ).toBeNull();
+    expect(screen.queryByText(/Business profile/i)).toBeNull();
+    unmount();
+
+    renderPage(
+      '/super-admin/transactions/all?source=owner_cash_float&businessId=TB-BIZ-000001&fromDate=2026-08-01&toDate=2026-08-14&requestType=cash'
+    );
+    await waitFor(() => {
+      expect(mockListAdminCf).toHaveBeenCalledWith(
+        expect.objectContaining({
+          businessId: 'TB-BIZ-000001',
+          fromDate: '2026-08-01',
+          toDate: '2026-08-14',
+          requestType: 'cash',
+        })
+      );
+    });
     expect(
-      screen.queryByText(/Choose a Business after one appears/i)
+      screen.queryByLabelText(/Completed Owner Cash\/Float Business selector/i)
     ).toBeNull();
-    expect(screen.getByTestId('live-sa-kpi-total').textContent).toBe('—');
+  });
+
+  it('keeps a Business query without valid dates on the overview instead of a profile', async () => {
+    renderPage(
+      '/super-admin/transactions/all?source=cash_pickup&businessId=TB-BIZ-000001'
+    );
+    expect(screen.getByLabelText('All Transactions source')).toBeTruthy();
+    expect(screen.queryByText('Back to All Transactions')).toBeNull();
     expect(mockListAdminCp).not.toHaveBeenCalled();
+    expect(mockListRows).not.toHaveBeenCalled();
   });
 
   it('preserves demo All Transactions for local Super Admin', async () => {
@@ -316,21 +325,12 @@ describe('AllTransactionsPage live Firebase Super Admin', () => {
     };
     renderPage();
     await waitFor(() => {
-      expect(
-        screen.queryByRole('heading', { name: 'Completed Cash Pickup' })
-      ).toBeNull();
+      expect(screen.getByText('Total Transactions')).toBeTruthy();
     });
-    expect(
-      screen.queryByRole('tab', { name: 'Completed Agent Liquidity' })
-    ).toBeNull();
-    expect(
-      screen.queryByRole('tab', { name: 'Completed Owner Cash/Float' })
-    ).toBeNull();
+    expect(screen.queryByLabelText('All Transactions source')).toBeNull();
+    expect(mockListRows).not.toHaveBeenCalled();
     expect(mockListAdminCp).not.toHaveBeenCalled();
-    expect(mockListAdminPeer).not.toHaveBeenCalled();
-    expect(mockListAdminCf).not.toHaveBeenCalled();
     expect(mockListBusinesses).not.toHaveBeenCalled();
     expect(screen.queryByTestId('live-sa-completed-kpi-cards')).toBeNull();
-    expect(screen.getByText('Total Transactions')).toBeTruthy();
   });
 });

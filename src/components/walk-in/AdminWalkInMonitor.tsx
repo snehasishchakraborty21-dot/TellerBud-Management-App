@@ -38,6 +38,8 @@ import {
   ADMIN_WALK_IN_TX_WITHDRAWAL,
   DEFAULT_ADMIN_WALK_IN_PAGE_SIZE,
 } from '../../types/adminWalkIn';
+import type { AdminLiveMonitorScope } from '../../types/adminAllTransactionsBusinessRows';
+import { buildAdminLiveMonitorDetailSearch } from '../../auth/adminAllTransactionsBusinessRows';
 
 type TypeFilter = OwnerWalkInTransactionType | 'ALL';
 
@@ -47,12 +49,16 @@ const SA_WALK_IN_BUSINESS_STORAGE_KEY = 'sa_walk_in_selected_business_id';
  * Live Firebase Super Admin Walk-In directory.
  * Requires an explicit selected businessId from listAdminBusinesses.
  */
-export const AdminWalkInMonitor: React.FC = () => {
+export const AdminWalkInMonitor: React.FC<{
+  scope?: AdminLiveMonitorScope;
+}> = ({ scope }) => {
   const navigate = useNavigate();
+  const lockBusiness = Boolean(scope?.lockBusiness && scope.businessId);
   const [businesses, setBusinesses] = useState<AdminBusinessListItem[]>([]);
   const [businessesLoading, setBusinessesLoading] = useState(true);
   const [businessesError, setBusinessesError] = useState<string | null>(null);
   const [selectedBusinessId, setSelectedBusinessId] = useState<string>(() => {
+    if (scope?.businessId) return scope.businessId;
     try {
       return sessionStorage.getItem(SA_WALK_IN_BUSINESS_STORAGE_KEY) || '';
     } catch {
@@ -60,9 +66,15 @@ export const AdminWalkInMonitor: React.FC = () => {
     }
   });
 
-  const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL');
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>(
+    scope?.transactionType === 'deposit' ||
+      scope?.transactionType === 'withdrawal' ||
+      scope?.transactionType === 'purchase'
+      ? scope.transactionType
+      : 'ALL'
+  );
+  const [fromDate, setFromDate] = useState(scope?.fromDate || '');
+  const [toDate, setToDate] = useState(scope?.toDate || '');
   const [records, setRecords] = useState<AdminWalkInRecordView[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -91,6 +103,7 @@ export const AdminWalkInMonitor: React.FC = () => {
         if (cancelled) return;
         setBusinesses(rows);
         if (
+          !lockBusiness &&
           selectedBusinessId &&
           !rows.some((b) => b.businessId === selectedBusinessId)
         ) {
@@ -229,9 +242,17 @@ export const AdminWalkInMonitor: React.FC = () => {
 
   const openDetail = (walkInId: string) => {
     if (!selectedBusinessId) return;
-    navigate(
-      `/super-admin/walk-in-transactions/${walkInId}?businessId=${encodeURIComponent(selectedBusinessId)}`
-    );
+    const query = buildAdminLiveMonitorDetailSearch({
+      businessId: selectedBusinessId,
+      sourceQuery: lockBusiness ? 'walk_in' : '',
+      fromDate,
+      toDate,
+      transactionType: typeFilter === 'ALL' ? null : typeFilter,
+    });
+    const walkInQuery = lockBusiness
+      ? query
+      : `businessId=${encodeURIComponent(selectedBusinessId)}`;
+    navigate(`/super-admin/walk-in-transactions/${walkInId}?${walkInQuery}`);
   };
 
   return (
@@ -242,12 +263,16 @@ export const AdminWalkInMonitor: React.FC = () => {
             <h1 className="text-base font-bold text-[#102025]">
               Agent-Reported Walk-In Activity
             </h1>
-            <p className="text-xs text-gray-500 mt-0.5">
-              {LIVE_ADMIN_WALK_IN_SCOPE_LABEL}. {LIVE_ADMIN_WALK_IN_STATUS_NOTE}
-            </p>
-            <p className="text-[11px] text-gray-400 mt-1">
-              {LIVE_ADMIN_WALK_IN_AMOUNT_NOTE}
-            </p>
+            {lockBusiness ? null : (
+              <>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  {LIVE_ADMIN_WALK_IN_SCOPE_LABEL}. {LIVE_ADMIN_WALK_IN_STATUS_NOTE}
+                </p>
+                <p className="text-[11px] text-gray-400 mt-1">
+                  {LIVE_ADMIN_WALK_IN_AMOUNT_NOTE}
+                </p>
+              </>
+            )}
           </div>
           <button
             type="button"
@@ -272,6 +297,14 @@ export const AdminWalkInMonitor: React.FC = () => {
             >
               Business
             </label>
+            {lockBusiness ? (
+              <div
+                id="admin-walkin-business"
+                className="w-full h-9 px-3 text-xs bg-white border border-gray-200 rounded-lg font-medium text-gray-700 flex items-center"
+              >
+                {selectedBusinessId}
+              </div>
+            ) : (
             <select
               id="admin-walkin-business"
               value={selectedBusinessId}
@@ -291,6 +324,7 @@ export const AdminWalkInMonitor: React.FC = () => {
                 </option>
               ))}
             </select>
+            )}
           </div>
           <div>
             <label
