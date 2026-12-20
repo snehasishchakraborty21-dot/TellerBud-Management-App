@@ -10,7 +10,11 @@ import {
   canListAdminAllTransactionsBusinessRows,
   mapAdminAllTxnRowsError,
 } from '../../auth/adminAllTransactionsBusinessRows';
-import { areLiveAdminAllTransactionsBusinessKpisEnabled } from '../../config/liveAdminAllTransactionsBusinessKpis';
+import {
+  areLiveAdminAllTransactionsBusinessKpiStatusCardsDisplayed,
+  areLiveAdminAllTransactionsBusinessKpisEnabled,
+} from '../../config/liveAdminAllTransactionsBusinessKpis';
+import type { AdminAllTxnKpiCountMetric } from '../../types/adminAllTransactionsBusinessKpis';
 import { useAuth } from '../../context/AuthContext';
 import { LiveSaCompletedTransactionsKpiCards, LIVE_SA_COMPLETED_KPI_UNAVAILABLE } from './LiveSaCompletedTransactionsKpiCards';
 import { getAdminAllTransactionsBusinessKpis } from '../../services/adminAllTransactionsBusinessKpisService';
@@ -58,6 +62,15 @@ const SOURCE_OPTIONS: Array<{
 
 function formatCount(metric: AdminAllTxnCountMetric): string {
   return metric.state === 'complete' ? String(metric.count) : '—';
+}
+
+function formatKpiStatusCount(metric: AdminAllTxnKpiCountMetric): string {
+  if (!areLiveAdminAllTransactionsBusinessKpiStatusCardsDisplayed()) {
+    return LIVE_SA_COMPLETED_KPI_UNAVAILABLE;
+  }
+  return metric.state === 'complete'
+    ? String(metric.count)
+    : LIVE_SA_COMPLETED_KPI_UNAVAILABLE;
 }
 
 function formatAmount(metric: AdminAllTxnAmountMetric): string {
@@ -121,6 +134,15 @@ export const LiveSaAllTransactionsOverview: React.FC<{
   );
   const [kpiAmountLabel, setKpiAmountLabel] = useState(
     adminAllTxnKpiAmountLabel(initialSource)
+  );
+  const [kpiTotalDisplay, setKpiTotalDisplay] = useState(
+    LIVE_SA_COMPLETED_KPI_UNAVAILABLE
+  );
+  const [kpiPendingDisplay, setKpiPendingDisplay] = useState(
+    LIVE_SA_COMPLETED_KPI_UNAVAILABLE
+  );
+  const [kpiFailedDisplay, setKpiFailedDisplay] = useState(
+    LIVE_SA_COMPLETED_KPI_UNAVAILABLE
   );
   const requestIdRef = useRef(0);
   const kpiRequestIdRef = useRef(0);
@@ -221,6 +243,9 @@ export const LiveSaAllTransactionsOverview: React.FC<{
     setKpiCountDisplay(LIVE_SA_COMPLETED_KPI_UNAVAILABLE);
     setKpiAmountDisplay(LIVE_SA_COMPLETED_KPI_UNAVAILABLE);
     setKpiAmountLabel(adminAllTxnKpiAmountLabel(source));
+    setKpiTotalDisplay(LIVE_SA_COMPLETED_KPI_UNAVAILABLE);
+    setKpiPendingDisplay(LIVE_SA_COMPLETED_KPI_UNAVAILABLE);
+    setKpiFailedDisplay(LIVE_SA_COMPLETED_KPI_UNAVAILABLE);
   };
 
   const loadKpis = useCallback(async () => {
@@ -255,6 +280,9 @@ export const LiveSaAllTransactionsOverview: React.FC<{
       if (requestId !== kpiRequestIdRef.current) return;
       if (sessionKeyRef.current !== sessionKey) return;
       setKpiAmountLabel(result.amountLabel);
+      setKpiTotalDisplay(formatKpiStatusCount(result.totalTransactions));
+      setKpiPendingDisplay(formatKpiStatusCount(result.pendingOrProcessing));
+      setKpiFailedDisplay(formatKpiStatusCount(result.failedOrCancelled));
       if (
         result.sourceCount.state === 'complete' &&
         result.sourceAmount.state === 'complete'
@@ -392,6 +420,9 @@ export const LiveSaAllTransactionsOverview: React.FC<{
         sourceAmountDisplay={kpiAmountDisplay}
         completedLabel={countHeader}
         amountLabel={kpiAmountLabel}
+        totalDisplay={kpiTotalDisplay}
+        pendingDisplay={kpiPendingDisplay}
+        failedDisplay={kpiFailedDisplay}
       />
       <div className="shrink-0 bg-white border border-gray-200/90 rounded-xl p-2.5 sm:p-3 shadow-2xs">
         <div className="flex flex-wrap lg:flex-nowrap items-end gap-2.5">

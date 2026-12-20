@@ -13,6 +13,7 @@ import {
 import {
   ADMIN_ALL_TXN_KPI_CP_AMOUNT_LABEL,
   ADMIN_ALL_TXN_KPI_CP_AMOUNT_NOTE,
+  ADMIN_ALL_TXN_KPI_DATE_MEANING,
   ADMIN_ALL_TXN_KPI_OWNER_AMOUNT_LABEL,
   ADMIN_ALL_TXN_KPI_OWNER_AMOUNT_NOTE,
   ADMIN_ALL_TXN_KPI_PEER_AMOUNT_LABEL,
@@ -29,6 +30,28 @@ const unavailableAmount = (reason: string) => ({
   state: 'unavailable' as const,
   reason,
 });
+const notApplicable = (reason: string) => ({
+  state: 'not_applicable' as const,
+  reason,
+});
+
+function newEnvelope(
+  source: string,
+  overrides: Record<string, unknown> = {}
+) {
+  const walkIn = source === ADMIN_ALL_TXN_SOURCE_WALK_IN;
+  return envelope(source, {
+    dateMeaning: ADMIN_ALL_TXN_KPI_DATE_MEANING,
+    totalTransactions: { state: 'complete', count: walkIn ? 4 : 6 },
+    pendingOrProcessing: walkIn
+      ? notApplicable('Walk-In records have no pending or processing status.')
+      : { state: 'complete', count: 1 },
+    failedOrCancelled: walkIn
+      ? notApplicable('Walk-In records have no failed or cancelled status.')
+      : { state: 'complete', count: 1 },
+    ...overrides,
+  });
+}
 
 function envelope(
   source: string,
@@ -352,5 +375,166 @@ describe('adminAllTransactionsBusinessKpis response validation', () => {
     );
     expect(peer.amountLabel).toBe(ADMIN_ALL_TXN_KPI_PEER_AMOUNT_LABEL);
     expect(peer.amountNote).toMatch(/not a wallet transfer/);
+  });
+});
+
+describe('adminAllTransactionsBusinessKpis new fail-closed response', () => {
+  const cashPickupExpected = {
+    source: ADMIN_ALL_TXN_SOURCE_CASH_PICKUP,
+    fromDate: '2026-08-01',
+    toDate: '2026-08-14',
+  };
+
+  it('accepts the new response, including complete zero and independent family unavailability', () => {
+    const completeZero = parseGetAdminAllTransactionsBusinessKpisResponse(
+      newEnvelope(ADMIN_ALL_TXN_SOURCE_CASH_PICKUP, {
+        eligibleBusinessCount: 0,
+        sourceCount: { state: 'complete', count: 0 },
+        sourceAmount: {
+          state: 'complete',
+          amountNgwee: 0,
+          amount: '0.00',
+          currency: 'ZMW',
+        },
+        excludedUnmappableCount: 0,
+        totalTransactions: { state: 'complete', count: 0 },
+        pendingOrProcessing: { state: 'complete', count: 0 },
+        failedOrCancelled: { state: 'complete', count: 0 },
+      }),
+      cashPickupExpected
+    );
+    expect(completeZero.dateMeaning).toBe(ADMIN_ALL_TXN_KPI_DATE_MEANING);
+    expect(completeZero.sourceCount).toEqual({ state: 'complete', count: 0 });
+    expect(completeZero.totalTransactions).toEqual({
+      state: 'complete',
+      count: 0,
+    });
+    expect(completeZero.sourceAmount).toMatchObject({ amount: '0.00' });
+
+    const pendingGap = parseGetAdminAllTransactionsBusinessKpisResponse(
+      newEnvelope(ADMIN_ALL_TXN_SOURCE_PEER_CASH_FLOAT, {
+        sourceCount: { state: 'complete', count: 0 },
+        sourceAmount: {
+          state: 'complete',
+          amountNgwee: 0,
+          amount: '0.00',
+          currency: 'ZMW',
+        },
+        pendingOrProcessing: unavailableCount('pending incomplete'),
+        failedOrCancelled: unavailableCount('failed incomplete'),
+        totalTransactions: unavailableCount('total incomplete'),
+      }),
+      {
+        source: ADMIN_ALL_TXN_SOURCE_PEER_CASH_FLOAT,
+        fromDate: '2026-08-01',
+        toDate: '2026-08-14',
+      }
+    );
+    expect(pendingGap.sourceCount).toEqual({ state: 'complete', count: 0 });
+    expect(pendingGap.pendingOrProcessing.state).toBe('unavailable');
+    expect(pendingGap.totalTransactions.state).toBe('unavailable');
+  });
+
+  it('accepts Walk-In not_applicable pending and failed cards', () => {
+    const parsed = parseGetAdminAllTransactionsBusinessKpisResponse(
+      newEnvelope(ADMIN_ALL_TXN_SOURCE_WALK_IN),
+      {
+        source: ADMIN_ALL_TXN_SOURCE_WALK_IN,
+        fromDate: '2026-08-01',
+        toDate: '2026-08-14',
+      }
+    );
+    expect(parsed.pendingOrProcessing.state).toBe('not_applicable');
+    expect(parsed.failedOrCancelled.state).toBe('not_applicable');
+    expect(parsed.totalTransactions).toEqual({ state: 'complete', count: 4 });
+  });
+
+  it('accepts a new unavailable or overflow scan without treating it as complete', () => {
+    const failClosed = parseGetAdminAllTransactionsBusinessKpisResponse(
+      newEnvelope(ADMIN_ALL_TXN_SOURCE_CASH_PICKUP, {
+        eligibleBusinessCount: null,
+        sourceCount: unavailableCount('scan incomplete'),
+        sourceAmount: unavailableAmount('scan incomplete'),
+        excludedUnmappableCount: null,
+        totalTransactions: unavailableCount('total incomplete'),
+        pendingOrProcessing: unavailableCount('pending incomplete'),
+        failedOrCancelled: unavailableCount('failed incomplete'),
+      }),
+      cashPickupExpected
+    );
+    expect(failClosed.sourceCount.state).toBe('unavailable');
+    expect(failClosed.sourceAmount.state).toBe('unavailable');
+    expect(failClosed.totalTransactions.state).toBe('unavailable');
+
+    const overflow = parseGetAdminAllTransactionsBusinessKpisResponse(
+      newEnvelope(ADMIN_ALL_TXN_SOURCE_CASH_PICKUP, {
+        eligibleBusinessCount: 3,
+        sourceCount: unavailableCount('amount overflow'),
+        sourceAmount: unavailableAmount('amount overflow'),
+        excludedUnmappableCount: 0,
+        totalTransactions: unavailableCount('total incomplete'),
+        pendingOrProcessing: { state: 'complete', count: 1 },
+        failedOrCancelled: { state: 'complete', count: 0 },
+      }),
+      cashPickupExpected
+    );
+    expect(overflow.sourceCount.state).toBe('unavailable');
+    expect(overflow.eligibleBusinessCount).toBe(3);
+    expect(overflow.excludedUnmappableCount).toBe(0);
+  });
+
+  it('rejects malformed new fields, Walk-In status mismatches, and echoed-scope errors', () => {
+    expect(() =>
+      parseGetAdminAllTransactionsBusinessKpisResponse(
+        newEnvelope(ADMIN_ALL_TXN_SOURCE_CASH_PICKUP, {
+          dateMeaning: 'completedAtIso',
+        }),
+        cashPickupExpected
+      )
+    ).toThrow(/dateMeaning/);
+    expect(() =>
+      parseGetAdminAllTransactionsBusinessKpisResponse(
+        newEnvelope(ADMIN_ALL_TXN_SOURCE_CASH_PICKUP, {
+          pendingOrProcessing: { state: 'complete', count: -1 },
+        }),
+        cashPickupExpected
+      )
+    ).toThrow(/count/);
+    expect(() =>
+      parseGetAdminAllTransactionsBusinessKpisResponse(
+        newEnvelope(ADMIN_ALL_TXN_SOURCE_WALK_IN, {
+          pendingOrProcessing: { state: 'complete', count: 0 },
+        }),
+        {
+          source: ADMIN_ALL_TXN_SOURCE_WALK_IN,
+          fromDate: '2026-08-01',
+          toDate: '2026-08-14',
+        }
+      )
+    ).toThrow(/not_applicable/);
+    expect(() =>
+      parseGetAdminAllTransactionsBusinessKpisResponse(
+        newEnvelope(ADMIN_ALL_TXN_SOURCE_CASH_PICKUP, {
+          pendingOrProcessing: notApplicable('not for cash pickup'),
+        }),
+        cashPickupExpected
+      )
+    ).toThrow(/Walk-In/);
+    expect(() =>
+      parseGetAdminAllTransactionsBusinessKpisResponse(
+        envelope(ADMIN_ALL_TXN_SOURCE_CASH_PICKUP, {
+          totalTransactions: { state: 'complete', count: 4 },
+        }),
+        cashPickupExpected
+      )
+    ).toThrow(/unavailable/);
+    expect(() =>
+      parseGetAdminAllTransactionsBusinessKpisResponse(
+        newEnvelope(ADMIN_ALL_TXN_SOURCE_CASH_PICKUP, {
+          toDate: '2026-08-15',
+        }),
+        cashPickupExpected
+      )
+    ).toThrow(/dates/);
   });
 });

@@ -19,6 +19,7 @@ import {
   ADMIN_ALL_TXN_TIME_ZONE,
 } from '../types/adminAllTransactionsBusinessRows';
 import type {
+  AdminAllTxnKpiCountMetric,
   AdminAllTxnKpisError,
   GetAdminAllTransactionsBusinessKpisInput,
   GetAdminAllTransactionsBusinessKpisResponse,
@@ -26,6 +27,7 @@ import type {
 import {
   ADMIN_ALL_TXN_KPI_CP_AMOUNT_LABEL,
   ADMIN_ALL_TXN_KPI_CP_AMOUNT_NOTE,
+  ADMIN_ALL_TXN_KPI_DATE_MEANING,
   ADMIN_ALL_TXN_KPI_OWNER_AMOUNT_LABEL,
   ADMIN_ALL_TXN_KPI_OWNER_AMOUNT_NOTE,
   ADMIN_ALL_TXN_KPI_PEER_AMOUNT_LABEL,
@@ -50,6 +52,7 @@ const RESPONSE_KEYS = new Set([
   'requestType',
   'status',
   'dateField',
+  'dateMeaning',
   'countKind',
   'amountField',
   'amountLabel',
@@ -183,6 +186,7 @@ export function buildAdminAllTransactionsBusinessKpisPayload(
 
 const COMPLETE_COUNT_KEYS = new Set(['state', 'count']);
 const UNAVAILABLE_COUNT_KEYS = new Set(['state', 'reason']);
+const NOT_APPLICABLE_COUNT_KEYS = new Set(['state', 'reason']);
 const COMPLETE_AMOUNT_KEYS = new Set([
   'state',
   'amountNgwee',
@@ -192,6 +196,17 @@ const COMPLETE_AMOUNT_KEYS = new Set([
 const UNAVAILABLE_AMOUNT_KEYS = new Set(['state', 'reason']);
 
 function parseCountMetric(value: unknown, label: string): AdminAllTxnCountMetric {
+  const metric = parseKpiCountMetric(value, label);
+  if (metric.state === 'not_applicable') {
+    throw invalid(`Invalid ${label} state.`);
+  }
+  return metric;
+}
+
+function parseKpiCountMetric(
+  value: unknown,
+  label: string
+): AdminAllTxnKpiCountMetric {
   const record = asRecord(value);
   if (!record) throw invalid(`Invalid ${label}.`);
   if (record.state === 'complete') {
@@ -211,7 +226,22 @@ function parseCountMetric(value: unknown, label: string): AdminAllTxnCountMetric
     if (!reason) throw invalid(`Invalid ${label} unavailable reason.`);
     return { state: 'unavailable', reason };
   }
+  if (record.state === 'not_applicable') {
+    rejectUnexpectedKeys(record, NOT_APPLICABLE_COUNT_KEYS, `${label} metric`);
+    const reason = asTrimmedString(record.reason);
+    if (!reason) throw invalid(`Invalid ${label} not_applicable reason.`);
+    return { state: 'not_applicable', reason };
+  }
   throw invalid(`Invalid ${label} state.`);
+}
+
+function requireUnavailableMetric(
+  metric: AdminAllTxnKpiCountMetric,
+  label: string
+): void {
+  if (metric.state !== 'unavailable') {
+    throw invalid(`${label} must remain unavailable on the deployed KPI response.`);
+  }
 }
 
 function parseAmountMetric(
@@ -325,6 +355,17 @@ export function parseGetAdminAllTransactionsBusinessKpisResponse(
   if (root.dateField !== dateField) {
     throw invalid('KPI dateField does not match the source.');
   }
+  const hasDateMeaning = Object.prototype.hasOwnProperty.call(
+    root,
+    'dateMeaning'
+  );
+  let dateMeaning: typeof ADMIN_ALL_TXN_KPI_DATE_MEANING | null = null;
+  if (hasDateMeaning) {
+    if (root.dateMeaning !== ADMIN_ALL_TXN_KPI_DATE_MEANING) {
+      throw invalid('KPI dateMeaning is invalid.');
+    }
+    dateMeaning = ADMIN_ALL_TXN_KPI_DATE_MEANING;
+  }
   const countKind =
     expected.source === ADMIN_ALL_TXN_SOURCE_WALK_IN ? 'recorded' : 'completed';
   if (root.countKind !== countKind) {
@@ -363,24 +404,38 @@ export function parseGetAdminAllTransactionsBusinessKpisResponse(
 
   const sourceCount = parseCountMetric(root.sourceCount, 'sourceCount');
   const sourceAmount = parseAmountMetric(root.sourceAmount, 'sourceAmount');
-  const totalTransactions = parseCountMetric(
+  const totalTransactions = parseKpiCountMetric(
     root.totalTransactions,
     'totalTransactions'
   );
-  const pendingOrProcessing = parseCountMetric(
+  const pendingOrProcessing = parseKpiCountMetric(
     root.pendingOrProcessing,
     'pendingOrProcessing'
   );
-  const failedOrCancelled = parseCountMetric(
+  const failedOrCancelled = parseKpiCountMetric(
     root.failedOrCancelled,
     'failedOrCancelled'
   );
-  if (
-    totalTransactions.state !== 'unavailable' ||
-    pendingOrProcessing.state !== 'unavailable' ||
-    failedOrCancelled.state !== 'unavailable'
+  if (totalTransactions.state === 'not_applicable') {
+    throw invalid('KPI totalTransactions cannot be not_applicable.');
+  }
+
+  if (dateMeaning === null) {
+    requireUnavailableMetric(totalTransactions, 'totalTransactions');
+    requireUnavailableMetric(pendingOrProcessing, 'pendingOrProcessing');
+    requireUnavailableMetric(failedOrCancelled, 'failedOrCancelled');
+  } else if (expected.source === ADMIN_ALL_TXN_SOURCE_WALK_IN) {
+    if (
+      pendingOrProcessing.state !== 'not_applicable' ||
+      failedOrCancelled.state !== 'not_applicable'
+    ) {
+      throw invalid('Walk-In pending and failed KPIs must be not_applicable.');
+    }
+  } else if (
+    pendingOrProcessing.state === 'not_applicable' ||
+    failedOrCancelled.state === 'not_applicable'
   ) {
-    throw invalid('KPI total, pending, and failed cards must remain unavailable.');
+    throw invalid('Pending and failed KPIs are not_applicable only for Walk-In.');
   }
 
   const eligibleBusinessCount = parseNullableCount(
@@ -400,11 +455,19 @@ export function parseGetAdminAllTransactionsBusinessKpisResponse(
     ) {
       throw invalid('KPI source count and amount must be complete together.');
     }
+  } else if (dateMeaning === null) {
+    if (eligibleBusinessCount !== null || excludedUnmappableCount !== null) {
+      throw invalid(
+        'Unavailable KPI scans must not report a partial directory count.'
+      );
+    }
   } else if (
-    eligibleBusinessCount !== null ||
-    excludedUnmappableCount !== null
+    excludedUnmappableCount !== null &&
+    eligibleBusinessCount === null
   ) {
-    throw invalid('Unavailable KPI scans must not report a partial directory count.');
+    throw invalid(
+      'A completed excluded count requires an eligible Business count.'
+    );
   }
 
   return {
@@ -416,6 +479,7 @@ export function parseGetAdminAllTransactionsBusinessKpisResponse(
     requestType,
     status: status as AdminAllTxnBusinessStatus | null,
     dateField,
+    dateMeaning,
     countKind,
     amountField,
     amountLabel,

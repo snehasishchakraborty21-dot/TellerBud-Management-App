@@ -1,5 +1,6 @@
 import React from 'react';
 import { CheckCircle2, Clock, Receipt, Wallet, XCircle } from 'lucide-react';
+import { areLiveAdminAllTransactionsBusinessKpiStatusCardsDisplayed } from '../../config/liveAdminAllTransactionsBusinessKpis';
 
 /** Neutral stand-in when a prototype KPI has no live aggregate contract. */
 export const LIVE_SA_COMPLETED_KPI_UNAVAILABLE = '—';
@@ -18,17 +19,27 @@ export const LiveSaCompletedTransactionsKpiCards: React.FC<{
   sourceAmountDisplay?: string;
   completedLabel?: string;
   amountLabel?: string;
+  totalDisplay?: string;
+  pendingDisplay?: string;
+  failedDisplay?: string;
 }> = ({
   sourceCountDisplay = LIVE_SA_COMPLETED_KPI_UNAVAILABLE,
   sourceAmountDisplay = LIVE_SA_COMPLETED_KPI_UNAVAILABLE,
   completedLabel = 'Completed',
   amountLabel = 'OTC principal: stored reservationAmountNgwee',
+  totalDisplay = LIVE_SA_COMPLETED_KPI_UNAVAILABLE,
+  pendingDisplay = LIVE_SA_COMPLETED_KPI_UNAVAILABLE,
+  failedDisplay = LIVE_SA_COMPLETED_KPI_UNAVAILABLE,
 }) => {
+  const showStatusCards =
+    areLiveAdminAllTransactionsBusinessKpiStatusCardsDisplayed();
   const cards = [
     {
       key: 'total',
       label: 'Total Transactions',
-      value: LIVE_SA_COMPLETED_KPI_UNAVAILABLE,
+      value: showStatusCards
+        ? totalDisplay
+        : LIVE_SA_COMPLETED_KPI_UNAVAILABLE,
       icon: Receipt,
       iconWrapClass: CARD_SHELL.iconWrapClass,
       valueClass: CARD_SHELL.valueClass,
@@ -47,7 +58,9 @@ export const LiveSaCompletedTransactionsKpiCards: React.FC<{
     {
       key: 'pending',
       label: 'Pending or Processing',
-      value: LIVE_SA_COMPLETED_KPI_UNAVAILABLE,
+      value: showStatusCards
+        ? pendingDisplay
+        : LIVE_SA_COMPLETED_KPI_UNAVAILABLE,
       icon: Clock,
       iconWrapClass:
         'w-10 h-10 rounded-lg bg-blue-50 flex items-center justify-center text-blue-600 shrink-0 border border-blue-100',
@@ -57,7 +70,9 @@ export const LiveSaCompletedTransactionsKpiCards: React.FC<{
     {
       key: 'failed',
       label: 'Failed or Cancelled',
-      value: LIVE_SA_COMPLETED_KPI_UNAVAILABLE,
+      value: showStatusCards
+        ? failedDisplay
+        : LIVE_SA_COMPLETED_KPI_UNAVAILABLE,
       icon: XCircle,
       iconWrapClass:
         'w-10 h-10 rounded-lg bg-rose-50 flex items-center justify-center text-rose-600 shrink-0 border border-rose-100',

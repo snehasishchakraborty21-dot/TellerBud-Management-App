@@ -15,6 +15,13 @@ export const MAX_ADMIN_ALL_TXN_KPI_SCAN_DOCUMENTS_PER_BUSINESS = 500;
 export const MAX_ADMIN_ALL_TXN_KPI_MATCHING_DOCUMENTS = 2000;
 export const MAX_ADMIN_ALL_TXN_KPI_REQUEST_DOCUMENTS = 2500;
 export const ADMIN_ALL_TXN_KPI_SCAN_DEADLINE_MS = 45000;
+export const ADMIN_ALL_TXN_KPI_DATE_MEANING =
+  'currentStatusEnteredDuringWindow' as const;
+
+export type AdminAllTxnKpiCountMetric =
+  | { state: 'complete'; count: number }
+  | { state: 'unavailable'; reason: string }
+  | { state: 'not_applicable'; reason: string };
 
 export const ADMIN_ALL_TXN_KPI_CP_AMOUNT_LABEL =
   'OTC principal: stored reservationAmountNgwee';
@@ -64,6 +71,7 @@ export interface GetAdminAllTransactionsBusinessKpisResponse {
   requestType: AdminAllTxnRequestType | null;
   status: AdminAllTxnBusinessStatus | null;
   dateField: 'completedAtIso' | 'recordedAtIso';
+  dateMeaning: typeof ADMIN_ALL_TXN_KPI_DATE_MEANING | null;
   countKind: 'completed' | 'recorded';
   amountField: 'reservationAmountNgwee' | 'amountNgwee';
   amountLabel: string;
@@ -78,9 +86,9 @@ export interface GetAdminAllTransactionsBusinessKpisResponse {
   sourceCount: AdminAllTxnCountMetric;
   sourceAmount: AdminAllTxnAmountMetric;
   excludedUnmappableCount: number | null;
-  totalTransactions: AdminAllTxnCountMetric;
-  pendingOrProcessing: AdminAllTxnCountMetric;
-  failedOrCancelled: AdminAllTxnCountMetric;
+  totalTransactions: AdminAllTxnKpiCountMetric;
+  pendingOrProcessing: AdminAllTxnKpiCountMetric;
+  failedOrCancelled: AdminAllTxnKpiCountMetric;
 }
 
 export type AdminAllTxnKpisError = AdminAllTxnRowsError;

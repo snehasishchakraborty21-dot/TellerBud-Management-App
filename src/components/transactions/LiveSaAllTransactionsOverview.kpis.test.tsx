@@ -358,6 +358,32 @@ describe('LiveSaAllTransactionsOverview KPIs', () => {
       expect(screen.getByTestId('live-sa-kpi-completed').textContent).toBe('0');
     });
     expect(screen.getByTestId('live-sa-kpi-value').textContent).toBe('ZMW 0.00');
+    expect(screen.getByTestId('live-sa-kpi-total').textContent).toBe('—');
+    expect(screen.getByTestId('live-sa-kpi-pending').textContent).toBe('—');
+    expect(screen.getByTestId('live-sa-kpi-failed').textContent).toBe('—');
+  });
+
+  it('keeps Total, Pending, and Failed dashed when a new complete response is supplied', async () => {
+    mockKpis.mockResolvedValue(
+      kpiResponse(ADMIN_ALL_TXN_SOURCE_CASH_PICKUP, {
+        dateMeaning: 'currentStatusEnteredDuringWindow',
+        totalTransactions: { state: 'complete', count: 9 },
+        pendingOrProcessing: { state: 'complete', count: 2 },
+        failedOrCancelled: { state: 'complete', count: 1 },
+      })
+    );
+    renderOverview();
+    await setDates();
+    await waitFor(() => {
+      expect(screen.getByTestId('live-sa-kpi-completed').textContent).toBe('7');
+    });
+    expect(screen.getByTestId('live-sa-kpi-value').textContent).toBe(
+      'ZMW 2,500.00'
+    );
+    expect(screen.getByTestId('live-sa-kpi-total').textContent).toBe('—');
+    expect(screen.getByTestId('live-sa-kpi-pending').textContent).toBe('—');
+    expect(screen.getByTestId('live-sa-kpi-failed').textContent).toBe('—');
+    expect(screen.queryByText('9')).toBeNull();
   });
 
   it('labels Walk-In as Recorded and uses source-specific Cash/Float amount labels', async () => {
