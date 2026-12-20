@@ -10,7 +10,14 @@ import {
 
 export const TODAY_DATE = '22-09-2026';
 
-export const MOCK_ATTENDANCE_RECORDS: AttendanceRecord[] = [
+/**
+ * Production bundles keep empty Attendance and End-of-Day seeds. Development
+ * and Vitest keep the local demo rows. Live Firebase pages use live shift
+ * contracts and never substitute these records.
+ */
+export const MOCK_ATTENDANCE_RECORDS: AttendanceRecord[] = import.meta.env.PROD
+  ? []
+  : [
   // Today's records (22-09-2026) - Lusaka Central Express Agency
   {
     id: 'ATT-20260922-1024',
@@ -701,7 +708,9 @@ export const MOCK_ATTENDANCE_RECORDS: AttendanceRecord[] = [
   },
 ];
 
-export const MOCK_EOD_RECORDS: EndOfDayRecord[] = [
+export const MOCK_EOD_RECORDS: EndOfDayRecord[] = import.meta.env.PROD
+  ? []
+  : [
   // Today's records (22-09-2026) - Lusaka Central Express Agency
   {
     id: 'EOD-20260922-1024',

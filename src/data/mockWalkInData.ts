@@ -1,6 +1,13 @@
 import { WalkInTransaction, WalkInStatusSummary } from '../types/admin';
 
-export const MOCK_WALK_IN_TRANSACTIONS: WalkInTransaction[] = [
+/**
+ * Production bundles keep an empty Walk-In seed. Development and Vitest keep
+ * the local demo rows. Live Firebase pages use live Walk-In contracts and
+ * never substitute these records.
+ */
+export const MOCK_WALK_IN_TRANSACTIONS: WalkInTransaction[] = import.meta.env.PROD
+  ? []
+  : [
   {
     id: 'WLK-001',
     reference: 'TB-WLK-3301',

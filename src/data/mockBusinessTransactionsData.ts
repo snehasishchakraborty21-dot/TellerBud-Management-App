@@ -20,7 +20,14 @@ export const CATEGORY_TYPE_MAPPING: Record<BusinessTransactionCategory, string[]
   'Charge or Commission': ['TellerBud Charge', 'Commission'],
 };
 
-const RAW_BUSINESS_TRANSACTIONS: BusinessTransactionRecord[] = [
+/**
+ * Production bundles keep an empty Business-transaction seed. Development and
+ * Vitest keep the local demo rows. Live Firebase pages use live transaction
+ * contracts and never substitute these records.
+ */
+const RAW_BUSINESS_TRANSACTIONS: BusinessTransactionRecord[] = import.meta.env.PROD
+  ? []
+  : [
   // =========================================================================
   // 1. WALK-IN TRANSACTIONS (10 records)
   // =========================================================================
@@ -969,7 +976,9 @@ const RAW_BUSINESS_TRANSACTIONS: BusinessTransactionRecord[] = [
   },
 ];
 
-export const MOCK_BUSINESS_TRANSACTIONS: BusinessTransactionRecord[] = RAW_BUSINESS_TRANSACTIONS.map((tx) => {
+export const MOCK_BUSINESS_TRANSACTIONS: BusinessTransactionRecord[] = import.meta.env.PROD
+  ? []
+  : RAW_BUSINESS_TRANSACTIONS.map((tx) => {
   const cleanId = tx.reference || tx.id.replace(/^TX-/, 'TB-');
   const cleanRef = tx.reference.replace(/^TX-/, 'TB-');
   
