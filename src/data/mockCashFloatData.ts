@@ -6,7 +6,14 @@ import {
   CashFloatSortDirection,
 } from '../types/admin';
 
-export const MOCK_CASH_FLOAT_REQUESTS: CashFloatRequest[] = [
+/**
+ * Production bundles keep an empty Cash/Float seed. Development and Vitest
+ * keep the local demo requests. Live Firebase pages use live cash-float
+ * contracts and never substitute these records.
+ */
+export const MOCK_CASH_FLOAT_REQUESTS: CashFloatRequest[] = import.meta.env.PROD
+  ? []
+  : [
   {
     id: 'CFR-001',
     reference: 'TB-CFR-5001',

@@ -16,7 +16,9 @@ export const DESIGN_SAMPLE_BIZ_CONFIG: Array<{
   noAgent: number;
   expired: number;
   cancelled: number;
-}> = [
+}> = import.meta.env.PROD
+  ? []
+  : [
   {
     businessId: 'TB-BIZ-000001',
     businessName: 'Lusaka Central Express Agency',
@@ -115,7 +117,9 @@ export const DESIGN_SAMPLE_BIZ_CONFIG: Array<{
   },
 ];
 
-const AGENT_NAMES = [
+const AGENT_NAMES = import.meta.env.PROD
+  ? []
+  : [
   'Natasha Zulu',
   'Kelvin Phiri',
   'Brian Lungu',
@@ -250,16 +254,18 @@ function generateDateRecords(dateIso: string, isDesignTarget = false): AgentToAg
 }
 
 // Generate full seed dataset for 2026-10-06 (design target) and historical dates
-export const MOCK_AGENT_LIQUIDITY_REQUESTS: AgentToAgentRequest[] = [
-  ...generateDateRecords('2026-10-06', true), // Exact 71 records matching requirement specifications
-  ...generateDateRecords('2026-10-05', false),
-  ...generateDateRecords('2026-10-04', false),
-  ...generateDateRecords('2026-10-03', false),
-  ...generateDateRecords('2026-10-02', false),
-  ...generateDateRecords('2026-10-01', false),
-  ...generateDateRecords('2026-09-30', false),
-  ...generateDateRecords('2026-09-29', false),
-];
+export const MOCK_AGENT_LIQUIDITY_REQUESTS: AgentToAgentRequest[] = import.meta.env.PROD
+  ? []
+  : [
+      ...generateDateRecords('2026-10-06', true), // Exact 71 records matching requirement specifications
+      ...generateDateRecords('2026-10-05', false),
+      ...generateDateRecords('2026-10-04', false),
+      ...generateDateRecords('2026-10-03', false),
+      ...generateDateRecords('2026-10-02', false),
+      ...generateDateRecords('2026-10-01', false),
+      ...generateDateRecords('2026-09-30', false),
+      ...generateDateRecords('2026-09-29', false),
+    ];
 
 /**
  * Derives status summary across Agent-to-Agent requests.

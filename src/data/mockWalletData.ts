@@ -5,7 +5,14 @@ import {
   GlobalWalletLedgerRecord,
 } from '../types/admin';
 
-export const MOCK_BUSINESS_WALLET: BusinessWallet = {
+/**
+ * Production bundles keep the Global Wallet seed unavailable (`null`), never
+ * a numeric zero balance. Development and Vitest keep the demo wallet.
+ * Live Firebase reads already return null rather than this seed.
+ */
+export const MOCK_BUSINESS_WALLET: BusinessWallet | null = import.meta.env.PROD
+  ? null
+  : {
   businessId: 'BIZ-LUS-001',
   businessName: 'Lusaka Central Express Agency',
   currentBalance: 164350.0,
@@ -32,7 +39,9 @@ export const MOCK_BUSINESS_WALLET: BusinessWallet = {
  *
  * Opening historical balance: ZMW 107,052.00
  */
-export const MOCK_GLOBAL_WALLET_ACTIVITIES: GlobalWalletActivity[] = [
+export const MOCK_GLOBAL_WALLET_ACTIVITIES: GlobalWalletActivity[] = import.meta.env.PROD
+  ? []
+  : [
   {
     id: 'GWA-001',
     reference: 'TB-FND-8091',
@@ -604,7 +613,9 @@ const getLedgerLifecycleHistory = (act: GlobalWalletActivity): Array<{
  * Shared Global Wallet Ledger Records
  * Exactly matched to the 9 canonical records and calculations
  */
-export const MOCK_GLOBAL_WALLET_LEDGER_RECORDS: GlobalWalletLedgerRecord[] = MOCK_GLOBAL_WALLET_ACTIVITIES.map((act) => {
+export const MOCK_GLOBAL_WALLET_LEDGER_RECORDS: GlobalWalletLedgerRecord[] = import.meta.env.PROD
+  ? []
+  : MOCK_GLOBAL_WALLET_ACTIVITIES.map((act) => {
   const isCredit = act.credit !== null && act.credit > 0;
   const numSuffix = act.reference.split('-')[2] || '0000';
   const ledgerReference = `BWL-${numSuffix}`;
@@ -660,7 +671,9 @@ export const MOCK_GLOBAL_WALLET_LEDGER_RECORDS: GlobalWalletLedgerRecord[] = MOC
   };
 });
 
-export const MOCK_BUSINESS_WALLET_LEDGER: BusinessWalletLedgerEntry[] = MOCK_GLOBAL_WALLET_LEDGER_RECORDS.map((rec) => ({
+export const MOCK_BUSINESS_WALLET_LEDGER: BusinessWalletLedgerEntry[] = import.meta.env.PROD
+  ? []
+  : MOCK_GLOBAL_WALLET_LEDGER_RECORDS.map((rec) => ({
   id: rec.id,
   reference: rec.reference,
   timestamp: rec.dateTime,

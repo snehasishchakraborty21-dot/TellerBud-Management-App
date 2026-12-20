@@ -2032,7 +2032,9 @@ class MockAdminService implements IAdminService {
     return { success: true, profile: { ...updatedProfile } };
   }
 
-  private businessWallet: BusinessWallet = { ...MOCK_BUSINESS_WALLET };
+  private businessWallet: BusinessWallet | null = MOCK_BUSINESS_WALLET
+    ? { ...MOCK_BUSINESS_WALLET }
+    : null;
   private globalWalletActivities: GlobalWalletActivity[] = [...MOCK_GLOBAL_WALLET_ACTIVITIES];
   private globalWalletLedger: GlobalWalletLedgerRecord[] = [...MOCK_GLOBAL_WALLET_LEDGER_RECORDS];
 
@@ -2043,7 +2045,7 @@ class MockAdminService implements IAdminService {
     if (refuseLiveFirebaseMockBusinessWalletRead(session)) {
       return null;
     }
-    return { ...this.businessWallet };
+    return this.businessWallet ? { ...this.businessWallet } : null;
   }
 
   async getBusinessWalletLedger(
@@ -2130,11 +2132,16 @@ class MockAdminService implements IAdminService {
     const liveBlock = refuseLiveFirebaseMockFinancialMutation(params.session);
     if (liveBlock) return liveBlock;
 
+    const wallet = this.businessWallet;
+    if (!wallet) {
+      return { success: false, error: 'Mock Global Wallet seed is unavailable.' };
+    }
+
     if (params.amount <= 0) {
       return { success: false, error: 'Amount must be greater than zero.' };
     }
 
-    const currentBal = this.businessWallet.currentBalance;
+    const currentBal = wallet.currentBalance;
     const nowStr = 'Today, ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
     const todayYMD = new Date().toISOString().split('T')[0];
     const actor = 'Chileshe Mwamba — Business Owner';
@@ -2201,27 +2208,33 @@ class MockAdminService implements IAdminService {
     const liveBlock = refuseLiveFirebaseMockFinancialMutation(session);
     if (liveBlock) return liveBlock;
 
+    const wallet = this.businessWallet;
+    if (!wallet) {
+      return { success: false, error: 'Mock Global Wallet seed is unavailable.' };
+    }
+
     const activity = this.globalWalletActivities.find((a) => a.reference === reference);
     if (!activity) {
       return { success: false, error: 'Activity record not found.' };
     }
     if (activity.status === 'Completed') {
-      return { success: true, wallet: this.businessWallet, activity };
+      return { success: true, wallet: { ...wallet }, activity };
     }
 
-    const previousBalance = this.businessWallet.currentBalance;
+    const previousBalance = wallet.currentBalance;
     const newBalance = previousBalance + (activity.credit || 0);
     const nowStr = 'Today, ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
     const todayYMD = new Date().toISOString().split('T')[0];
 
     // Credit the Available Balance exactly once
-    this.businessWallet = {
-      ...this.businessWallet,
+    const creditedWallet: BusinessWallet = {
+      ...wallet,
       currentBalance: newBalance,
       availableBalance: newBalance,
       totalBalance: newBalance,
       lastUpdated: 'Just now',
     };
+    this.businessWallet = creditedWallet;
 
     activity.status = 'Completed';
     activity.balanceBefore = previousBalance;
@@ -2272,8 +2285,8 @@ class MockAdminService implements IAdminService {
       status: 'Posted',
       description: activity.description,
       relatedReference: activity.reference,
-      businessName: this.businessWallet.businessName,
-      businessId: this.businessWallet.businessId,
+      businessName: creditedWallet.businessName,
+      businessId: creditedWallet.businessId,
       lifecycleHistory: [
         {
           step: 'Funding Confirmed',
@@ -2302,7 +2315,7 @@ class MockAdminService implements IAdminService {
     this.globalWalletLedger.unshift(newLedgerEntry);
     this.notifyListeners();
 
-    return { success: true, wallet: { ...this.businessWallet }, activity: { ...activity } };
+    return { success: true, wallet: { ...creditedWallet }, activity: { ...activity } };
   }
 
   async addFundsToGlobalWallet(params: {
@@ -2340,15 +2353,20 @@ class MockAdminService implements IAdminService {
     const liveBlock = refuseLiveFirebaseMockFinancialMutation(params.session);
     if (liveBlock) return liveBlock;
 
+    const wallet = this.businessWallet;
+    if (!wallet) {
+      return { success: false, error: 'Mock Global Wallet seed is unavailable.' };
+    }
+
     if (params.amount <= 0) {
       return { success: false, error: 'Amount must be greater than zero.' };
     }
 
-    if (params.amount > this.businessWallet.currentBalance) {
+    if (params.amount > wallet.currentBalance) {
       return { success: false, error: 'Requested amount exceeds Available Balance.' };
     }
 
-    const currentBal = this.businessWallet.currentBalance;
+    const currentBal = wallet.currentBalance;
     const nowStr = 'Today, ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
     const todayYMD = new Date().toISOString().split('T')[0];
     const actor = 'Chileshe Mwamba — Business Owner';
@@ -2424,27 +2442,33 @@ class MockAdminService implements IAdminService {
     const liveBlock = refuseLiveFirebaseMockFinancialMutation(session);
     if (liveBlock) return liveBlock;
 
+    const wallet = this.businessWallet;
+    if (!wallet) {
+      return { success: false, error: 'Mock Global Wallet seed is unavailable.' };
+    }
+
     const activity = this.globalWalletActivities.find((a) => a.reference === reference);
     if (!activity) {
       return { success: false, error: 'Withdrawal record not found.' };
     }
     if (activity.status === 'Completed') {
-      return { success: true, wallet: this.businessWallet, activity };
+      return { success: true, wallet: { ...wallet }, activity };
     }
 
-    const previousBalance = this.businessWallet.currentBalance;
+    const previousBalance = wallet.currentBalance;
     const newBalance = previousBalance - (activity.debit || 0);
     const nowStr = 'Today, ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
     const todayYMD = new Date().toISOString().split('T')[0];
 
     // Debit the Global Wallet exactly once only after TellerBud Admin marks as Paid
-    this.businessWallet = {
-      ...this.businessWallet,
+    const debitedWallet: BusinessWallet = {
+      ...wallet,
       currentBalance: newBalance,
       availableBalance: newBalance,
       totalBalance: newBalance,
       lastUpdated: 'Just now',
     };
+    this.businessWallet = debitedWallet;
 
     activity.status = 'Completed';
     activity.balanceBefore = previousBalance;
@@ -2495,8 +2519,8 @@ class MockAdminService implements IAdminService {
       status: 'Posted',
       description: activity.description,
       relatedReference: activity.reference,
-      businessName: this.businessWallet.businessName,
-      businessId: this.businessWallet.businessId,
+      businessName: debitedWallet.businessName,
+      businessId: debitedWallet.businessId,
       lifecycleHistory: [
         {
           step: 'Withdrawal Requested',
@@ -2543,7 +2567,7 @@ class MockAdminService implements IAdminService {
 
     this.notifyListeners();
 
-    return { success: true, wallet: { ...this.businessWallet }, activity: { ...activity } };
+    return { success: true, wallet: { ...debitedWallet }, activity: { ...activity } };
   }
 
   async requestGlobalWalletWithdrawal(params: {
@@ -2759,7 +2783,27 @@ class MockAdminService implements IAdminService {
     const totalCharges = completedCharges.reduce((sum, r) => sum + r.amount, 0);
     const totalCommissions = completedCommissions.reduce((sum, r) => sum + r.amount, 0);
     const netWalletImpact = totalCommissions - totalCharges;
-    const currentWalletBalance = MOCK_BUSINESS_WALLET.currentBalance; // Must match Global Wallet / Ledger
+    const demoWallet = this.businessWallet;
+    if (!demoWallet) {
+      return {
+        items: [],
+        total: 0,
+        summary: {
+          totalCharges: 0,
+          totalCommissions: 0,
+          netWalletImpact: 0,
+          currentWalletBalance: 0,
+        },
+        tabCounts: {
+          all: 0,
+          charges: 0,
+          commissions: 0,
+          pending: 0,
+          completed: 0,
+        },
+      };
+    }
+    const currentWalletBalance = demoWallet.currentBalance; // Must match Global Wallet / Ledger
 
     const summary: ChargeCommissionSummary = {
       totalCharges,

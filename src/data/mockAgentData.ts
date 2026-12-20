@@ -1,6 +1,13 @@
 import { AgentRecord, AgentStatusSummary, AgentSortField, AgentSortDirection } from '../types/admin';
 
-export const MOCK_AGENTS: AgentRecord[] = [
+/**
+ * Production bundles keep an empty Agents seed. Development and Vitest keep
+ * the local demo roster. Live Firebase pages use live agent contracts and
+ * never substitute these records.
+ */
+export const MOCK_AGENTS: AgentRecord[] = import.meta.env.PROD
+  ? []
+  : [
   // =========================================================================
   // Lusaka Central Express Agency (BIZ-LUS-001) - 8 Agents
   // Breakdown:
