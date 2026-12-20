@@ -12,11 +12,16 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { AdminAllTransactionsBusinessRow } from '../../types/adminAllTransactionsBusinessRows';
 
 const mockListRows = vi.fn();
+const mockKpis = vi.fn();
 const mockDownload = vi.fn();
 
 vi.mock('../../services/adminAllTransactionsBusinessRowsService', () => ({
   listAdminAllTransactionsBusinessRowsPage: (...args: unknown[]) =>
     mockListRows(...args),
+}));
+
+vi.mock('../../services/adminAllTransactionsBusinessKpisService', () => ({
+  getAdminAllTransactionsBusinessKpis: (...args: unknown[]) => mockKpis(...args),
 }));
 
 vi.mock('../../context/AuthContext', () => ({
@@ -47,6 +52,10 @@ import {
   ADMIN_ALL_TXN_SOURCE_PEER_CASH_FLOAT,
   ADMIN_ALL_TXN_SOURCE_WALK_IN,
 } from '../../types/adminAllTransactionsBusinessRows';
+import {
+  ADMIN_ALL_TXN_KPI_CP_AMOUNT_LABEL,
+  ADMIN_ALL_TXN_KPI_CP_AMOUNT_NOTE,
+} from '../../types/adminAllTransactionsBusinessKpis';
 
 const unavailableCount = (reason = 'unavailable') => ({
   state: 'unavailable' as const,
@@ -161,6 +170,33 @@ afterEach(() => {
 
 beforeEach(() => {
   mockListRows.mockResolvedValue(page([row()]));
+  mockKpis.mockResolvedValue({
+    source: ADMIN_ALL_TXN_SOURCE_CASH_PICKUP,
+    fromDate: '2026-08-01',
+    toDate: '2026-08-14',
+    timeZone: 'Africa/Lusaka',
+    transactionType: null,
+    requestType: null,
+    status: null,
+    dateField: 'completedAtIso',
+    countKind: 'completed',
+    amountField: 'reservationAmountNgwee',
+    amountLabel: ADMIN_ALL_TXN_KPI_CP_AMOUNT_LABEL,
+    amountNote: ADMIN_ALL_TXN_KPI_CP_AMOUNT_NOTE,
+    directoryOrder: 'activatedAtIsoDescBusinessIdDesc',
+    scanDirectoryDocumentLimit: 500,
+    scanMatchingDocumentLimit: 2000,
+    scanDocumentLimitPerBusiness: 500,
+    scanRequestDocumentLimit: 2500,
+    scanDeadlineMs: 45000,
+    eligibleBusinessCount: null,
+    sourceCount: unavailableCount('unavailable'),
+    sourceAmount: unavailableAmount('unavailable'),
+    excludedUnmappableCount: null,
+    totalTransactions: unavailableCount('unavailable'),
+    pendingOrProcessing: unavailableCount('unavailable'),
+    failedOrCancelled: unavailableCount('unavailable'),
+  });
 });
 
 describe('LiveSaAllTransactionsOverview', () => {
@@ -261,7 +297,7 @@ describe('LiveSaAllTransactionsOverview', () => {
         })
       );
     });
-    expect(screen.getByText('Recorded')).toBeTruthy();
+    expect(screen.getAllByText('Recorded').length).toBeGreaterThan(0);
 
     fireEvent.change(screen.getByLabelText('All Transactions source'), {
       target: { value: ADMIN_ALL_TXN_SOURCE_PEER_CASH_FLOAT },

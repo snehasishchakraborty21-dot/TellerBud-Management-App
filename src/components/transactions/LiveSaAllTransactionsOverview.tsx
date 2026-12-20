@@ -2,17 +2,25 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronDown, ChevronLeft, ChevronRight, Download, Eye, RefreshCw } from 'lucide-react';
 import {
+  adminAllTxnKpiAmountLabel,
+  canGetAdminAllTransactionsBusinessKpis,
+} from '../../auth/adminAllTransactionsBusinessKpis';
+import {
   buildAdminAllTransactionsSearch,
   canListAdminAllTransactionsBusinessRows,
   mapAdminAllTxnRowsError,
 } from '../../auth/adminAllTransactionsBusinessRows';
+import { areLiveAdminAllTransactionsBusinessKpisEnabled } from '../../config/liveAdminAllTransactionsBusinessKpis';
 import { useAuth } from '../../context/AuthContext';
-import { LiveSaCompletedTransactionsKpiCards } from './LiveSaCompletedTransactionsKpiCards';
+import { LiveSaCompletedTransactionsKpiCards, LIVE_SA_COMPLETED_KPI_UNAVAILABLE } from './LiveSaCompletedTransactionsKpiCards';
+import { getAdminAllTransactionsBusinessKpis } from '../../services/adminAllTransactionsBusinessKpisService';
 import { listAdminAllTransactionsBusinessRowsPage } from '../../services/adminAllTransactionsBusinessRowsService';
 import type {
   AdminAllTransactionsBusinessRow,
   AdminAllTransactionsSource,
+  AdminAllTxnAmountMetric,
   AdminAllTxnBusinessStatus,
+  AdminAllTxnCountMetric,
   AdminAllTxnRequestType,
   AdminAllTxnWalkInType,
 } from '../../types/adminAllTransactionsBusinessRows';
@@ -48,13 +56,11 @@ const SOURCE_OPTIONS: Array<{
   },
 ];
 
-function formatCount(metric: AdminAllTransactionsBusinessRow['sourceCount']): string {
+function formatCount(metric: AdminAllTxnCountMetric): string {
   return metric.state === 'complete' ? String(metric.count) : '—';
 }
 
-function formatAmount(
-  metric: AdminAllTransactionsBusinessRow['sourceAmount']
-): string {
+function formatAmount(metric: AdminAllTxnAmountMetric): string {
   if (metric.state !== 'complete') return '—';
   return `ZMW ${Number(metric.amount).toLocaleString('en-US', {
     minimumFractionDigits: 2,
@@ -107,7 +113,17 @@ export const LiveSaAllTransactionsOverview: React.FC<{
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [kpiCountDisplay, setKpiCountDisplay] = useState(
+    LIVE_SA_COMPLETED_KPI_UNAVAILABLE
+  );
+  const [kpiAmountDisplay, setKpiAmountDisplay] = useState(
+    LIVE_SA_COMPLETED_KPI_UNAVAILABLE
+  );
+  const [kpiAmountLabel, setKpiAmountLabel] = useState(
+    adminAllTxnKpiAmountLabel(initialSource)
+  );
   const requestIdRef = useRef(0);
+  const kpiRequestIdRef = useRef(0);
   const exportInFlightRef = useRef(false);
   const filtersRef = useRef({
     source,
@@ -126,9 +142,10 @@ export const LiveSaAllTransactionsOverview: React.FC<{
     requestType,
     status,
   };
-  sessionKeyRef.current = currentUser
+  const sessionKey = currentUser
     ? `${currentUser.uid}|${currentUser.role}|${currentUser.authSource || ''}`
     : '';
+  sessionKeyRef.current = sessionKey;
 
   const datesReady = canListAdminAllTransactionsBusinessRows({
     fromDate,
@@ -199,6 +216,73 @@ export const LiveSaAllTransactionsOverview: React.FC<{
     resetPagination();
     void loadPage({ pageToken: null, pageIndex: 0 });
   }, [loadPage]);
+
+  const resetKpis = () => {
+    setKpiCountDisplay(LIVE_SA_COMPLETED_KPI_UNAVAILABLE);
+    setKpiAmountDisplay(LIVE_SA_COMPLETED_KPI_UNAVAILABLE);
+    setKpiAmountLabel(adminAllTxnKpiAmountLabel(source));
+  };
+
+  const loadKpis = useCallback(async () => {
+    if (
+      !areLiveAdminAllTransactionsBusinessKpisEnabled() ||
+      !canGetAdminAllTransactionsBusinessKpis({ fromDate, toDate })
+    ) {
+      kpiRequestIdRef.current += 1;
+      resetKpis();
+      return;
+    }
+    const requestId = ++kpiRequestIdRef.current;
+    const sessionKey = sessionKeyRef.current;
+    resetKpis();
+    try {
+      const result = await getAdminAllTransactionsBusinessKpis({
+        source,
+        fromDate,
+        toDate,
+        transactionType:
+          source === ADMIN_ALL_TXN_SOURCE_WALK_IN && transactionType !== 'ALL'
+            ? transactionType
+            : null,
+        requestType:
+          (source === ADMIN_ALL_TXN_SOURCE_PEER_CASH_FLOAT ||
+            source === ADMIN_ALL_TXN_SOURCE_OWNER_CASH_FLOAT) &&
+          requestType !== 'ALL'
+            ? requestType
+            : null,
+        status: status === 'ALL' ? null : status,
+      });
+      if (requestId !== kpiRequestIdRef.current) return;
+      if (sessionKeyRef.current !== sessionKey) return;
+      setKpiAmountLabel(result.amountLabel);
+      if (
+        result.sourceCount.state === 'complete' &&
+        result.sourceAmount.state === 'complete'
+      ) {
+        setKpiCountDisplay(formatCount(result.sourceCount));
+        setKpiAmountDisplay(formatAmount(result.sourceAmount));
+        return;
+      }
+      setKpiCountDisplay(LIVE_SA_COMPLETED_KPI_UNAVAILABLE);
+      setKpiAmountDisplay(LIVE_SA_COMPLETED_KPI_UNAVAILABLE);
+    } catch {
+      if (requestId !== kpiRequestIdRef.current) return;
+      if (sessionKeyRef.current !== sessionKey) return;
+      resetKpis();
+    }
+  }, [
+    source,
+    fromDate,
+    toDate,
+    transactionType,
+    requestType,
+    status,
+    sessionKey,
+  ]);
+
+  useEffect(() => {
+    void loadKpis();
+  }, [loadKpis]);
 
   const countHeader =
     source === ADMIN_ALL_TXN_SOURCE_WALK_IN ? 'Recorded' : 'Completed';
@@ -303,7 +387,12 @@ export const LiveSaAllTransactionsOverview: React.FC<{
 
   return (
     <div className="h-full flex flex-col min-h-0 md:overflow-hidden overflow-y-auto p-3 sm:p-4 lg:p-5 gap-3 sm:gap-4 max-w-[1720px] w-full mx-auto">
-      <LiveSaCompletedTransactionsKpiCards />
+      <LiveSaCompletedTransactionsKpiCards
+        sourceCountDisplay={kpiCountDisplay}
+        sourceAmountDisplay={kpiAmountDisplay}
+        completedLabel={countHeader}
+        amountLabel={kpiAmountLabel}
+      />
       <div className="shrink-0 bg-white border border-gray-200/90 rounded-xl p-2.5 sm:p-3 shadow-2xs">
         <div className="flex flex-wrap lg:flex-nowrap items-end gap-2.5">
           <div className="min-w-[220px] flex-1">
@@ -437,6 +526,7 @@ export const LiveSaAllTransactionsOverview: React.FC<{
             onClick={() => {
               resetPagination();
               void loadPage({ pageToken: null, pageIndex: 0 });
+              void loadKpis();
             }}
             disabled={!datesReady || isLoading}
             className="inline-flex items-center gap-1 h-9 px-3 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg cursor-pointer disabled:opacity-60 ml-auto"

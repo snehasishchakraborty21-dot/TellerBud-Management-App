@@ -11,6 +11,7 @@ import {
 import { MemoryRouter } from 'react-router-dom';
 
 const mockListRows = vi.fn();
+const mockKpis = vi.fn();
 const mockListAdminCp = vi.fn();
 const mockListAdminPeer = vi.fn();
 const mockListAdminCf = vi.fn();
@@ -23,6 +24,10 @@ const mockListBusinesses = vi.fn();
 vi.mock('../services/adminAllTransactionsBusinessRowsService', () => ({
   listAdminAllTransactionsBusinessRowsPage: (...args: unknown[]) =>
     mockListRows(...args),
+}));
+
+vi.mock('../services/adminAllTransactionsBusinessKpisService', () => ({
+  getAdminAllTransactionsBusinessKpis: (...args: unknown[]) => mockKpis(...args),
 }));
 
 vi.mock('../services/adminCashPickupTransactionsService', () => ({
@@ -174,6 +179,33 @@ beforeEach(() => {
     },
   ]);
   mockListRows.mockResolvedValue(listingPage());
+  mockKpis.mockResolvedValue({
+    source: 'completedCashPickup',
+    fromDate: '2026-08-01',
+    toDate: '2026-08-14',
+    timeZone: 'Africa/Lusaka',
+    transactionType: null,
+    requestType: null,
+    status: null,
+    dateField: 'completedAtIso',
+    countKind: 'completed',
+    amountField: 'reservationAmountNgwee',
+    amountLabel: 'OTC principal: stored reservationAmountNgwee',
+    amountNote: 'note',
+    directoryOrder: 'activatedAtIsoDescBusinessIdDesc',
+    scanDirectoryDocumentLimit: 500,
+    scanMatchingDocumentLimit: 2000,
+    scanDocumentLimitPerBusiness: 500,
+    scanRequestDocumentLimit: 2500,
+    scanDeadlineMs: 45000,
+    eligibleBusinessCount: null,
+    sourceCount: { state: 'unavailable', reason: 'unavailable' },
+    sourceAmount: { state: 'unavailable', reason: 'unavailable' },
+    excludedUnmappableCount: null,
+    totalTransactions: { state: 'unavailable', reason: 'unavailable' },
+    pendingOrProcessing: { state: 'unavailable', reason: 'unavailable' },
+    failedOrCancelled: { state: 'unavailable', reason: 'unavailable' },
+  });
   mockListAdminCp.mockResolvedValue({
     transactions: [],
     nextPageToken: null,
