@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Eye, RefreshCw } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Download, Eye, RefreshCw } from 'lucide-react';
 import {
   buildAdminAllTransactionsSearch,
   canListAdminAllTransactionsBusinessRows,
   mapAdminAllTxnRowsError,
 } from '../../auth/adminAllTransactionsBusinessRows';
+import { useAuth } from '../../context/AuthContext';
 import { LiveSaCompletedTransactionsKpiCards } from './LiveSaCompletedTransactionsKpiCards';
 import { listAdminAllTransactionsBusinessRowsPage } from '../../services/adminAllTransactionsBusinessRowsService';
 import type {
@@ -22,6 +23,14 @@ import {
   ADMIN_ALL_TXN_SOURCE_WALK_IN,
   DEFAULT_ADMIN_ALL_TXN_PAGE_SIZE,
 } from '../../types/adminAllTransactionsBusinessRows';
+import {
+  AdminAllTxnExportError,
+  buildAdminAllTransactionsExportFile,
+  collectAdminAllTransactionsExportReport,
+  downloadAdminAllTransactionsExportFile,
+  type AdminAllTxnExportFilterSnapshot,
+  type AdminAllTxnExportFormat,
+} from '../../utils/adminAllTransactionsBusinessRowsExport';
 
 const SOURCE_OPTIONS: Array<{
   value: AdminAllTransactionsSource;
@@ -74,6 +83,7 @@ export const LiveSaAllTransactionsOverview: React.FC<{
   initialRequestType = null,
 }) => {
   const navigate = useNavigate();
+  const { currentUser } = useAuth();
   const [source, setSource] = useState<AdminAllTransactionsSource>(initialSource);
   const [fromDate, setFromDate] = useState(initialFromDate);
   const [toDate, setToDate] = useState(initialToDate);
@@ -93,7 +103,32 @@ export const LiveSaAllTransactionsOverview: React.FC<{
   const [nextPageToken, setNextPageToken] = useState<string | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
   const [pageSize] = useState(DEFAULT_ADMIN_ALL_TXN_PAGE_SIZE);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportProgress, setExportProgress] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
   const requestIdRef = useRef(0);
+  const exportInFlightRef = useRef(false);
+  const filtersRef = useRef({
+    source,
+    fromDate,
+    toDate,
+    transactionType,
+    requestType,
+    status,
+  });
+  const sessionKeyRef = useRef('');
+  filtersRef.current = {
+    source,
+    fromDate,
+    toDate,
+    transactionType,
+    requestType,
+    status,
+  };
+  sessionKeyRef.current = currentUser
+    ? `${currentUser.uid}|${currentUser.role}|${currentUser.authSource || ''}`
+    : '';
 
   const datesReady = canListAdminAllTransactionsBusinessRows({
     fromDate,
@@ -167,6 +202,84 @@ export const LiveSaAllTransactionsOverview: React.FC<{
 
   const countHeader =
     source === ADMIN_ALL_TXN_SOURCE_WALK_IN ? 'Recorded' : 'Completed';
+
+  const currentExportSnapshot = (): AdminAllTxnExportFilterSnapshot => ({
+    source: filtersRef.current.source,
+    fromDate: filtersRef.current.fromDate,
+    toDate: filtersRef.current.toDate,
+    transactionType:
+      filtersRef.current.source === ADMIN_ALL_TXN_SOURCE_WALK_IN &&
+      filtersRef.current.transactionType !== 'ALL'
+        ? filtersRef.current.transactionType
+        : null,
+    requestType:
+      (filtersRef.current.source === ADMIN_ALL_TXN_SOURCE_PEER_CASH_FLOAT ||
+        filtersRef.current.source === ADMIN_ALL_TXN_SOURCE_OWNER_CASH_FLOAT) &&
+      filtersRef.current.requestType !== 'ALL'
+        ? filtersRef.current.requestType
+        : null,
+    status:
+      filtersRef.current.status === 'ALL' ? null : filtersRef.current.status,
+  });
+
+  const exportReady = Boolean(source) && datesReady && !isExporting;
+
+  const runExport = async (format: AdminAllTxnExportFormat) => {
+    if (!datesReady || !source || exportInFlightRef.current) return;
+    const snapshot = currentExportSnapshot();
+    const sessionKey = sessionKeyRef.current;
+    exportInFlightRef.current = true;
+    setIsExporting(true);
+    setExportMenuOpen(false);
+    setExportError(null);
+    setExportProgress(`Exporting ${format.toUpperCase()}…`);
+    try {
+      const report = await collectAdminAllTransactionsExportReport({
+        snapshot,
+        sessionKey,
+        getSessionKey: () => sessionKeyRef.current,
+        getCurrentSnapshot: currentExportSnapshot,
+        onProgress: ({ pages, businesses }) => {
+          setExportProgress(
+            `Exporting ${format.toUpperCase()}… page ${pages}, ${businesses} Business${
+              businesses === 1 ? '' : 'es'
+            }`
+          );
+        },
+      });
+      if (sessionKeyRef.current !== sessionKey) {
+        throw new AdminAllTxnExportError(
+          'session_changed',
+          'Export stopped because the signed-in session changed. Sign in again and retry. No file was downloaded.'
+        );
+      }
+      if (
+        currentExportSnapshot().source !== snapshot.source ||
+        currentExportSnapshot().fromDate !== snapshot.fromDate ||
+        currentExportSnapshot().toDate !== snapshot.toDate ||
+        currentExportSnapshot().transactionType !== snapshot.transactionType ||
+        currentExportSnapshot().requestType !== snapshot.requestType ||
+        currentExportSnapshot().status !== snapshot.status
+      ) {
+        throw new AdminAllTxnExportError(
+          'filters_changed',
+          'Export stopped because the filters changed. Start Export again. No file was downloaded.'
+        );
+      }
+      const file = buildAdminAllTransactionsExportFile(report, format);
+      downloadAdminAllTransactionsExportFile(file);
+    } catch (err) {
+      const message =
+        err instanceof AdminAllTxnExportError
+          ? err.message
+          : 'Export stopped. Try again. No file was downloaded.';
+      setExportError(message);
+    } finally {
+      exportInFlightRef.current = false;
+      setIsExporting(false);
+      setExportProgress(null);
+    }
+  };
 
   const openRow = (row: AdminAllTransactionsBusinessRow) => {
     const query = buildAdminAllTransactionsSearch({
@@ -333,12 +446,85 @@ export const LiveSaAllTransactionsOverview: React.FC<{
             />
             Refresh
           </button>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                if (!exportReady) return;
+                setExportMenuOpen((open) => !open);
+              }}
+              disabled={!exportReady}
+              aria-haspopup="menu"
+              aria-expanded={exportMenuOpen}
+              aria-label="Export"
+              className="inline-flex items-center gap-1 h-9 px-3 text-xs font-semibold text-white bg-[#0D93AA] hover:bg-[#0b7f93] rounded-lg cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              <Download className="w-3.5 h-3.5" />
+              {isExporting ? 'Exporting…' : 'Export'}
+              <ChevronDown className="w-3.5 h-3.5" />
+            </button>
+            {exportMenuOpen && !isExporting ? (
+              <div
+                role="menu"
+                aria-label="Export format"
+                className="absolute right-0 mt-1 w-36 bg-white border border-slate-200 rounded-lg shadow-md z-20 py-1"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => void runExport('pdf')}
+                  className="w-full text-left px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  PDF
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => void runExport('csv')}
+                  className="w-full text-left px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  CSV
+                </button>
+              </div>
+            ) : null}
+          </div>
         </div>
+        {exportProgress ? (
+          <div className="mt-2 text-xs font-semibold text-slate-600" aria-live="polite">
+            {exportProgress}
+          </div>
+        ) : null}
       </div>
 
       {dateError ? (
         <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700">
           {dateError}
+        </div>
+      ) : null}
+
+      {exportError ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="sa-all-txn-export-error-title"
+          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/30 p-4"
+        >
+          <div className="w-full max-w-md bg-white rounded-xl border border-slate-200 shadow-lg p-4">
+            <h2
+              id="sa-all-txn-export-error-title"
+              className="text-sm font-semibold text-slate-900"
+            >
+              Export stopped
+            </h2>
+            <p className="mt-2 text-xs text-slate-600">{exportError}</p>
+            <button
+              type="button"
+              onClick={() => setExportError(null)}
+              className="mt-4 h-8 px-3 text-xs font-semibold text-white bg-[#0D93AA] rounded-lg cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
         </div>
       ) : null}
 

@@ -20,6 +20,14 @@ export const MAX_ADMIN_ALL_TXN_SCAN_DOCUMENTS_PER_BUSINESS = 500;
 export const MAX_ADMIN_ALL_TXN_SCAN_DOCUMENTS_PER_REQUEST = 2000;
 export const ADMIN_ALL_TXN_SCAN_DEADLINE_MS = 45000;
 export const ADMIN_ALL_TXN_TIME_ZONE = 'Africa/Lusaka';
+/** Export reads consecutive listing pages at the contract maximum page size. */
+export const ADMIN_ALL_TXN_EXPORT_PAGE_SIZE = MAX_ADMIN_ALL_TXN_PAGE_SIZE;
+/** Hard cap on Businesses included in one All Transactions summary export. */
+export const MAX_ADMIN_ALL_TXN_EXPORT_BUSINESSES = 500;
+/** Hard cap on listing requests for one export, including the completing page. */
+export const MAX_ADMIN_ALL_TXN_EXPORT_REQUESTS = 30;
+/** Hard wall-clock cap for collecting one export. */
+export const MAX_ADMIN_ALL_TXN_EXPORT_MS = 120_000;
 
 export { ADMIN_BUSINESS_ID_PATTERN };
 

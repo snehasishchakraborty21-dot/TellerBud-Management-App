@@ -73,6 +73,7 @@ vi.mock('../services/adminBusinessesService', () => ({
 
 const authState = vi.hoisted(() => ({
   currentUser: {
+    uid: 'sa-1',
     role: 'super_admin' as string,
     authSource: 'firebase' as 'firebase' | 'local',
   },
@@ -153,6 +154,7 @@ afterEach(() => {
 
 beforeEach(() => {
   authState.currentUser = {
+    uid: 'sa-1',
     role: 'super_admin',
     authSource: 'firebase',
   };
@@ -205,7 +207,10 @@ describe('AllTransactionsPage live Firebase Super Admin', () => {
     expect(screen.getByTestId('live-sa-kpi-pending').textContent).toBe('—');
     expect(screen.getByTestId('live-sa-kpi-failed').textContent).toBe('—');
     expect(screen.getByTestId('live-sa-kpi-value').textContent).toBe('—');
-    expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Export' })).toHaveProperty(
+      'disabled',
+      true
+    );
     expect(mockListRows).not.toHaveBeenCalled();
     expect(mockListAdminCp).not.toHaveBeenCalled();
     expect(mockListOwnerCp).not.toHaveBeenCalled();
@@ -320,6 +325,7 @@ describe('AllTransactionsPage live Firebase Super Admin', () => {
 
   it('preserves demo All Transactions for local Super Admin', async () => {
     authState.currentUser = {
+      uid: 'sa-demo',
       role: 'super_admin',
       authSource: 'local',
     };

@@ -12,11 +12,33 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { AdminAllTransactionsBusinessRow } from '../../types/adminAllTransactionsBusinessRows';
 
 const mockListRows = vi.fn();
+const mockDownload = vi.fn();
 
 vi.mock('../../services/adminAllTransactionsBusinessRowsService', () => ({
   listAdminAllTransactionsBusinessRowsPage: (...args: unknown[]) =>
     mockListRows(...args),
 }));
+
+vi.mock('../../context/AuthContext', () => ({
+  useAuth: () => ({
+    currentUser: {
+      uid: 'sa-1',
+      role: 'super_admin',
+      authSource: 'firebase',
+    },
+  }),
+}));
+
+vi.mock('../../utils/adminAllTransactionsBusinessRowsExport', async () => {
+  const actual = await vi.importActual<
+    typeof import('../../utils/adminAllTransactionsBusinessRowsExport')
+  >('../../utils/adminAllTransactionsBusinessRowsExport');
+  return {
+    ...actual,
+    downloadAdminAllTransactionsExportFile: (...args: unknown[]) =>
+      mockDownload(...args),
+  };
+});
 
 import { LiveSaAllTransactionsOverview } from './LiveSaAllTransactionsOverview';
 import {
@@ -206,7 +228,7 @@ describe('LiveSaAllTransactionsOverview', () => {
     expect(screen.queryByText(/online/i)).toBeNull();
     expect(screen.queryByText(/Total Volume/i)).toBeNull();
     expect(screen.queryByText(/settled/i)).toBeNull();
-    expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Export' })).toBeTruthy();
     expect(screen.getByTestId('live-sa-kpi-total').textContent).toBe('—');
     expect(screen.getByTestId('live-sa-kpi-value').textContent).toBe('—');
     expect(screen.queryByText(/All Transaction Types/i)).toBeNull();
@@ -377,5 +399,82 @@ describe('LiveSaAllTransactionsOverview', () => {
     expect(location).toContain('toDate=2026-08-14');
     expect(location).toContain('transactionType=purchase');
     expect(location).not.toContain('/businesses/');
+  });
+
+  it('keeps Export disabled until both Lusaka dates are valid', async () => {
+    renderOverview();
+    expect(screen.getByRole('button', { name: 'Export' })).toHaveProperty(
+      'disabled',
+      true
+    );
+    await setDates();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Export' })).toHaveProperty(
+        'disabled',
+        false
+      );
+    });
+  });
+
+  it('exports every listing page for the frozen filters', async () => {
+    mockListRows.mockImplementation(async (input: { pageToken?: string | null; pageSize?: number }) => {
+      if (input.pageSize === 20 && input.pageToken === 'export-2') {
+        return page(
+          [
+            row({
+              businessId: 'TB-BIZ-000002',
+              name: 'Second Agency',
+            }),
+          ],
+          null
+        );
+      }
+      if (input.pageSize === 20) {
+        return page([row()], 'export-2');
+      }
+      return page([row()]);
+    });
+    renderOverview();
+    await setDates();
+    await waitFor(() => {
+      expect(screen.getByText('Cairo Agency')).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'CSV' }));
+    await waitFor(() => {
+      expect(mockDownload).toHaveBeenCalledTimes(1);
+    });
+    const file = mockDownload.mock.calls[0][0] as { bytes: Uint8Array };
+    const csv = new TextDecoder().decode(file.bytes);
+    expect(csv).toContain('Cairo Agency');
+    expect(csv).toContain('Second Agency');
+    expect(mockListRows).toHaveBeenCalledWith(
+      expect.objectContaining({ pageSize: 20, pageToken: 'export-2' })
+    );
+  });
+
+  it('does not download a file when export stops on an unavailable row', async () => {
+    mockListRows.mockImplementation(async (input: { pageSize?: number }) => {
+      if (input.pageSize === 20) {
+        return page([
+          row({
+            sourceCount: unavailableCount('scan overflow'),
+          }),
+        ]);
+      }
+      return page([row()]);
+    });
+    renderOverview();
+    await setDates();
+    await waitFor(() => {
+      expect(screen.getByText('Cairo Agency')).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'PDF' }));
+    await waitFor(() => {
+      expect(screen.getByRole('dialog')).toBeTruthy();
+    });
+    expect(screen.getByText(/unavailable/i)).toBeTruthy();
+    expect(mockDownload).not.toHaveBeenCalled();
   });
 });
