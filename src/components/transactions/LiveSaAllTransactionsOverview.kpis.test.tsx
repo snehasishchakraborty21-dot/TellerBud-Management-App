@@ -19,7 +19,12 @@ import {
   ADMIN_ALL_TXN_KPI_PEER_AMOUNT_NOTE,
   ADMIN_ALL_TXN_KPI_WALK_IN_AMOUNT_LABEL,
   ADMIN_ALL_TXN_KPI_WALK_IN_AMOUNT_NOTE,
+  ADMIN_ALL_TXN_KPI_DATE_MEANING,
 } from '../../types/adminAllTransactionsBusinessKpis';
+import {
+  LIVE_SA_COMPLETED_KPI_NOT_APPLICABLE_TITLE,
+  LIVE_SA_COMPLETED_KPI_UNAVAILABLE_TITLE,
+} from './LiveSaCompletedTransactionsKpiCards';
 
 const mockListRows = vi.fn();
 const mockKpis = vi.fn();
@@ -132,6 +137,23 @@ function kpiResponse(
   overrides: Record<string, unknown> = {}
 ) {
   const walkIn = source === ADMIN_ALL_TXN_SOURCE_WALK_IN;
+  const statusCards = walkIn
+    ? {
+        totalTransactions: { state: 'complete' as const, count: 7 },
+        pendingOrProcessing: {
+          state: 'not_applicable' as const,
+          reason: 'Walk-In records have no pending or processing status.',
+        },
+        failedOrCancelled: {
+          state: 'not_applicable' as const,
+          reason: 'Walk-In records have no failed or cancelled status.',
+        },
+      }
+    : {
+        totalTransactions: { state: 'complete' as const, count: 7 },
+        pendingOrProcessing: { state: 'complete' as const, count: 0 },
+        failedOrCancelled: { state: 'complete' as const, count: 0 },
+      };
   const cashPickup = source === ADMIN_ALL_TXN_SOURCE_CASH_PICKUP;
   const peer = source === ADMIN_ALL_TXN_SOURCE_PEER_CASH_FLOAT;
   return {
@@ -143,6 +165,7 @@ function kpiResponse(
     requestType: null,
     status: null,
     dateField: walkIn ? 'recordedAtIso' : 'completedAtIso',
+    dateMeaning: ADMIN_ALL_TXN_KPI_DATE_MEANING,
     countKind: walkIn ? 'recorded' : 'completed',
     amountField: cashPickup ? 'reservationAmountNgwee' : 'amountNgwee',
     amountLabel: cashPickup
@@ -174,9 +197,7 @@ function kpiResponse(
       currency: 'ZMW',
     },
     excludedUnmappableCount: 0,
-    totalTransactions: unavailableCount('total unavailable'),
-    pendingOrProcessing: unavailableCount('pending unavailable'),
-    failedOrCancelled: unavailableCount('failed unavailable'),
+    ...statusCards,
     ...overrides,
   };
 }
@@ -323,9 +344,9 @@ describe('LiveSaAllTransactionsOverview KPIs', () => {
     expect(screen.getByTestId('live-sa-kpi-value').textContent).toBe(
       'ZMW 2,500.00'
     );
-    expect(screen.getByTestId('live-sa-kpi-total').textContent).toBe('—');
-    expect(screen.getByTestId('live-sa-kpi-pending').textContent).toBe('—');
-    expect(screen.getByTestId('live-sa-kpi-failed').textContent).toBe('—');
+    expect(screen.getByTestId('live-sa-kpi-total').textContent).toBe('7');
+    expect(screen.getByTestId('live-sa-kpi-pending').textContent).toBe('0');
+    expect(screen.getByTestId('live-sa-kpi-failed').textContent).toBe('0');
     expect(screen.getByText('Cairo Agency')).toBeTruthy();
     expect(screen.getByTestId('live-sa-kpi-completed').textContent).not.toBe(
       '99'
@@ -350,6 +371,9 @@ describe('LiveSaAllTransactionsOverview KPIs', () => {
           amount: '0.00',
           currency: 'ZMW',
         },
+        totalTransactions: { state: 'complete', count: 0 },
+        pendingOrProcessing: { state: 'complete', count: 0 },
+        failedOrCancelled: { state: 'complete', count: 0 },
       })
     );
     renderOverview();
@@ -358,15 +382,15 @@ describe('LiveSaAllTransactionsOverview KPIs', () => {
       expect(screen.getByTestId('live-sa-kpi-completed').textContent).toBe('0');
     });
     expect(screen.getByTestId('live-sa-kpi-value').textContent).toBe('ZMW 0.00');
-    expect(screen.getByTestId('live-sa-kpi-total').textContent).toBe('—');
-    expect(screen.getByTestId('live-sa-kpi-pending').textContent).toBe('—');
-    expect(screen.getByTestId('live-sa-kpi-failed').textContent).toBe('—');
+    expect(screen.getByTestId('live-sa-kpi-total').textContent).toBe('0');
+    expect(screen.getByTestId('live-sa-kpi-pending').textContent).toBe('0');
+    expect(screen.getByTestId('live-sa-kpi-failed').textContent).toBe('0');
   });
 
-  it('keeps Total, Pending, and Failed dashed when a new complete response is supplied', async () => {
+  it('displays complete Total, Pending, and Failed figures from the server', async () => {
     mockKpis.mockResolvedValue(
       kpiResponse(ADMIN_ALL_TXN_SOURCE_CASH_PICKUP, {
-        dateMeaning: 'currentStatusEnteredDuringWindow',
+        dateMeaning: ADMIN_ALL_TXN_KPI_DATE_MEANING,
         totalTransactions: { state: 'complete', count: 9 },
         pendingOrProcessing: { state: 'complete', count: 2 },
         failedOrCancelled: { state: 'complete', count: 1 },
@@ -380,10 +404,9 @@ describe('LiveSaAllTransactionsOverview KPIs', () => {
     expect(screen.getByTestId('live-sa-kpi-value').textContent).toBe(
       'ZMW 2,500.00'
     );
-    expect(screen.getByTestId('live-sa-kpi-total').textContent).toBe('—');
-    expect(screen.getByTestId('live-sa-kpi-pending').textContent).toBe('—');
-    expect(screen.getByTestId('live-sa-kpi-failed').textContent).toBe('—');
-    expect(screen.queryByText('9')).toBeNull();
+    expect(screen.getByTestId('live-sa-kpi-total').textContent).toBe('9');
+    expect(screen.getByTestId('live-sa-kpi-pending').textContent).toBe('2');
+    expect(screen.getByTestId('live-sa-kpi-failed').textContent).toBe('1');
   });
 
   it('labels Walk-In as Recorded and uses source-specific Cash/Float amount labels', async () => {
@@ -452,6 +475,7 @@ describe('LiveSaAllTransactionsOverview KPIs', () => {
     mockKpis.mockResolvedValue(
       kpiResponse(ADMIN_ALL_TXN_SOURCE_WALK_IN, {
         sourceCount: { state: 'complete', count: 3 },
+        totalTransactions: { state: 'complete', count: 3 },
         sourceAmount: {
           state: 'complete',
           amountNgwee: 30000,
@@ -494,6 +518,7 @@ describe('LiveSaAllTransactionsOverview KPIs', () => {
     mockKpis.mockResolvedValue(
       kpiResponse(ADMIN_ALL_TXN_SOURCE_WALK_IN, {
         sourceCount: { state: 'complete', count: 1 },
+        totalTransactions: { state: 'complete', count: 1 },
         sourceAmount: {
           state: 'complete',
           amountNgwee: 10000,
@@ -558,6 +583,198 @@ describe('LiveSaAllTransactionsOverview KPIs', () => {
     expect(mockKpis.mock.calls.length).toBe(kpiCallsAfterFirstPage);
     expect(mockListRows.mock.calls.every((call) => call[0].pageSize === 10)).toBe(
       true
+    );
+  });
+
+  it('renames source-selector labels without changing wire values or table headers', async () => {
+    renderOverview();
+    const source = screen.getByLabelText('All Transactions source') as HTMLSelectElement;
+    expect([...source.options].map((option) => option.text)).toEqual([
+      'Cash Pickup',
+      'Walk-In',
+      'Agent Liquidity',
+      'Owner Cash/Float',
+    ]);
+    expect([...source.options].map((option) => option.value)).toEqual([
+      ADMIN_ALL_TXN_SOURCE_CASH_PICKUP,
+      ADMIN_ALL_TXN_SOURCE_WALK_IN,
+      ADMIN_ALL_TXN_SOURCE_PEER_CASH_FLOAT,
+      ADMIN_ALL_TXN_SOURCE_OWNER_CASH_FLOAT,
+    ]);
+    expect(screen.queryByRole('option', { name: 'Completed Cash Pickup' })).toBeNull();
+    expect(screen.getByRole('columnheader', { name: 'Completed' })).toBeTruthy();
+    expect(
+      screen.getByLabelText(/from date \(Africa\/Lusaka\)/i).getAttribute('title')
+    ).toBe(
+      'Current stored status entered during the selected Africa/Lusaka dates'
+    );
+    await setDates();
+    await waitFor(() => {
+      expect(screen.getByText('Cairo Agency')).toBeTruthy();
+    });
+    fireEvent.change(source, {
+      target: { value: ADMIN_ALL_TXN_SOURCE_WALK_IN },
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('columnheader', { name: 'Recorded' })).toBeTruthy();
+    });
+    expect(mockListRows).toHaveBeenLastCalledWith(
+      expect.objectContaining({ source: ADMIN_ALL_TXN_SOURCE_WALK_IN })
+    );
+  });
+
+  it.each([
+    [ADMIN_ALL_TXN_SOURCE_CASH_PICKUP, 'Completed', 9, 2, 1],
+    [ADMIN_ALL_TXN_SOURCE_PEER_CASH_FLOAT, 'Completed', 8, 3, 1],
+    [ADMIN_ALL_TXN_SOURCE_OWNER_CASH_FLOAT, 'Completed', 6, 2, 2],
+  ] as const)(
+    'shows complete status cards for %s',
+    async (source, countHeader, total, pending, failed) => {
+      mockKpis.mockImplementation(async (input: { source: string }) =>
+        kpiResponse(input.source, {
+          totalTransactions: { state: 'complete', count: total },
+          pendingOrProcessing: { state: 'complete', count: pending },
+          failedOrCancelled: { state: 'complete', count: failed },
+        })
+      );
+      renderOverview();
+      fireEvent.change(screen.getByLabelText('All Transactions source'), {
+        target: { value: source },
+      });
+      await setDates();
+      await waitFor(() => {
+        expect(screen.getByTestId('live-sa-kpi-total').textContent).toBe(
+          String(total)
+        );
+      });
+      expect(screen.getByTestId('live-sa-kpi-pending').textContent).toBe(
+        String(pending)
+      );
+      expect(screen.getByTestId('live-sa-kpi-failed').textContent).toBe(
+        String(failed)
+      );
+      expect(screen.getByRole('columnheader', { name: countHeader })).toBeTruthy();
+      expect(mockKpis).toHaveBeenLastCalledWith(
+        expect.objectContaining({ source })
+      );
+    }
+  );
+
+  it('shows Walk-In Total from the server and Not applicable pending or failed cards', async () => {
+    mockKpis.mockImplementation(async (input: { source: string }) =>
+      kpiResponse(input.source, {
+        sourceCount: { state: 'complete', count: 4 },
+        totalTransactions: { state: 'complete', count: 4 },
+      })
+    );
+    renderOverview();
+    fireEvent.change(screen.getByLabelText('All Transactions source'), {
+      target: { value: ADMIN_ALL_TXN_SOURCE_WALK_IN },
+    });
+    await setDates();
+    await waitFor(() => {
+      expect(screen.getByTestId('live-sa-kpi-total').textContent).toBe('4');
+    });
+    expect(screen.getByTestId('live-sa-kpi-completed').textContent).toBe('4');
+    expect(screen.getByTestId('live-sa-kpi-pending').textContent).toBe('—');
+    expect(screen.getByTestId('live-sa-kpi-failed').textContent).toBe('—');
+    expect(
+      screen.getByLabelText(
+        `Pending or Processing: ${LIVE_SA_COMPLETED_KPI_NOT_APPLICABLE_TITLE}`
+      )
+    ).toBeTruthy();
+    expect(
+      screen.getByLabelText(
+        `Failed or Cancelled: ${LIVE_SA_COMPLETED_KPI_NOT_APPLICABLE_TITLE}`
+      )
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByLabelText(
+          `Pending or Processing: ${LIVE_SA_COMPLETED_KPI_NOT_APPLICABLE_TITLE}`
+        )
+        .getAttribute('title')
+    ).toBe(LIVE_SA_COMPLETED_KPI_NOT_APPLICABLE_TITLE);
+    expect(screen.getByTestId('live-sa-kpi-pending').textContent).not.toBe('0');
+    expect(screen.getByTestId('live-sa-kpi-failed').textContent).not.toBe('0');
+  });
+
+  it('does not invent Total from the other cards when Total is unavailable', async () => {
+    mockKpis.mockResolvedValue(
+      kpiResponse(ADMIN_ALL_TXN_SOURCE_CASH_PICKUP, {
+        totalTransactions: unavailableCount('total unavailable'),
+        pendingOrProcessing: { state: 'complete', count: 2 },
+        failedOrCancelled: unavailableCount('failed unavailable'),
+      })
+    );
+    renderOverview();
+    await setDates();
+    await waitFor(() => {
+      expect(screen.getByTestId('live-sa-kpi-completed').textContent).toBe('7');
+    });
+    expect(screen.getByTestId('live-sa-kpi-pending').textContent).toBe('2');
+    expect(screen.getByTestId('live-sa-kpi-failed').textContent).toBe('—');
+    expect(screen.getByTestId('live-sa-kpi-total').textContent).toBe('—');
+    expect(
+      screen.getByLabelText('Total Transactions: —').getAttribute('title')
+    ).toBe(LIVE_SA_COMPLETED_KPI_UNAVAILABLE_TITLE);
+    expect(screen.queryByText('9')).toBeNull();
+  });
+
+  it('keeps an unavailable source amount as a dash instead of ZMW 0.00', async () => {
+    mockKpis.mockResolvedValue(
+      kpiResponse(ADMIN_ALL_TXN_SOURCE_CASH_PICKUP, {
+        sourceCount: unavailableCount('scan overflow'),
+        sourceAmount: unavailableAmount('scan overflow'),
+        totalTransactions: unavailableCount('total unavailable'),
+        pendingOrProcessing: { state: 'complete', count: 0 },
+        failedOrCancelled: { state: 'complete', count: 0 },
+      })
+    );
+    renderOverview();
+    await setDates();
+    await waitFor(() => expect(mockKpis).toHaveBeenCalled());
+    expect(screen.getByTestId('live-sa-kpi-completed').textContent).toBe('—');
+    expect(screen.getByTestId('live-sa-kpi-value').textContent).toBe('—');
+    expect(screen.getByTestId('live-sa-kpi-value').textContent).not.toBe(
+      'ZMW 0.00'
+    );
+    expect(screen.getByTestId('live-sa-kpi-pending').textContent).toBe('0');
+    expect(screen.getByTestId('live-sa-kpi-total').textContent).toBe('—');
+  });
+
+  it('dashes cards when the KPI response is rejected for mismatched scope', async () => {
+    mockKpis.mockRejectedValue({
+      kind: 'invalid_argument',
+      message: 'KPI source does not match the request.',
+    });
+    renderOverview();
+    await setDates();
+    await waitFor(() => expect(mockKpis).toHaveBeenCalled());
+    expect(screen.getByTestId('live-sa-kpi-total').textContent).toBe('—');
+    expect(screen.getByTestId('live-sa-kpi-completed').textContent).toBe('—');
+    expect(screen.getByTestId('live-sa-kpi-pending').textContent).toBe('—');
+    expect(screen.getByTestId('live-sa-kpi-failed').textContent).toBe('—');
+    expect(screen.getByTestId('live-sa-kpi-value').textContent).toBe('—');
+    expect(screen.getByText('Cairo Agency')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Export' })).toBeTruthy();
+  });
+
+  it('keeps Export PDF and CSV on the completed or recorded listing scope', async () => {
+    renderOverview();
+    await setDates();
+    await waitFor(() => {
+      expect(screen.getByText('Cairo Agency')).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+    expect(screen.getByRole('menuitem', { name: 'PDF' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: 'CSV' })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: 'Completed' })).toBeTruthy();
+    expect(mockListRows).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source: ADMIN_ALL_TXN_SOURCE_CASH_PICKUP,
+        pageSize: 10,
+      })
     );
   });
 });

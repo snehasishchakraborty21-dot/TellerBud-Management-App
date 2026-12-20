@@ -12,10 +12,10 @@ describe('liveAdminAllTransactionsBusinessKpis', () => {
     expect(areLiveAdminAllTransactionsBusinessKpisEnabled()).toBe(true);
   });
 
-  it('keeps the new status-card display gate off', () => {
-    expect(LIVE_ADMIN_ALL_TXN_BUSINESS_KPI_STATUS_CARDS_DISPLAYED).toBe(false);
+  it('enables the all-Business status-card display gate', () => {
+    expect(LIVE_ADMIN_ALL_TXN_BUSINESS_KPI_STATUS_CARDS_DISPLAYED).toBe(true);
     expect(areLiveAdminAllTransactionsBusinessKpiStatusCardsDisplayed()).toBe(
-      false
+      true
     );
   });
 });

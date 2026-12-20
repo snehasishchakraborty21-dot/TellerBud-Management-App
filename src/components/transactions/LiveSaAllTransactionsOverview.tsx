@@ -16,7 +16,12 @@ import {
 } from '../../config/liveAdminAllTransactionsBusinessKpis';
 import type { AdminAllTxnKpiCountMetric } from '../../types/adminAllTransactionsBusinessKpis';
 import { useAuth } from '../../context/AuthContext';
-import { LiveSaCompletedTransactionsKpiCards, LIVE_SA_COMPLETED_KPI_UNAVAILABLE } from './LiveSaCompletedTransactionsKpiCards';
+import {
+  LiveSaCompletedTransactionsKpiCards,
+  LIVE_SA_COMPLETED_KPI_NOT_APPLICABLE_TITLE,
+  LIVE_SA_COMPLETED_KPI_UNAVAILABLE,
+  LIVE_SA_COMPLETED_KPI_UNAVAILABLE_TITLE,
+} from './LiveSaCompletedTransactionsKpiCards';
 import { getAdminAllTransactionsBusinessKpis } from '../../services/adminAllTransactionsBusinessKpisService';
 import { listAdminAllTransactionsBusinessRowsPage } from '../../services/adminAllTransactionsBusinessRowsService';
 import type {
@@ -48,17 +53,20 @@ const SOURCE_OPTIONS: Array<{
   value: AdminAllTransactionsSource;
   label: string;
 }> = [
-  { value: ADMIN_ALL_TXN_SOURCE_CASH_PICKUP, label: 'Completed Cash Pickup' },
-  { value: ADMIN_ALL_TXN_SOURCE_WALK_IN, label: 'Recorded Walk-In' },
+  { value: ADMIN_ALL_TXN_SOURCE_CASH_PICKUP, label: 'Cash Pickup' },
+  { value: ADMIN_ALL_TXN_SOURCE_WALK_IN, label: 'Walk-In' },
   {
     value: ADMIN_ALL_TXN_SOURCE_PEER_CASH_FLOAT,
-    label: 'Completed Agent Liquidity',
+    label: 'Agent Liquidity',
   },
   {
     value: ADMIN_ALL_TXN_SOURCE_OWNER_CASH_FLOAT,
-    label: 'Completed Owner Cash/Float',
+    label: 'Owner Cash/Float',
   },
 ];
+
+const STATUS_ENTERED_DATE_TITLE =
+  'Current stored status entered during the selected Africa/Lusaka dates';
 
 function formatCount(metric: AdminAllTxnCountMetric): string {
   return metric.state === 'complete' ? String(metric.count) : '—';
@@ -71,6 +79,17 @@ function formatKpiStatusCount(metric: AdminAllTxnKpiCountMetric): string {
   return metric.state === 'complete'
     ? String(metric.count)
     : LIVE_SA_COMPLETED_KPI_UNAVAILABLE;
+}
+
+function kpiStatusTitle(metric: AdminAllTxnKpiCountMetric): string | undefined {
+  if (!areLiveAdminAllTransactionsBusinessKpiStatusCardsDisplayed()) {
+    return LIVE_SA_COMPLETED_KPI_UNAVAILABLE_TITLE;
+  }
+  if (metric.state === 'complete') return undefined;
+  if (metric.state === 'not_applicable') {
+    return LIVE_SA_COMPLETED_KPI_NOT_APPLICABLE_TITLE;
+  }
+  return LIVE_SA_COMPLETED_KPI_UNAVAILABLE_TITLE;
 }
 
 function formatAmount(metric: AdminAllTxnAmountMetric): string {
@@ -143,6 +162,18 @@ export const LiveSaAllTransactionsOverview: React.FC<{
   );
   const [kpiFailedDisplay, setKpiFailedDisplay] = useState(
     LIVE_SA_COMPLETED_KPI_UNAVAILABLE
+  );
+  const [kpiTotalTitle, setKpiTotalTitle] = useState<string | undefined>(
+    LIVE_SA_COMPLETED_KPI_UNAVAILABLE_TITLE
+  );
+  const [kpiPendingTitle, setKpiPendingTitle] = useState<string | undefined>(
+    LIVE_SA_COMPLETED_KPI_UNAVAILABLE_TITLE
+  );
+  const [kpiFailedTitle, setKpiFailedTitle] = useState<string | undefined>(
+    LIVE_SA_COMPLETED_KPI_UNAVAILABLE_TITLE
+  );
+  const [kpiAmountTitle, setKpiAmountTitle] = useState<string | undefined>(
+    LIVE_SA_COMPLETED_KPI_UNAVAILABLE_TITLE
   );
   const requestIdRef = useRef(0);
   const kpiRequestIdRef = useRef(0);
@@ -246,6 +277,10 @@ export const LiveSaAllTransactionsOverview: React.FC<{
     setKpiTotalDisplay(LIVE_SA_COMPLETED_KPI_UNAVAILABLE);
     setKpiPendingDisplay(LIVE_SA_COMPLETED_KPI_UNAVAILABLE);
     setKpiFailedDisplay(LIVE_SA_COMPLETED_KPI_UNAVAILABLE);
+    setKpiTotalTitle(LIVE_SA_COMPLETED_KPI_UNAVAILABLE_TITLE);
+    setKpiPendingTitle(LIVE_SA_COMPLETED_KPI_UNAVAILABLE_TITLE);
+    setKpiFailedTitle(LIVE_SA_COMPLETED_KPI_UNAVAILABLE_TITLE);
+    setKpiAmountTitle(LIVE_SA_COMPLETED_KPI_UNAVAILABLE_TITLE);
   };
 
   const loadKpis = useCallback(async () => {
@@ -283,16 +318,16 @@ export const LiveSaAllTransactionsOverview: React.FC<{
       setKpiTotalDisplay(formatKpiStatusCount(result.totalTransactions));
       setKpiPendingDisplay(formatKpiStatusCount(result.pendingOrProcessing));
       setKpiFailedDisplay(formatKpiStatusCount(result.failedOrCancelled));
-      if (
-        result.sourceCount.state === 'complete' &&
+      setKpiTotalTitle(kpiStatusTitle(result.totalTransactions));
+      setKpiPendingTitle(kpiStatusTitle(result.pendingOrProcessing));
+      setKpiFailedTitle(kpiStatusTitle(result.failedOrCancelled));
+      setKpiCountDisplay(formatCount(result.sourceCount));
+      setKpiAmountDisplay(formatAmount(result.sourceAmount));
+      setKpiAmountTitle(
         result.sourceAmount.state === 'complete'
-      ) {
-        setKpiCountDisplay(formatCount(result.sourceCount));
-        setKpiAmountDisplay(formatAmount(result.sourceAmount));
-        return;
-      }
-      setKpiCountDisplay(LIVE_SA_COMPLETED_KPI_UNAVAILABLE);
-      setKpiAmountDisplay(LIVE_SA_COMPLETED_KPI_UNAVAILABLE);
+          ? undefined
+          : LIVE_SA_COMPLETED_KPI_UNAVAILABLE_TITLE
+      );
     } catch {
       if (requestId !== kpiRequestIdRef.current) return;
       if (sessionKeyRef.current !== sessionKey) return;
@@ -423,6 +458,10 @@ export const LiveSaAllTransactionsOverview: React.FC<{
         totalDisplay={kpiTotalDisplay}
         pendingDisplay={kpiPendingDisplay}
         failedDisplay={kpiFailedDisplay}
+        totalTitle={kpiTotalTitle}
+        pendingTitle={kpiPendingTitle}
+        failedTitle={kpiFailedTitle}
+        amountTitle={kpiAmountTitle}
       />
       <div className="shrink-0 bg-white border border-gray-200/90 rounded-xl p-2.5 sm:p-3 shadow-2xs">
         <div className="flex flex-wrap lg:flex-nowrap items-end gap-2.5">
@@ -525,7 +564,7 @@ export const LiveSaAllTransactionsOverview: React.FC<{
               className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1"
               htmlFor="sa-all-txn-from"
             >
-              From (Lusaka)
+              From (status entered, Lusaka)
             </label>
             <input
               id="sa-all-txn-from"
@@ -533,6 +572,7 @@ export const LiveSaAllTransactionsOverview: React.FC<{
               value={fromDate}
               onChange={(e) => setFromDate(e.target.value)}
               aria-label="All Transactions from date (Africa/Lusaka)"
+              title={STATUS_ENTERED_DATE_TITLE}
               className="h-9 px-3 text-xs bg-slate-50/70 border border-slate-200 rounded-lg font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-[#0D93AA]"
             />
           </div>
@@ -541,7 +581,7 @@ export const LiveSaAllTransactionsOverview: React.FC<{
               className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1"
               htmlFor="sa-all-txn-to"
             >
-              To (Lusaka)
+              To (status entered, Lusaka)
             </label>
             <input
               id="sa-all-txn-to"
@@ -549,6 +589,7 @@ export const LiveSaAllTransactionsOverview: React.FC<{
               value={toDate}
               onChange={(e) => setToDate(e.target.value)}
               aria-label="All Transactions to date (Africa/Lusaka)"
+              title={STATUS_ENTERED_DATE_TITLE}
               className="h-9 px-3 text-xs bg-slate-50/70 border border-slate-200 rounded-lg font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-[#0D93AA]"
             />
           </div>

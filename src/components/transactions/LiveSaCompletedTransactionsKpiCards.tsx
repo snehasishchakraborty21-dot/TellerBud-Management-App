@@ -4,6 +4,8 @@ import { areLiveAdminAllTransactionsBusinessKpiStatusCardsDisplayed } from '../.
 
 /** Neutral stand-in when a prototype KPI has no live aggregate contract. */
 export const LIVE_SA_COMPLETED_KPI_UNAVAILABLE = '—';
+export const LIVE_SA_COMPLETED_KPI_NOT_APPLICABLE_TITLE = 'Not applicable';
+export const LIVE_SA_COMPLETED_KPI_UNAVAILABLE_TITLE = 'Unavailable';
 
 const CARD_SHELL = {
   iconWrapClass:
@@ -22,6 +24,10 @@ export const LiveSaCompletedTransactionsKpiCards: React.FC<{
   totalDisplay?: string;
   pendingDisplay?: string;
   failedDisplay?: string;
+  totalTitle?: string;
+  pendingTitle?: string;
+  failedTitle?: string;
+  amountTitle?: string;
 }> = ({
   sourceCountDisplay = LIVE_SA_COMPLETED_KPI_UNAVAILABLE,
   sourceAmountDisplay = LIVE_SA_COMPLETED_KPI_UNAVAILABLE,
@@ -30,6 +36,10 @@ export const LiveSaCompletedTransactionsKpiCards: React.FC<{
   totalDisplay = LIVE_SA_COMPLETED_KPI_UNAVAILABLE,
   pendingDisplay = LIVE_SA_COMPLETED_KPI_UNAVAILABLE,
   failedDisplay = LIVE_SA_COMPLETED_KPI_UNAVAILABLE,
+  totalTitle,
+  pendingTitle,
+  failedTitle,
+  amountTitle,
 }) => {
   const showStatusCards =
     areLiveAdminAllTransactionsBusinessKpiStatusCardsDisplayed();
@@ -40,6 +50,9 @@ export const LiveSaCompletedTransactionsKpiCards: React.FC<{
       value: showStatusCards
         ? totalDisplay
         : LIVE_SA_COMPLETED_KPI_UNAVAILABLE,
+      title: showStatusCards
+        ? totalTitle
+        : LIVE_SA_COMPLETED_KPI_UNAVAILABLE_TITLE,
       icon: Receipt,
       iconWrapClass: CARD_SHELL.iconWrapClass,
       valueClass: CARD_SHELL.valueClass,
@@ -49,6 +62,10 @@ export const LiveSaCompletedTransactionsKpiCards: React.FC<{
       key: 'completed',
       label: completedLabel,
       value: sourceCountDisplay,
+      title:
+        sourceCountDisplay === LIVE_SA_COMPLETED_KPI_UNAVAILABLE
+          ? LIVE_SA_COMPLETED_KPI_UNAVAILABLE_TITLE
+          : undefined,
       icon: CheckCircle2,
       iconWrapClass:
         'w-10 h-10 rounded-lg bg-emerald-50 flex items-center justify-center text-emerald-600 shrink-0 border border-emerald-100',
@@ -61,6 +78,9 @@ export const LiveSaCompletedTransactionsKpiCards: React.FC<{
       value: showStatusCards
         ? pendingDisplay
         : LIVE_SA_COMPLETED_KPI_UNAVAILABLE,
+      title: showStatusCards
+        ? pendingTitle
+        : LIVE_SA_COMPLETED_KPI_UNAVAILABLE_TITLE,
       icon: Clock,
       iconWrapClass:
         'w-10 h-10 rounded-lg bg-blue-50 flex items-center justify-center text-blue-600 shrink-0 border border-blue-100',
@@ -73,6 +93,9 @@ export const LiveSaCompletedTransactionsKpiCards: React.FC<{
       value: showStatusCards
         ? failedDisplay
         : LIVE_SA_COMPLETED_KPI_UNAVAILABLE,
+      title: showStatusCards
+        ? failedTitle
+        : LIVE_SA_COMPLETED_KPI_UNAVAILABLE_TITLE,
       icon: XCircle,
       iconWrapClass:
         'w-10 h-10 rounded-lg bg-rose-50 flex items-center justify-center text-rose-600 shrink-0 border border-rose-100',
@@ -83,6 +106,11 @@ export const LiveSaCompletedTransactionsKpiCards: React.FC<{
       key: 'value',
       label: amountLabel,
       value: sourceAmountDisplay,
+      title:
+        amountTitle ??
+        (sourceAmountDisplay === LIVE_SA_COMPLETED_KPI_UNAVAILABLE
+          ? LIVE_SA_COMPLETED_KPI_UNAVAILABLE_TITLE
+          : undefined),
       icon: Wallet,
       iconWrapClass: CARD_SHELL.iconWrapClass,
       valueClass:
@@ -98,12 +126,19 @@ export const LiveSaCompletedTransactionsKpiCards: React.FC<{
         {cards.map((card) => {
           const Icon = card.icon;
           const unavailable = card.value === LIVE_SA_COMPLETED_KPI_UNAVAILABLE;
+          const title =
+            card.title ??
+            (unavailable ? LIVE_SA_COMPLETED_KPI_UNAVAILABLE_TITLE : undefined);
+          const accessibleValue =
+            title === LIVE_SA_COMPLETED_KPI_NOT_APPLICABLE_TITLE
+              ? LIVE_SA_COMPLETED_KPI_NOT_APPLICABLE_TITLE
+              : card.value;
           return (
             <div
               key={card.key}
               className={card.cardClass}
-              title={unavailable ? 'Unavailable' : undefined}
-              aria-label={`${card.label}: ${card.value}`}
+              title={title}
+              aria-label={`${card.label}: ${accessibleValue}`}
             >
               <div className="min-w-0 flex-1 pr-2">
                 <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block leading-snug">
