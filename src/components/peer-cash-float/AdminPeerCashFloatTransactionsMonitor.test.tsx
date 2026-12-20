@@ -132,11 +132,11 @@ describe('AdminPeerCashFloatTransactionsMonitor', () => {
     expect(mockListPage).not.toHaveBeenCalled();
     expect(screen.queryByText('TB-ATL-000001')).toBeNull();
     expect(
-      screen.getAllByText(/Demo businesses are never used/i).length
-    ).toBeGreaterThan(0);
+      screen.queryByText(/Demo businesses are never used/i)
+    ).toBeNull();
     expect(
-      screen.getAllByText(/Requests from the selected business/i).length
-    ).toBeGreaterThan(0);
+      screen.queryByText(/Requests from the selected business/i)
+    ).toBeNull();
   });
 
   it('loads for selected business with type/date filters, pagination, and clears on switch', async () => {
@@ -165,9 +165,8 @@ describe('AdminPeerCashFloatTransactionsMonitor', () => {
     expect(screen.getByText(/Other Store/i)).toBeTruthy();
     expect(screen.queryByText('TB-STR-MATCHED-FAKE')).toBeNull();
     expect(
-      screen.getAllByText(/not a wallet transfer or provider settlement/i)
-        .length
-    ).toBeGreaterThan(0);
+      screen.queryByText(/not a wallet transfer or provider settlement/i)
+    ).toBeNull();
     expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
     expect(screen.queryByText(/Reverse/i)).toBeNull();
     expect(screen.queryByText(/Total revenue/i)).toBeNull();

@@ -138,11 +138,9 @@ describe('AdminCashFloatTransactionsMonitor', () => {
     expect(mockListPage).not.toHaveBeenCalled();
     expect(screen.queryByText('TB-CFR-000001')).toBeNull();
     expect(
-      screen.getAllByText(/Demo businesses are never used/i).length
-    ).toBeGreaterThan(0);
-    expect(
-      screen.getAllByText(/selected Business/i).length
-    ).toBeGreaterThan(0);
+      screen.queryByText(/Demo businesses are never used/i)
+    ).toBeNull();
+    expect(screen.queryByText(/Owner fulfilment/i)).toBeNull();
   });
 
   it('loads for selected business with type/date filters, pagination, and clears on switch', async () => {
@@ -170,14 +168,14 @@ describe('AdminCashFloatTransactionsMonitor', () => {
     expect(screen.getByText('Airtel')).toBeTruthy();
     expect(screen.getByText(/Cairo Road/i)).toBeTruthy();
     expect(
-      screen.getAllByText(/not proof of a wallet debit/i).length
-    ).toBeGreaterThan(0);
+      screen.queryByText(/not proof of a wallet debit/i)
+    ).toBeNull();
     expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
     expect(screen.queryByText(/Reverse/i)).toBeNull();
     expect(screen.queryByText(/Total revenue/i)).toBeNull();
     expect(
-      screen.getAllByText(/approved.*owner_fulfilled/i).length
-    ).toBeGreaterThan(0);
+      screen.queryByText(/approved.*owner_fulfilled/i)
+    ).toBeNull();
 
     fireEvent.change(
       screen.getByLabelText(/Completed Owner Cash\/Float type filter/i),

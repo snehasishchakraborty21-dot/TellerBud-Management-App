@@ -118,8 +118,11 @@ describe('AdminCashPickupTransactionsMonitor', () => {
     expect(mockListPage).not.toHaveBeenCalled();
     expect(screen.queryByText('req-done-1')).toBeNull();
     expect(
-      screen.getAllByText(/Demo businesses are never used/i).length
-    ).toBeGreaterThan(0);
+      screen.queryByText(/Demo businesses are never used/i)
+    ).toBeNull();
+    expect(
+      screen.queryByText(/frozen from the assignment snapshot/i)
+    ).toBeNull();
   });
 
   it('loads for selected business with date filters, pagination, and clears on switch', async () => {
@@ -145,11 +148,11 @@ describe('AdminCashPickupTransactionsMonitor', () => {
     });
     expect(screen.getByText('ZMW 5000.00')).toBeTruthy();
     expect(
-      screen.getByText(/not independent provider settlement/i)
-    ).toBeTruthy();
+      screen.queryByText(/not independent provider settlement/i)
+    ).toBeNull();
     expect(
-      screen.getByText(/not paid earnings or commission settlement/i)
-    ).toBeTruthy();
+      screen.queryByText(/not paid earnings or commission settlement/i)
+    ).toBeNull();
     expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
     expect(screen.queryByText(/Reverse/i)).toBeNull();
     expect(screen.queryByText(/Total revenue/i)).toBeNull();

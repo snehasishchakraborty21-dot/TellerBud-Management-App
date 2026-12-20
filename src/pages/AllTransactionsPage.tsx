@@ -26,6 +26,7 @@ import {
 } from '../data/mockAllTransactionsData';
 import { MOCK_BUSINESSES } from '../data/mockBusinessData';
 import { TransactionStatusBadge } from '../components/transactions/TransactionStatusBadge';
+import { LiveSaCompletedTransactionsKpiCards } from '../components/transactions/LiveSaCompletedTransactionsKpiCards';
 import { formatZmwListingAmount, formatZMW } from '../utils/formatters';
 import { useAuth } from '../context/AuthContext';
 import { OwnerCashPickupTransactionsMonitor } from '../components/cash-pickup/OwnerCashPickupTransactionsMonitor';
@@ -144,7 +145,8 @@ export const AllTransactionsPage: React.FC = () => {
       }`;
 
     return (
-      <div className="h-full min-h-0 p-3 sm:p-4 lg:p-5 flex flex-col gap-3">
+      <div className="h-full flex flex-col min-h-0 md:overflow-hidden overflow-y-auto p-3 sm:p-4 lg:p-5 gap-3 sm:gap-4 max-w-[1720px] w-full mx-auto">
+        <LiveSaCompletedTransactionsKpiCards />
         <div
           className="shrink-0 flex flex-wrap gap-2"
           role="tablist"
@@ -178,12 +180,6 @@ export const AllTransactionsPage: React.FC = () => {
             Completed Owner Cash/Float
           </button>
         </div>
-        <p className="text-[11px] text-gray-400 shrink-0">
-          Sources stay separate — no cross-source grand total and no merged
-          chronology. Each tab requires an explicitly selected Business from the
-          live directory. Mock fees, exports, reversals, payout, and settlement
-          actions are not available here.
-        </p>
         <div className="flex-1 min-h-0">
           {liveSaSource === 'peer_liquidity' ? (
             <AdminPeerCashFloatTransactionsMonitor />
