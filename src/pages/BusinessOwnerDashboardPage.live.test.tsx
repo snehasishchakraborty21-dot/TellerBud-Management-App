@@ -8,7 +8,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 const mockListAllCashFloat = vi.fn();
 const mockListAllShifts = vi.fn();
@@ -20,6 +20,12 @@ const mockGetBusinessProfile = vi.fn();
 const mockBaDashboardSummary = vi.fn();
 const mockOwnerDeclarations = vi.fn();
 const mockAdminDeclarations = vi.fn();
+const mockWalletForRole = vi.fn();
+
+vi.mock('../services/sharedBusinessWalletSummaryService', () => ({
+  getSharedBusinessWalletSummaryForRole: (...args: unknown[]) =>
+    mockWalletForRole(...args),
+}));
 
 vi.mock('../services/businessOwnerCashFloatService', () => ({
   listAllBusinessOwnerCashFloatRequests: (...args: unknown[]) =>
@@ -75,7 +81,10 @@ const authState = vi.hoisted(() => ({
 }));
 
 vi.mock('../context/AuthContext', () => ({
-  useAuth: () => ({ currentUser: authState.currentUser }),
+  useAuth: () => ({
+    currentUser: authState.currentUser,
+    logout: vi.fn(),
+  }),
 }));
 
 vi.mock('../context/BusinessOwnerDateContext', () => ({
@@ -197,6 +206,15 @@ beforeEach(() => {
     declarations: [],
     nextPageToken: null,
   });
+  mockWalletForRole.mockResolvedValue({
+    walletProvisioningState: 'provisioned',
+    wallet: {
+      currency: 'ZMW',
+      settledBalanceNgwee: 150000,
+      heldBalanceNgwee: 20000,
+      availableBalanceNgwee: 130000,
+    },
+  });
 });
 
 describe('BusinessOwnerDashboardPage live Firebase Owner', () => {
@@ -214,6 +232,64 @@ describe('BusinessOwnerDashboardPage live Firebase Owner', () => {
     });
     expect(screen.getByText('Declarations awaiting review')).toBeTruthy();
     expect(screen.queryByText(/reconcil/i)).toBeNull();
+    await waitFor(() => {
+      expect(screen.getByText('ZMW 1,300.00')).toBeTruthy();
+    });
+    expect(mockWalletForRole).toHaveBeenCalledWith('business_owner');
+    expect(mockGetBusinessWallet).not.toHaveBeenCalled();
+    expect(screen.queryByText(/ZMW 145,900/i)).toBeNull();
+    expect(screen.getByRole('button', { name: /Refresh dashboard/i })).toBeTruthy();
+    const kpiGrid = document.querySelector(
+      '#business-owner-dashboard-page .grid.sm\\:grid-cols-2'
+    );
+    expect(kpiGrid?.className).not.toContain('lg:grid-cols-3');
+  });
+
+  it('refreshes Owner dashboard wallet information', async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByText('ZMW 1,300.00')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: /Refresh dashboard/i }));
+    await waitFor(() => expect(mockWalletForRole.mock.calls.length).toBeGreaterThan(1));
+    await waitFor(() => expect(mockListAllCashFloat.mock.calls.length).toBeGreaterThan(1));
+  });
+
+  it('navigates from the Owner wallet card to Global Wallet', async () => {
+    render(
+      <MemoryRouter initialEntries={['/business-owner/dashboard']}>
+        <Routes>
+          <Route
+            path="/business-owner/dashboard"
+            element={<BusinessOwnerDashboardPage />}
+          />
+          <Route
+            path="/business-owner/wallets/global-wallet"
+            element={<div>Global Wallet destination</div>}
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+    await waitFor(() => expect(screen.getByText('ZMW 1,300.00')).toBeTruthy());
+    fireEvent.click(screen.getByText('Global Wallet Balance'));
+    await waitFor(() => {
+      expect(screen.getByText('Global Wallet destination')).toBeTruthy();
+    });
+  });
+
+  it('keeps dashboard Cash / Float loading when the wallet request fails', async () => {
+    mockWalletForRole.mockRejectedValue({
+      kind: 'service_unavailable',
+      message: 'Wallet summary is temporarily unavailable.',
+    });
+    renderPage();
+    await waitFor(() => expect(mockListAllCashFloat).toHaveBeenCalled());
+    await waitFor(() => {
+      expect(
+        screen.getByText('Wallet summary is temporarily unavailable.')
+      ).toBeTruthy();
+    });
+    expect(screen.getByText('Live Agency')).toBeTruthy();
+    expect(screen.getByText('Assigned Cash Pickup')).toBeTruthy();
+    expect(screen.queryByText('ZMW 0.00')).toBeNull();
   });
 
   it('shows session Active badge derived from authenticated session', async () => {
@@ -268,12 +344,40 @@ describe('BusinessOwnerDashboardPage live Firebase Business Admin', () => {
     expect(screen.getAllByText('Unavailable').length).toBeGreaterThan(0);
 
     expect(screen.queryByText(/ZMW 145,900/i)).toBeNull();
+    await waitFor(() => {
+      expect(screen.getByText('ZMW 1,300.00')).toBeTruthy();
+    });
+    expect(mockWalletForRole).toHaveBeenCalledWith('business_admin');
     expect(screen.queryByText(/Agents Logged In/i)).toBeNull();
     expect(screen.queryByText(/End-of-Day reports/i)).toBeNull();
     expect(screen.queryByText(/Kelvin Phiri/i)).toBeNull();
     expect(screen.queryByText(/Operational alerts unavailable/i)).toBeNull();
+    expect(
+      screen.queryByText(/This is not an online-presence count/i)
+    ).toBeNull();
+    expect(
+      screen.queryByText(/Unassigned Finding an Agent requests are not included/i)
+    ).toBeNull();
 
     fireEvent.click(screen.getByText('Agent-assigned requests'));
+  });
+
+  it('refreshes Business Admin dashboard wallet information', async () => {
+    authState.currentUser = {
+      role: 'business_admin',
+      authSource: 'firebase',
+      businessId: 'TB-BIZ-009901',
+      businessName: 'Live Agency',
+      accountStatus: 'Active',
+      uid: 'ba-uid',
+    };
+    renderPage();
+    await waitFor(() => expect(screen.getByText('ZMW 1,300.00')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: /Refresh/i }));
+    await waitFor(() => expect(mockWalletForRole.mock.calls.length).toBeGreaterThan(1));
+    await waitFor(() =>
+      expect(mockBaDashboardSummary.mock.calls.length).toBeGreaterThan(1)
+    );
   });
 
   it('clears demo figures when switching local BA to Firebase BA', async () => {
@@ -503,5 +607,32 @@ describe('BusinessOwnerDashboardPage live title and width', () => {
       screen.getAllByRole('heading', { name: /Dashboard summary unavailable/i })
     ).toHaveLength(1);
     expectDashboardWidth('business-admin-dashboard-page');
+  });
+
+  it('keeps the Business Admin dashboard usable when the wallet request fails', async () => {
+    authState.currentUser = {
+      role: 'business_admin',
+      authSource: 'firebase',
+      businessId: 'TB-BIZ-009901',
+      businessName: 'Live Agency',
+      accountStatus: 'Active',
+      uid: 'ba-uid',
+    };
+    mockWalletForRole.mockRejectedValue({
+      kind: 'service_unavailable',
+      message: 'Wallet summary is temporarily unavailable.',
+    });
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByText('Registered Agents')).toBeTruthy();
+    });
+    await waitFor(() => {
+      expect(
+        screen.getByText('Wallet summary is temporarily unavailable.')
+      ).toBeTruthy();
+    });
+    expect(screen.getByText('Live Agency')).toBeTruthy();
+    expect(screen.queryByText('ZMW 0.00')).toBeNull();
+    expect(screen.queryByText(/ZMW 145,900/i)).toBeNull();
   });
 });

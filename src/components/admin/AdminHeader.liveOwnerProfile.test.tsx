@@ -91,5 +91,42 @@ describe('AdminHeader live Owner profile', () => {
     expect(container.textContent).toContain('Live Agency North');
     expect(container.textContent).not.toContain('Lusaka Central Express Agency');
     expect(container.textContent).not.toContain('BIZ-LUS-001');
+    expect(
+      document.getElementById('header-business-identity-trigger')?.getAttribute(
+        'aria-label'
+      )
+    ).toContain('Live Agency North');
+    expect(
+      document.querySelector('#header-business-identity-trigger .hidden.sm\\:block')
+    ).toBeTruthy();
+  });
+
+  it('keeps admin search available from the large desktop breakpoint', async () => {
+    authState.currentUser = {
+      uid: 'sa-uid-1',
+      role: 'tellerbud_admin',
+      authSource: 'firebase',
+      businessId: '',
+      businessName: '',
+      fullName: 'Live Super Admin',
+    };
+
+    render(
+      <MemoryRouter initialEntries={['/super-admin/dashboard']}>
+        <AdminHeader
+          pageTitle="Dashboard"
+          onToggleMobileSidebar={() => undefined}
+          notifications={[]}
+          onMarkNotificationRead={() => undefined}
+          onMarkAllNotificationsRead={() => undefined}
+        />
+      </MemoryRouter>
+    );
+
+    const search = document.querySelector('input[aria-label="Search operations"]');
+    expect(search).toBeTruthy();
+    expect(search?.parentElement?.className).toContain('hidden');
+    expect(search?.parentElement?.className).toContain('lg:block');
+    expect(search?.parentElement?.className).not.toContain('md:block');
   });
 });

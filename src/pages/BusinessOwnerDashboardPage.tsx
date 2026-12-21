@@ -12,6 +12,7 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   CalendarCheck,
+  RefreshCw,
 } from 'lucide-react';
 import { adminService } from '../services/mockAdminService';
 import { listAllBusinessOwnerCashFloatRequests } from '../services/businessOwnerCashFloatService';
@@ -36,6 +37,7 @@ import { MonthlyRevenueOverviewChart } from '../components/dashboard/MonthlyReve
 import { MobileMoneyTransactionMatrix } from '../components/dashboard/MobileMoneyTransactionMatrix';
 import { BusinessAdminDashboardSummaryPanel } from '../components/dashboard/BusinessAdminDashboardSummaryPanel';
 import { LiveDashboardDeclarationsAwaitingReview } from '../components/dashboard/LiveDashboardDeclarationsAwaitingReview';
+import { LiveSharedWalletDashboardCard } from '../components/wallet/LiveSharedWalletDashboardCard';
 import { listBusinessOwnerEndOfDayDeclarationsPage } from '../services/businessOwnerEndOfDayDeclarationService';
 
 interface BusinessMetricCardProps {
@@ -174,6 +176,7 @@ export const BusinessOwnerDashboardPage: React.FC = () => {
   const [serviceChargesEarnings, setServiceChargesEarnings] = useState<string>('ZMW 24,850.00');
   const [agentsLoggedInCount, setAgentsLoggedInCount] = useState<number>(6);
   const [loading, setLoading] = useState<boolean>(true);
+  const [walletRefreshNonce, setWalletRefreshNonce] = useState(0);
 
   // Live Cash/Float attention
   const [liveCfPendingCount, setLiveCfPendingCount] = useState<number | null>(null);
@@ -429,8 +432,8 @@ export const BusinessOwnerDashboardPage: React.FC = () => {
           }`}
         >
           <div className="w-full">
-            <div className="bg-white border border-gray-100 rounded-xl p-4 sm:p-5 shadow-xs flex items-center justify-center">
-              <div className="flex items-center justify-center gap-3.5 sm:gap-4 flex-wrap">
+            <div className="bg-white border border-gray-100 rounded-xl p-4 sm:p-5 shadow-xs flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
                 <div className="w-12 h-12 rounded-xl border border-gray-200 bg-white p-1 flex items-center justify-center shrink-0 overflow-hidden shadow-2xs">
                   {logoUrl && !logoLoadFailed ? (
                     <img
@@ -446,9 +449,9 @@ export const BusinessOwnerDashboardPage: React.FC = () => {
                     </div>
                   )}
                 </div>
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-center gap-2.5 flex-wrap">
-                    <h2 className="text-base font-bold text-[#102025]">
+                    <h2 className="text-base font-bold text-[#102025] break-words">
                       {businessName}
                     </h2>
                     {showSessionActiveBadge && (
@@ -458,17 +461,35 @@ export const BusinessOwnerDashboardPage: React.FC = () => {
                       </span>
                     )}
                   </div>
-                  <div className="text-xs text-gray-500 font-mono mt-0.5">
+                  <div className="text-xs text-gray-500 font-mono mt-0.5 break-words">
                     Business ID: {businessId}
                   </div>
                 </div>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setWalletRefreshNonce((n) => n + 1);
+                  void loadLiveDashboard();
+                }}
+                disabled={loading || liveCfLoading || liveOpenShiftsLoading}
+                className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold rounded-lg border border-gray-300 bg-white hover:bg-gray-50 cursor-pointer disabled:opacity-60"
+                aria-label="Refresh dashboard"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${
+                    loading || liveCfLoading ? 'animate-spin text-[#0D93AA]' : ''
+                  }`}
+                />
+                Refresh
+              </button>
             </div>
           </div>
         </div>
 
         <div className="px-4 sm:px-6 lg:px-8 pt-3 pb-6 sm:pb-8 space-y-6 w-full">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+            <LiveSharedWalletDashboardCard refreshNonce={walletRefreshNonce} />
             {liveOpenShiftsCount !== null && !liveOpenShiftsLoading ? (
               <BusinessMetricCard
                 label="Attendance open"
@@ -642,7 +663,7 @@ export const BusinessOwnerDashboardPage: React.FC = () => {
   }
 
   // -------------------------------------------------------------------------
-  // Live Firebase Business Admin dashboard — getBusinessAdminDashboardSummary only.
+  // Live Firebase Business Admin dashboard — summary callable plus Shared Wallet.
   // -------------------------------------------------------------------------
   if (liveBaDashboard) {
     const sessionKey = [

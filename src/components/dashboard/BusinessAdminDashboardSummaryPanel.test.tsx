@@ -12,6 +12,24 @@ import { MemoryRouter } from 'react-router-dom';
 
 const mockGet = vi.fn();
 const mockListDeclarations = vi.fn();
+const mockWalletForRole = vi.fn();
+
+vi.mock('../../context/AuthContext', () => ({
+  useAuth: () => ({
+    currentUser: {
+      role: 'business_admin',
+      authSource: 'firebase',
+      uid: 'ba-uid',
+      businessId: 'TB-BIZ-000001',
+    },
+    logout: vi.fn(),
+  }),
+}));
+
+vi.mock('../../services/sharedBusinessWalletSummaryService', () => ({
+  getSharedBusinessWalletSummaryForRole: (...args: unknown[]) =>
+    mockWalletForRole(...args),
+}));
 
 vi.mock('../../services/businessAdminDashboardSummaryService', () => ({
   getBusinessAdminDashboardSummary: (...args: unknown[]) => mockGet(...args),
@@ -84,6 +102,15 @@ beforeEach(() => {
     declarations: [],
     nextPageToken: null,
   });
+  mockWalletForRole.mockResolvedValue({
+    walletProvisioningState: 'provisioned',
+    wallet: {
+      currency: 'ZMW',
+      settledBalanceNgwee: 150000,
+      heldBalanceNgwee: 20000,
+      availableBalanceNgwee: 130000,
+    },
+  });
 });
 
 describe('BusinessAdminDashboardSummaryPanel', () => {
@@ -117,8 +144,28 @@ describe('BusinessAdminDashboardSummaryPanel', () => {
 
     fireEvent.click(screen.getByText('Registered Agents'));
     // MemoryRouter does not expose location easily; clicking must not throw.
-    expect(screen.queryByText(/ZMW/i)).toBeNull();
+    await waitFor(() => expect(screen.getByText('ZMW 1,300.00')).toBeTruthy());
+    expect(mockWalletForRole).toHaveBeenCalledWith('business_admin');
+    expect(screen.queryByText(/ZMW 145,900/i)).toBeNull();
     expect(screen.queryByText(/Agents Logged In/i)).toBeNull();
+    expect(
+      screen.queryByText(/This is not an online-presence count/i)
+    ).toBeNull();
+    expect(
+      screen.queryByText(/Unassigned “Finding an Agent” requests are not included/i)
+    ).toBeNull();
+    expect(screen.queryByRole('heading', { name: /^Attendance$/i })).toBeNull();
+    expect(
+      screen.queryByRole('heading', { name: /^Assigned Cash Pickup$/i })
+    ).toBeNull();
+  });
+
+  it('refreshes wallet information together with dashboard summary', async () => {
+    renderPanel();
+    await waitFor(() => expect(screen.getByText('ZMW 1,300.00')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: /Refresh/i }));
+    await waitFor(() => expect(mockGet.mock.calls.length).toBeGreaterThan(1));
+    await waitFor(() => expect(mockWalletForRole.mock.calls.length).toBeGreaterThan(1));
   });
 
   it('renders individual unavailable cards with reasons without forcing 0', async () => {

@@ -10,6 +10,16 @@ const mockGetLedger = vi.fn();
 const mockSubscribe = vi.fn((..._args: unknown[]) => () => undefined);
 const mockSubmitFunding = vi.fn();
 const mockSubmitWithdrawal = vi.fn();
+const mockOwnerWallet = vi.fn();
+const mockAdminWallet = vi.fn();
+const mockWalletForRole = vi.fn();
+
+vi.mock('../services/sharedBusinessWalletSummaryService', () => ({
+  getBusinessOwnerWalletSummary: (...args: unknown[]) => mockOwnerWallet(...args),
+  getBusinessAdminWalletSummary: (...args: unknown[]) => mockAdminWallet(...args),
+  getSharedBusinessWalletSummaryForRole: (...args: unknown[]) =>
+    mockWalletForRole(...args),
+}));
 
 vi.mock('../services/adminService', () => ({
   adminService: {
@@ -29,11 +39,15 @@ const authState = vi.hoisted(() => ({
     authSource: 'firebase' as 'firebase' | 'local',
     fullName: 'Live Owner',
     businessId: 'TB-BIZ-000001',
+    uid: 'owner-uid' as string | undefined,
   },
 }));
 
 vi.mock('../context/AuthContext', () => ({
-  useAuth: () => ({ currentUser: authState.currentUser }),
+  useAuth: () => ({
+    currentUser: authState.currentUser,
+    logout: vi.fn(),
+  }),
 }));
 
 import { GlobalWalletPage } from './GlobalWalletPage';
@@ -54,7 +68,17 @@ beforeEach(() => {
     authSource: 'firebase',
     fullName: 'Live Owner',
     businessId: 'TB-BIZ-000001',
+    uid: 'owner-uid',
   };
+  mockWalletForRole.mockResolvedValue({
+    walletProvisioningState: 'provisioned',
+    wallet: {
+      currency: 'ZMW',
+      settledBalanceNgwee: 150000,
+      heldBalanceNgwee: 20000,
+      availableBalanceNgwee: 130000,
+    },
+  });
   mockGetBusinessWallet.mockResolvedValue({
     businessId: 'BIZ-LUS-001',
     businessName: 'Mock Biz',
@@ -78,38 +102,37 @@ beforeEach(() => {
 });
 
 describe('GlobalWalletPage live Firebase Owner', () => {
-  it('shows unavailable without calling mock wallet reads or showing balances', async () => {
+  it('loads the live Owner Shared Global Wallet without mock reads', async () => {
     render(
       <MemoryRouter>
         <GlobalWalletPage />
       </MemoryRouter>
     );
     await waitFor(() => {
-      expect(
-        screen.getByRole('heading', { name: /Global Wallet unavailable/i })
-      ).toBeTruthy();
+      expect(screen.getByText('ZMW 1,300.00')).toBeTruthy();
     });
+    expect(mockWalletForRole).toHaveBeenCalledWith('business_owner');
     expect(mockGetBusinessWallet).not.toHaveBeenCalled();
     expect(mockGetActivities).not.toHaveBeenCalled();
+    expect(screen.getByText('Available Balance')).toBeTruthy();
+    expect(screen.getByText('ZMW 1,500.00')).toBeTruthy();
+    expect(screen.getByText('ZMW 200.00')).toBeTruthy();
     expect(screen.queryByText(/99999/)).toBeNull();
     expect(screen.queryByText(/Mock funding/i)).toBeNull();
-    expect(document.querySelector('.max-w-xl')).toBeNull();
-    expect(
-      screen
-        .getByRole('heading', { name: /Global Wallet unavailable/i })
-        .closest('.w-full')
-    ).toBeTruthy();
-    expect(
-      screen.getByText(/blocked in live Management sessions/i)
-    ).toBeTruthy();
+    expect(screen.queryByText(/164,?350/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Add Funds/i })).toBeNull();
+    expect(document.getElementById('global-wallet-page')?.className).toContain(
+      'w-full'
+    );
   });
 
-  it('shows unavailable for live Business Admin without mock wallet reads', async () => {
+  it('loads the live Business Admin Shared Global Wallet without mock reads', async () => {
     authState.currentUser = {
       role: 'business_admin',
       authSource: 'firebase',
       fullName: 'Live Admin',
       businessId: 'TB-BIZ-000001',
+      uid: 'ba-uid',
     };
     render(
       <MemoryRouter>
@@ -117,16 +140,11 @@ describe('GlobalWalletPage live Firebase Owner', () => {
       </MemoryRouter>
     );
     await waitFor(() => {
-      expect(
-        screen.getByRole('heading', { name: /Global Wallet unavailable/i })
-      ).toBeTruthy();
+      expect(screen.getByText('ZMW 1,300.00')).toBeTruthy();
     });
+    expect(mockWalletForRole).toHaveBeenCalledWith('business_admin');
     expect(mockGetBusinessWallet).not.toHaveBeenCalled();
-    expect(document.querySelector('.max-w-xl')).toBeNull();
-    expect(
-      screen.getByText(/blocked in live Management sessions/i)
-    ).toBeTruthy();
-    expect(screen.queryByText(/blocked in live Owner sessions/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Request Withdrawal/i })).toBeNull();
   });
 
   it('preserves demo Owner overview and loads mock services', async () => {
@@ -135,6 +153,7 @@ describe('GlobalWalletPage live Firebase Owner', () => {
       authSource: 'local',
       fullName: 'Demo Owner',
       businessId: 'BIZ-LUS-001',
+      uid: 'demo-uid',
     };
     render(
       <MemoryRouter>
@@ -153,6 +172,7 @@ describe('GlobalWalletPage live Firebase Owner', () => {
       authSource: 'local',
       fullName: 'Demo Owner',
       businessId: 'BIZ-LUS-001',
+      uid: 'demo-uid',
     };
     const { rerender } = render(
       <MemoryRouter>
@@ -166,6 +186,7 @@ describe('GlobalWalletPage live Firebase Owner', () => {
       authSource: 'firebase',
       fullName: 'Live Owner',
       businessId: 'TB-BIZ-000001',
+      uid: 'owner-uid',
     };
     mockGetBusinessWallet.mockClear();
     rerender(
@@ -174,9 +195,7 @@ describe('GlobalWalletPage live Firebase Owner', () => {
       </MemoryRouter>
     );
     await waitFor(() => {
-      expect(
-        screen.getByRole('heading', { name: /Global Wallet unavailable/i })
-      ).toBeTruthy();
+      expect(screen.getByText('ZMW 1,300.00')).toBeTruthy();
     });
     expect(mockGetBusinessWallet).not.toHaveBeenCalled();
   });
@@ -247,6 +266,7 @@ describe('Wallet Ledger and Funding live Firebase', () => {
       authSource: 'firebase',
       fullName: 'Live Admin',
       businessId: 'TB-BIZ-000001',
+      uid: 'ba-uid',
     };
     render(
       <MemoryRouter>
@@ -268,6 +288,7 @@ describe('Wallet Ledger and Funding live Firebase', () => {
       authSource: 'firebase',
       fullName: 'Live Admin',
       businessId: '',
+      uid: 'sa-uid',
     };
     render(
       <MemoryRouter>
@@ -288,6 +309,7 @@ describe('Wallet Ledger and Funding live Firebase', () => {
       authSource: 'firebase',
       fullName: 'Live Admin',
       businessId: '',
+      uid: 'sa-uid',
     };
     render(
       <MemoryRouter>
@@ -328,6 +350,7 @@ describe('Wallet Ledger and Funding live Firebase', () => {
       authSource: 'local',
       fullName: 'Demo Admin',
       businessId: '',
+      uid: 'demo-sa',
     };
     render(
       <MemoryRouter>

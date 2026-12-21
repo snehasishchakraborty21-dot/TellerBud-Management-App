@@ -59,7 +59,7 @@ describe('live Business Owner Cash Pickup navigation', () => {
     const liveGlobalWallet = firebaseNav
       .flatMap((g) => g.items)
       .find((i) => i.id === 'global-wallet');
-    expect(liveGlobalWallet?.label).toBe('Global Wallet (Unavailable)');
+    expect(liveGlobalWallet?.label).toBe('Global Wallet');
     expect(liveGlobalWallet?.badge).toBeUndefined();
 
     const liveWalletLedger = firebaseNav

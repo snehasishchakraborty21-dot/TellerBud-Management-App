@@ -23,7 +23,12 @@ import {
   isLiveFirebaseSession,
   LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE,
 } from '../auth/liveFinancialSession';
+import {
+  isLiveFirebaseBusinessAdminSession,
+  isLiveFirebaseBusinessOwnerSession,
+} from '../auth/liveOwnerSession';
 import { LiveUnavailablePage } from '../components/admin/LiveUnavailablePage';
+import { LiveSharedGlobalWalletOverview } from '../components/wallet/LiveSharedGlobalWalletOverview';
 
 // Allowed transaction types in the Global Wallet
 const ALLOWED_WALLET_TYPES: GlobalWalletTransactionType[] = [
@@ -39,6 +44,9 @@ export const GlobalWalletPage: React.FC = () => {
   const navigate = useNavigate();
   const { currentUser } = useAuth();
   const liveFirebaseSession = isLiveFirebaseSession(currentUser);
+  const liveOwnerOrAdminWallet =
+    isLiveFirebaseBusinessOwnerSession(currentUser) ||
+    isLiveFirebaseBusinessAdminSession(currentUser);
   const [wallet, setWallet] = useState<BusinessWallet | null>(null);
   const [activities, setActivities] = useState<GlobalWalletActivity[]>([]);
   const [ledgerEntries, setLedgerEntries] = useState<BusinessWalletLedgerEntry[]>([]);
@@ -263,6 +271,10 @@ export const GlobalWalletPage: React.FC = () => {
         return 'bg-slate-100 text-slate-700 border-slate-200';
     }
   };
+
+  if (liveOwnerOrAdminWallet) {
+    return <LiveSharedGlobalWalletOverview />;
+  }
 
   if (liveFirebaseSession) {
     return (

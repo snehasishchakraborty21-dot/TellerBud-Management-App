@@ -21,7 +21,7 @@ const LIVE_BA_ROUTE_MATRIX: Array<{
     id: 'dashboard-home',
     status: 'Live',
     contractOrMissing:
-      'getBusinessAdminDashboardSummary (wallet/revenue/online Agents/MM settlement/financial EOD remain unavailable)',
+      'getBusinessAdminDashboardSummary / getBusinessAdminWalletSummary (revenue/online Agents/MM settlement/financial EOD remain unavailable)',
     expectedLabel: 'Dashboard',
   },
   {
@@ -102,9 +102,9 @@ const LIVE_BA_ROUTE_MATRIX: Array<{
   },
   {
     id: 'global-wallet',
-    status: 'Unavailable',
-    contractOrMissing: 'No BA Global Wallet callable',
-    expectedLabel: 'Global Wallet (Unavailable)',
+    status: 'Live',
+    contractOrMissing: 'getBusinessAdminWalletSummary',
+    expectedLabel: 'Global Wallet',
   },
   {
     id: 'wallet-ledger',
@@ -160,6 +160,7 @@ describe('Firebase Business Admin live route matrix', () => {
       'business-profile',
       'dashboard-home',
       'device-management',
+      'global-wallet',
       'live-operations',
       'mobile-money-transactions',
       'notifications',

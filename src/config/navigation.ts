@@ -498,7 +498,7 @@ export function applyLiveBusinessOwnerNavigation(
       if (item.id === 'global-wallet') {
         return {
           ...item,
-          label: 'Global Wallet (Unavailable)',
+          label: 'Global Wallet',
           badge: undefined,
         };
       }
@@ -646,7 +646,7 @@ export function getNavigationConfigForRole(
           if (item.id === 'global-wallet') {
             return {
               ...item,
-              label: 'Global Wallet (Unavailable)',
+              label: 'Global Wallet',
               badge: undefined,
             };
           }

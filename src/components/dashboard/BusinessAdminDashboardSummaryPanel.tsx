@@ -10,6 +10,7 @@ import {
   RefreshCw,
   Users,
 } from 'lucide-react';
+import { LiveSharedWalletDashboardCard } from '../wallet/LiveSharedWalletDashboardCard';
 import {
   LIVE_BA_DASHBOARD_COUNT_SCOPE_NOTES,
   dashboardCountDisplayValue,
@@ -68,6 +69,7 @@ const SummaryMetricCard: React.FC<SummaryMetricCardProps> = ({
           onClick?.();
         }
       }}
+      title={scopeNote || label}
       className={`bg-white border border-gray-100 rounded-xl p-3.5 sm:p-4 shadow-xs transition-all duration-200 group flex flex-col justify-between min-h-[128px] h-full ${
         clickable
           ? 'hover:border-[#0D93AA]/30 hover:shadow-md cursor-pointer'
@@ -110,13 +112,16 @@ const SummaryMetricCard: React.FC<SummaryMetricCardProps> = ({
             )}
           </div>
         )}
-        {scopeNote && (
-          <p className="text-[10px] text-gray-400 leading-snug">{scopeNote}</p>
-        )}
       </div>
     </div>
   );
 };
+
+function metricGridClass(cardCount: number): string {
+  if (cardCount <= 1) return 'grid grid-cols-1 gap-3 sm:gap-4';
+  if (cardCount === 2) return 'grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4';
+  return 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4';
+}
 
 const UnavailableMetricCard: React.FC<{ label: string }> = ({ label }) => (
   <div className="bg-white border border-gray-100 rounded-xl p-3.5 sm:p-4 shadow-xs flex flex-col justify-between min-h-[114px] h-full">
@@ -145,6 +150,7 @@ export const BusinessAdminDashboardSummaryPanel: React.FC<
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [walletRefreshNonce, setWalletRefreshNonce] = useState(0);
   const requestIdRef = useRef(0);
   const sessionKeyRef = useRef(sessionKey);
   const summaryRef = useRef<BusinessAdminDashboardSummary | null>(null);
@@ -225,6 +231,9 @@ export const BusinessAdminDashboardSummaryPanel: React.FC<
             Loading Business Admin dashboard…
           </p>
         </div>
+        <div className={metricGridClass(1)}>
+          <LiveSharedWalletDashboardCard refreshNonce={walletRefreshNonce} />
+        </div>
         {declarationsSection}
       </div>
     );
@@ -253,6 +262,9 @@ export const BusinessAdminDashboardSummaryPanel: React.FC<
             Retry
           </button>
         </div>
+        <div className={metricGridClass(1)}>
+          <LiveSharedWalletDashboardCard refreshNonce={walletRefreshNonce} />
+        </div>
         {declarationsSection}
       </div>
     );
@@ -262,16 +274,16 @@ export const BusinessAdminDashboardSummaryPanel: React.FC<
     <div className="min-h-full select-none">
       <div className="sticky top-0 z-30 bg-[#FAFAFA] pt-3 sm:pt-3.5 lg:pt-4 pb-2.5 sm:pb-3 px-4 sm:px-6 lg:px-8 border-b border-transparent">
         <div className="w-full">
-          <div className="bg-white border border-gray-100 rounded-xl p-4 sm:p-5 shadow-xs flex items-center justify-between gap-3 flex-wrap">
-            <div className="flex items-center justify-center gap-3.5 sm:gap-4 flex-wrap flex-1">
+          <div className="bg-white border border-gray-100 rounded-xl p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3.5 sm:gap-4 flex-1 min-w-0 w-full">
               <div className="w-12 h-12 rounded-xl border border-gray-200 bg-white p-1 flex items-center justify-center shrink-0 overflow-hidden shadow-2xs">
                 <div className="w-full h-full rounded-lg bg-cyan-50 border border-[#0D93AA]/15 text-[#0D93AA] flex items-center justify-center">
                   <Building2 className="w-5 h-5 text-[#0D93AA]" aria-hidden="true" />
                 </div>
               </div>
-              <div>
+              <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2.5 flex-wrap">
-                  <h2 className="text-base font-bold text-[#102025]">
+                  <h2 className="text-base font-bold text-[#102025] break-words">
                     {businessName}
                   </h2>
                   {accountStatus && (
@@ -280,16 +292,19 @@ export const BusinessAdminDashboardSummaryPanel: React.FC<
                     </span>
                   )}
                 </div>
-                <div className="text-xs text-gray-500 font-mono mt-0.5">
+                <div className="text-xs text-gray-500 font-mono mt-0.5 break-words">
                   Business ID: {businessId}
                 </div>
               </div>
             </div>
             <button
               type="button"
-              onClick={() => void loadSummary({ soft: true })}
+              onClick={() => {
+                setWalletRefreshNonce((n) => n + 1);
+                void loadSummary({ soft: true });
+              }}
               disabled={isRefreshing || loading}
-              className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold rounded-lg border border-gray-300 bg-white hover:bg-gray-50 cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold rounded-lg border border-gray-300 bg-white hover:bg-gray-50 cursor-pointer disabled:opacity-60 self-end sm:self-auto"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-[#0D93AA]' : ''}`}
@@ -311,11 +326,9 @@ export const BusinessAdminDashboardSummaryPanel: React.FC<
           </div>
         )}
 
-        {declarationsSection}
-
         <section className="space-y-3">
-          <h3 className="text-sm font-bold text-[#102025]">Attendance</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+          <div className={metricGridClass(3)}>
+            <LiveSharedWalletDashboardCard refreshNonce={walletRefreshNonce} />
             <SummaryMetricCard
               label="Open attendance shifts"
               count={summary.openAttendanceShifts}
@@ -327,14 +340,6 @@ export const BusinessAdminDashboardSummaryPanel: React.FC<
                 navigate('/business-owner/attendance-end-of-day?tab=attendance')
               }
             />
-          </div>
-        </section>
-
-        <section className="space-y-3">
-          <h3 className="text-sm font-bold text-[#102025]">
-            Assigned Cash Pickup
-          </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
             <SummaryMetricCard
               label="Agent-assigned requests"
               count={summary.assignedCashPickup}
@@ -346,9 +351,11 @@ export const BusinessAdminDashboardSummaryPanel: React.FC<
           </div>
         </section>
 
+        {declarationsSection}
+
         <section className="space-y-3">
           <h3 className="text-sm font-bold text-[#102025]">Owner Cash / Float</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+          <div className={metricGridClass(2)}>
             <SummaryMetricCard
               label="Pending review"
               count={summary.cashFloatPendingReview}
@@ -382,7 +389,7 @@ export const BusinessAdminDashboardSummaryPanel: React.FC<
           <h3 className="text-sm font-bold text-[#102025]">
             Agent-to-Agent Liquidity
           </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+          <div className={metricGridClass(3)}>
             <SummaryMetricCard
               label="Searching"
               count={summary.peerLiquiditySearching}
@@ -429,7 +436,7 @@ export const BusinessAdminDashboardSummaryPanel: React.FC<
 
         <section className="space-y-3">
           <h3 className="text-sm font-bold text-[#102025]">Agents</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+          <div className={metricGridClass(2)}>
             <SummaryMetricCard
               label="Registered Agents"
               count={summary.registeredAgentCount}

@@ -16,6 +16,30 @@ vi.mock('../../lib/firebase', () => ({
   getFirebaseAuth: () => ({ currentUser: { uid: 'ba-uid' } }),
 }));
 
+vi.mock('../../context/AuthContext', () => ({
+  useAuth: () => ({
+    currentUser: {
+      role: 'business_admin',
+      authSource: 'firebase',
+      uid: 'ba-uid',
+      businessId: 'TB-BIZ-279101',
+    },
+    logout: vi.fn(),
+  }),
+}));
+
+vi.mock('../../services/sharedBusinessWalletSummaryService', () => ({
+  getSharedBusinessWalletSummaryForRole: async () => ({
+    walletProvisioningState: 'provisioned',
+    wallet: {
+      currency: 'ZMW',
+      settledBalanceNgwee: 150000,
+      heldBalanceNgwee: 20000,
+      availableBalanceNgwee: 130000,
+    },
+  }),
+}));
+
 vi.mock('../../services/businessAdminEndOfDayDeclarationService', () => ({
   listBusinessAdminEndOfDayDeclarationsPage: async () => ({
     businessDate: '2026-12-06',

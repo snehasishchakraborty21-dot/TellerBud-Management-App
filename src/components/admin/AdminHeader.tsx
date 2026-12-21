@@ -384,9 +384,9 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
 
   return (
     <>
-      <header className="sticky top-0 z-30 h-16 bg-white border-b border-gray-100 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 flex-shrink-0">
+      <header className="sticky top-0 z-30 h-16 bg-white border-b border-gray-100 px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-4 flex-shrink-0 overflow-x-hidden">
         {/* Left Side: Menu Trigger & Page Heading */}
-        <div className="flex items-center gap-3 min-w-0 flex-shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink">
           <button
             onClick={onToggleMobileSidebar}
             className="lg:hidden p-1.5 text-gray-500 hover:text-[#102025] hover:bg-gray-100 rounded-lg transition-colors focus-visible:ring-1 focus-visible:ring-[#0D93AA]"
@@ -431,7 +431,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
                   <ArrowLeft size={19} className="text-slate-700 hover:text-[#0D93AA]" />
                 </button>
               )}
-            <h1 className="text-[22px] font-bold leading-[28px] text-slate-900 truncate">
+            <h1 className="text-base sm:text-[22px] font-bold leading-6 sm:leading-[28px] text-slate-900 truncate">
               {pageTitle}
             </h1>
             {(pageTitle === 'Users & Roles' || location.pathname.includes('/users-roles')) && (
@@ -474,7 +474,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
         {/* Right Side: Identity, Notifications, Search */}
         {isBusinessOwner ? (
           /* Business Owner Portal Header (No Global Search, Bell on left of identity with divider, Business Name & Owner Name, Business Logo) */
-          <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0 ml-auto">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0 ml-auto">
             {/* Notifications Trigger */}
             <div className="relative">
               <button
@@ -514,13 +514,13 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
                   setIsProfileOpen((prev) => !prev);
                   setIsNotificationsOpen(false);
                 }}
-                className="flex items-center gap-2.5 sm:gap-3 p-1 rounded-xl text-right cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D93AA] hover:bg-gray-50/80 transition-all w-auto sm:w-[240px] md:w-[270px] lg:w-[290px] max-w-[300px]"
+                className="flex items-center gap-2.5 sm:gap-3 p-1 rounded-xl text-right cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D93AA] hover:bg-gray-50/80 transition-all w-auto sm:w-[240px] md:w-[270px] lg:w-[290px] max-w-[300px] shrink-0"
                 aria-expanded={isProfileOpen}
                 aria-haspopup="true"
                 aria-label={`Business profile for ${businessName}, Owner ${ownerName}`}
               >
                 {/* Text Area: Business Name (bold primary) & Owner Name (secondary) */}
-                <div className="flex-1 min-w-0 text-right">
+                <div className="hidden sm:block flex-1 min-w-0 text-right">
                   <div
                     className="text-xs sm:text-sm font-bold text-[#102025] leading-snug truncate"
                     title={businessName}
@@ -566,11 +566,11 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
           </div>
         ) : (
           /* TellerBud Admin Header (Retaining Global Search on other pages, Notifications, Admin Profile) */
-          <div className={`flex items-center gap-3 sm:gap-5 flex-shrink-0 ${(!isMobileMoneyPage && !isChargesRevenuePage && !isOperationsDatePage) ? 'ml-auto' : ''}`}>
+          <div className={`flex items-center gap-2 sm:gap-5 shrink-0 ${(!isMobileMoneyPage && !isChargesRevenuePage && !isOperationsDatePage) ? 'ml-auto' : ''}`}>
             {/* Global Search Pill Input (hidden on Charges & Revenue, Customer Requests, and Agent-to-Agent Liquidity pages) */}
             {!isChargesRevenuePage && !isOperationsDatePage && (
               <div
-                className={`relative hidden md:block transition-all duration-150 ${
+                className={`relative hidden lg:block transition-all duration-150 ${
                   isMobileMoneyPage ? 'w-48 lg:w-60' : 'w-60 sm:w-72 lg:w-80 max-w-sm'
                 }`}
               >
