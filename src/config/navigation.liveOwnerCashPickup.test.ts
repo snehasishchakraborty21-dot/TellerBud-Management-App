@@ -65,7 +65,7 @@ describe('live Business Owner Cash Pickup navigation', () => {
     const liveWalletLedger = firebaseNav
       .flatMap((g) => g.items)
       .find((i) => i.id === 'wallet-ledger');
-    expect(liveWalletLedger?.label).toBe('Wallet Ledger (Unavailable)');
+    expect(liveWalletLedger?.label).toBe('Wallet Ledger');
     expect(liveWalletLedger?.badge).toBeUndefined();
 
     const demoNav = getNavigationConfigForRole(

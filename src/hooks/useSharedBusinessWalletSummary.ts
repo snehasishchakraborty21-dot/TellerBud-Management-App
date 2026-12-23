@@ -59,6 +59,8 @@ export function useSharedBusinessWalletSummary(): SharedBusinessWalletSummarySta
   const inFlightRef = useRef(false);
   const pendingRefreshRef = useRef(false);
   const summaryRef = useRef<GetSharedBusinessWalletSummaryResponse | null>(null);
+  const logoutRef = useRef(logout);
+  logoutRef.current = logout;
 
   const clearWallet = useCallback(() => {
     summaryRef.current = null;
@@ -113,8 +115,8 @@ export function useSharedBusinessWalletSummary(): SharedBusinessWalletSummarySta
         clearWallet();
         setError(mapped.message);
         setStatus('error');
-        if (isSharedBusinessWalletAuthFailure(mapped) && logout) {
-          void logout();
+        if (isSharedBusinessWalletAuthFailure(mapped) && logoutRef.current) {
+          void logoutRef.current();
         }
       } finally {
         if (
@@ -130,7 +132,7 @@ export function useSharedBusinessWalletSummary(): SharedBusinessWalletSummarySta
         }
       }
     },
-    [clearWallet, logout, role]
+    [clearWallet, role]
   );
 
   useEffect(() => {

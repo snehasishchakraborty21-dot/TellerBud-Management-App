@@ -393,8 +393,11 @@ describe('production mock-data gates for this demo batch', () => {
       false
     );
     expect(isPathAllowedInProduction('/super-admin/wallets/ledger', true)).toBe(
-      false
+      true
     );
+    expect(
+      isPathAllowedInProduction('/super-admin/wallets/ledger/TB-LED-0001', true)
+    ).toBe(false);
     expect(PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES).toContain(
       '/super-admin/people/customers'
     );

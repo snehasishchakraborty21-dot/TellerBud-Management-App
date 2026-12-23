@@ -142,6 +142,10 @@ export function isPathAllowedInProduction(
     return true;
   }
 
+  if (path === '/super-admin/wallets/ledger') {
+    return true;
+  }
+
   for (const prefix of PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES) {
     if (pathMatchesAllowedPrefix(path, prefix)) {
       return true;

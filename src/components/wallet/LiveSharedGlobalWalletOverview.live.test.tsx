@@ -39,6 +39,22 @@ vi.mock('../../services/sharedBusinessWalletSummaryService', () => ({
 import { LiveSharedGlobalWalletOverview } from './LiveSharedGlobalWalletOverview';
 import { LiveSharedWalletDashboardCard } from './LiveSharedWalletDashboardCard';
 
+function renderOverview() {
+  return render(
+    <MemoryRouter>
+      <LiveSharedGlobalWalletOverview />
+    </MemoryRouter>
+  );
+}
+
+function overviewTree() {
+  return (
+    <MemoryRouter>
+      <LiveSharedGlobalWalletOverview />
+    </MemoryRouter>
+  );
+}
+
 const BUSINESS_A = {
   walletProvisioningState: 'provisioned' as const,
   wallet: {
@@ -75,7 +91,7 @@ describe('LiveSharedGlobalWalletOverview', () => {
           resolveWallet = resolve;
         })
     );
-    render(<LiveSharedGlobalWalletOverview />);
+    renderOverview();
     expect(screen.getByText(/Loading wallet/i)).toBeTruthy();
     expect(screen.queryByText('ZMW 0.00')).toBeNull();
     resolveWallet(BUSINESS_A);
@@ -92,7 +108,7 @@ describe('LiveSharedGlobalWalletOverview', () => {
         availableBalanceNgwee: 0,
       },
     });
-    render(<LiveSharedGlobalWalletOverview />);
+    renderOverview();
     await waitFor(() => {
       expect(screen.getAllByText('ZMW 0.00').length).toBe(3);
     });
@@ -106,7 +122,7 @@ describe('LiveSharedGlobalWalletOverview', () => {
       walletProvisioningState: 'not_provisioned',
       wallet: null,
     });
-    const { rerender } = render(<LiveSharedGlobalWalletOverview />);
+    const { rerender } = renderOverview();
     await waitFor(() => {
       expect(screen.getByText('Wallet not provisioned')).toBeTruthy();
     });
@@ -122,7 +138,7 @@ describe('LiveSharedGlobalWalletOverview', () => {
       ...authState.currentUser,
       uid: 'owner-uid-2',
     };
-    rerender(<LiveSharedGlobalWalletOverview />);
+    rerender(overviewTree());
     await waitFor(() => {
       expect(screen.getByText('Wallet unavailable')).toBeTruthy();
     });
@@ -139,7 +155,7 @@ describe('LiveSharedGlobalWalletOverview', () => {
       kind: 'service_unavailable',
       message: 'Wallet summary is temporarily unavailable.',
     });
-    render(<LiveSharedGlobalWalletOverview />);
+    renderOverview();
     await waitFor(() => {
       expect(
         screen.getByText('Wallet summary is temporarily unavailable.')
@@ -162,7 +178,7 @@ describe('LiveSharedGlobalWalletOverview', () => {
         availableBalanceNgwee: 125000000,
       },
     });
-    render(<LiveSharedGlobalWalletOverview />);
+    renderOverview();
     await waitFor(() => {
       expect(screen.getAllByText('ZMW 1,250,000.00').length).toBeGreaterThan(0);
     });
@@ -184,7 +200,7 @@ describe('LiveSharedGlobalWalletOverview', () => {
         availableBalanceNgwee: 12500000099,
       },
     });
-    render(<LiveSharedGlobalWalletOverview />);
+    renderOverview();
     await waitFor(() => {
       expect(screen.getAllByText('ZMW 125,000,000.99').length).toBeGreaterThan(0);
     });
@@ -192,7 +208,7 @@ describe('LiveSharedGlobalWalletOverview', () => {
   });
 
   it('clears a previous Business balance when identity changes', async () => {
-    const { rerender } = render(<LiveSharedGlobalWalletOverview />);
+    const { rerender } = renderOverview();
     await waitFor(() => expect(screen.getByText('ZMW 1,300.00')).toBeTruthy());
 
     let resolveNext: (value: unknown) => void = () => undefined;
@@ -206,7 +222,7 @@ describe('LiveSharedGlobalWalletOverview', () => {
       ...authState.currentUser,
       businessId: 'TB-BIZ-000002',
     };
-    rerender(<LiveSharedGlobalWalletOverview />);
+    rerender(overviewTree());
     expect(screen.queryByText('ZMW 1,300.00')).toBeNull();
     resolveNext({
       walletProvisioningState: 'provisioned',
@@ -228,7 +244,7 @@ describe('LiveSharedGlobalWalletOverview', () => {
           resolveWallet = resolve;
         })
     );
-    const { rerender } = render(<LiveSharedGlobalWalletOverview />);
+    const { rerender } = renderOverview();
     authState.currentUser = {
       ...authState.currentUser,
       role: '',
@@ -236,7 +252,7 @@ describe('LiveSharedGlobalWalletOverview', () => {
       businessId: '',
       businessName: '',
     };
-    rerender(<LiveSharedGlobalWalletOverview />);
+    rerender(overviewTree());
     resolveWallet(BUSINESS_A);
     await waitFor(() => {
       expect(screen.queryByText('ZMW 1,300.00')).toBeNull();
@@ -249,7 +265,7 @@ describe('LiveSharedGlobalWalletOverview', () => {
       message: 'This account is not authorised to view the Shared Global Wallet.',
       code: 'permission-denied',
     });
-    render(<LiveSharedGlobalWalletOverview />);
+    renderOverview();
     await waitFor(() => {
       expect(mockLogout).toHaveBeenCalled();
     });
@@ -265,7 +281,7 @@ describe('LiveSharedGlobalWalletOverview', () => {
           resolveWallet = resolve;
         })
     );
-    render(<LiveSharedGlobalWalletOverview />);
+    renderOverview();
     fireEvent.click(screen.getByRole('button', { name: /Refresh wallet balances/i }));
     expect(mockWalletForRole).toHaveBeenCalledTimes(1);
     resolveWallet(BUSINESS_A);
@@ -313,7 +329,7 @@ describe('LiveSharedGlobalWalletOverview', () => {
           rejectFirst = reject;
         })
     );
-    const { rerender } = render(<LiveSharedGlobalWalletOverview />);
+    const { rerender } = renderOverview();
     mockWalletForRole.mockResolvedValueOnce({
       walletProvisioningState: 'provisioned',
       wallet: {
@@ -328,7 +344,7 @@ describe('LiveSharedGlobalWalletOverview', () => {
       uid: 'owner-uid-next',
       businessId: 'TB-BIZ-000002',
     };
-    rerender(<LiveSharedGlobalWalletOverview />);
+    rerender(overviewTree());
     rejectFirst({
       kind: 'permission',
       message: 'This account is not authorised to view the Shared Global Wallet.',

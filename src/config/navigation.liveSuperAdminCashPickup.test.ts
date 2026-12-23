@@ -183,7 +183,7 @@ describe('live Super Admin Cash Pickup navigation', () => {
     ).toBe('Customers');
   });
 
-  it('marks Business Global Wallets, Wallet Ledger, and Wallet Funding unavailable for live Firebase Super Admin', () => {
+  it('marks Business Global Wallets and Wallet Funding unavailable for live Firebase Super Admin', () => {
     const firebaseNav = getNavigationConfigForRole(
       'super_admin',
       false,
@@ -195,7 +195,7 @@ describe('live Super Admin Cash Pickup navigation', () => {
     );
     expect(items.find((i) => i.id === 'business-agent-wallets')?.badge).toBeUndefined();
     expect(items.find((i) => i.id === 'wallet-ledger')?.label).toBe(
-      'Wallet Ledger (Unavailable)'
+      'Wallet Ledger'
     );
     expect(items.find((i) => i.id === 'add-funds')?.label).toBe(
       'Wallet Funding (Unavailable)'

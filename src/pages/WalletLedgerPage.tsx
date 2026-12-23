@@ -15,7 +15,13 @@ import {
   isLiveFirebaseSession,
   LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE,
 } from '../auth/liveFinancialSession';
+import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
+import {
+  isLiveFirebaseBusinessAdminSession,
+  isLiveFirebaseBusinessOwnerSession,
+} from '../auth/liveOwnerSession';
 import { LiveUnavailablePage } from '../components/admin/LiveUnavailablePage';
+import { LiveBusinessWalletLedger } from '../components/wallet-ledger/LiveBusinessWalletLedger';
 
 export const WalletLedgerPage: React.FC = () => {
   const { currentUser } = useAuth();
@@ -167,6 +173,14 @@ export const WalletLedgerPage: React.FC = () => {
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
   }, [filteredRecords, liveFirebaseSession]);
+
+  if (
+    isLiveFirebaseSuperAdminSession(currentUser) ||
+    isLiveFirebaseBusinessOwnerSession(currentUser) ||
+    isLiveFirebaseBusinessAdminSession(currentUser)
+  ) {
+    return <LiveBusinessWalletLedger />;
+  }
 
   if (liveFirebaseSession) {
     return (

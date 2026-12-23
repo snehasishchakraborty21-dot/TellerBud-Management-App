@@ -108,9 +108,9 @@ const LIVE_BA_ROUTE_MATRIX: Array<{
   },
   {
     id: 'wallet-ledger',
-    status: 'Unavailable',
-    contractOrMissing: 'No BA Wallet Ledger callable',
-    expectedLabel: 'Wallet Ledger (Unavailable)',
+    status: 'Live',
+    contractOrMissing: 'listBusinessAdminWalletLedger',
+    expectedLabel: 'Wallet Ledger',
   },
   {
     id: 'charges-commissions',
@@ -166,6 +166,7 @@ describe('Firebase Business Admin live route matrix', () => {
       'notifications',
       'stores-booths',
       'users-roles',
+      'wallet-ledger',
     ]);
   });
 

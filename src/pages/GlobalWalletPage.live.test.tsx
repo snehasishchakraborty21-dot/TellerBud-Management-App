@@ -13,12 +13,38 @@ const mockSubmitWithdrawal = vi.fn();
 const mockOwnerWallet = vi.fn();
 const mockAdminWallet = vi.fn();
 const mockWalletForRole = vi.fn();
+const mockOwnerLedger = vi.fn();
+const mockAdminLedger = vi.fn();
+const mockSaLedger = vi.fn();
+const mockAdminSummary = vi.fn();
+const mockListBusinesses = vi.fn();
 
 vi.mock('../services/sharedBusinessWalletSummaryService', () => ({
   getBusinessOwnerWalletSummary: (...args: unknown[]) => mockOwnerWallet(...args),
   getBusinessAdminWalletSummary: (...args: unknown[]) => mockAdminWallet(...args),
   getSharedBusinessWalletSummaryForRole: (...args: unknown[]) =>
     mockWalletForRole(...args),
+}));
+
+vi.mock('../services/businessWalletLedgerService', () => ({
+  listBusinessOwnerWalletLedger: (...args: unknown[]) => mockOwnerLedger(...args),
+  listBusinessAdminWalletLedger: (...args: unknown[]) => mockAdminLedger(...args),
+  listAdminBusinessWalletLedger: (...args: unknown[]) => mockSaLedger(...args),
+  listBusinessWalletLedgerForRole: async (
+    role: string,
+    businessId: string,
+    filters: unknown
+  ) => {
+    if (role === 'business_owner') return mockOwnerLedger(businessId, filters);
+    if (role === 'business_admin') return mockAdminLedger(businessId, filters);
+    return mockSaLedger(businessId, filters);
+  },
+}));
+
+vi.mock('../services/adminBusinessesService', () => ({
+  getAdminBusinessWalletSummary: (...args: unknown[]) => mockAdminSummary(...args),
+  listAdminBusinessesPage: (...args: unknown[]) => mockListBusinesses(...args),
+  getAdminBusiness: vi.fn(),
 }));
 
 vi.mock('../services/adminService', () => ({
@@ -41,12 +67,13 @@ const authState = vi.hoisted(() => ({
     businessId: 'TB-BIZ-000001',
     uid: 'owner-uid' as string | undefined,
   },
+  logout: vi.fn(),
 }));
 
 vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({
     currentUser: authState.currentUser,
-    logout: vi.fn(),
+    logout: authState.logout,
   }),
 }));
 
@@ -99,6 +126,25 @@ beforeEach(() => {
     },
   ]);
   mockGetLedger.mockResolvedValue([]);
+  mockOwnerLedger.mockResolvedValue({
+    businessId: 'TB-BIZ-000001',
+    walletProvisioningState: 'provisioned',
+    ledgerStatus: 'empty',
+    historyCompleteness: 'not_established',
+    currency: 'ZMW',
+    entries: [],
+    nextPageToken: null,
+  });
+  mockAdminLedger.mockResolvedValue({
+    businessId: 'TB-BIZ-000001',
+    walletProvisioningState: 'provisioned',
+    ledgerStatus: 'empty',
+    historyCompleteness: 'not_established',
+    currency: 'ZMW',
+    entries: [],
+    nextPageToken: null,
+  });
+  mockListBusinesses.mockResolvedValue({ businesses: [], nextPageToken: null });
 });
 
 describe('GlobalWalletPage live Firebase Owner', () => {
@@ -121,6 +167,8 @@ describe('GlobalWalletPage live Firebase Owner', () => {
     expect(screen.queryByText(/Mock funding/i)).toBeNull();
     expect(screen.queryByText(/164,?350/)).toBeNull();
     expect(screen.queryByRole('button', { name: /Add Funds/i })).toBeNull();
+    expect(screen.getByRole('button', { name: /View wallet ledger/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Refresh wallet balances/i })).toBeTruthy();
     expect(document.getElementById('global-wallet-page')?.className).toContain(
       'w-full'
     );
@@ -239,28 +287,23 @@ describe('Global Wallet funding / withdrawal live Firebase', () => {
 });
 
 describe('Wallet Ledger and Funding live Firebase', () => {
-  it('shows Wallet Ledger unavailable for live Owner without export', async () => {
+  it('shows live Wallet Ledger for live Owner without export or mock rows', async () => {
     render(
       <MemoryRouter>
         <WalletLedgerPage />
       </MemoryRouter>
     );
     await waitFor(() => {
-      expect(
-        screen.getByRole('heading', { name: /Wallet Ledger unavailable/i })
-      ).toBeTruthy();
+      expect(screen.getByText('No wallet transactions yet.')).toBeTruthy();
     });
+    expect(mockOwnerLedger).toHaveBeenCalled();
+    expect(mockAdminLedger).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
     expect(screen.queryByText(/888,?570/)).toBeNull();
-    expect(document.querySelector('.max-w-xl')).toBeNull();
-    expect(
-      screen
-        .getByRole('heading', { name: /Wallet Ledger unavailable/i })
-        .closest('.w-full')
-    ).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: /Wallet Ledger unavailable/i })).toBeNull();
   });
 
-  it('shows Wallet Ledger unavailable for live Business Admin', async () => {
+  it('shows live Wallet Ledger for live Business Admin using the Admin callable', async () => {
     authState.currentUser = {
       role: 'business_admin',
       authSource: 'firebase',
@@ -274,15 +317,14 @@ describe('Wallet Ledger and Funding live Firebase', () => {
       </MemoryRouter>
     );
     await waitFor(() => {
-      expect(
-        screen.getByRole('heading', { name: /Wallet Ledger unavailable/i })
-      ).toBeTruthy();
+      expect(screen.getByText('No wallet transactions yet.')).toBeTruthy();
     });
+    expect(mockAdminLedger).toHaveBeenCalled();
+    expect(mockOwnerLedger).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
-    expect(document.querySelector('.max-w-xl')).toBeNull();
   });
 
-  it('shows Wallet Ledger unavailable for live Super Admin', async () => {
+  it('shows Super Admin Business selection without loading a ledger first', async () => {
     authState.currentUser = {
       role: 'super_admin',
       authSource: 'firebase',
@@ -297,10 +339,10 @@ describe('Wallet Ledger and Funding live Firebase', () => {
     );
     await waitFor(() => {
       expect(
-        screen.getByRole('heading', { name: /Wallet Ledger unavailable/i })
+        screen.getByText('Select a Business to view its Wallet Ledger.')
       ).toBeTruthy();
     });
-    expect(document.querySelector('.max-w-xl')).toBeNull();
+    expect(mockSaLedger).not.toHaveBeenCalled();
   });
 
   it('shows Wallet Funding list/detail unavailable for live Super Admin', async () => {

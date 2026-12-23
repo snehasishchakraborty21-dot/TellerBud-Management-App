@@ -1,37 +1,19 @@
 import React from 'react';
-import {
-  AlertTriangle,
-  BadgeCheck,
-  Lock,
-  RefreshCw,
-  Wallet,
-} from 'lucide-react';
-import { formatSharedBusinessWalletNgweeAsZmw } from '../../auth/sharedBusinessWalletSummary';
+import { useNavigate } from 'react-router-dom';
+import { AlertTriangle, BookOpen, RefreshCw, Wallet } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useSharedBusinessWalletSummary } from '../../hooks/useSharedBusinessWalletSummary';
-
-const amountClass =
-  'font-mono font-extrabold tracking-tight break-words [overflow-wrap:anywhere] max-w-full';
+import {
+  LiveSharedWalletBalanceCards,
+  LiveSharedWalletBalanceSkeleton,
+} from './LiveSharedWalletBalanceCards';
 
 const actionButtonClass =
   'inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold rounded-lg border border-gray-300 bg-white hover:bg-gray-50 cursor-pointer disabled:opacity-60 whitespace-nowrap';
 
-function BalanceSkeleton() {
-  return (
-    <div
-      id="global-wallet-balance-skeletons"
-      className="grid grid-cols-1 lg:grid-cols-[1.25fr_1fr_1fr] gap-3 sm:gap-4"
-      aria-hidden="true"
-    >
-      <div className="min-h-[132px] rounded-2xl bg-[#001A41]/90 animate-pulse" />
-      <div className="min-h-[132px] rounded-2xl bg-white border border-slate-200 animate-pulse" />
-      <div className="min-h-[132px] rounded-2xl bg-white border border-slate-200 animate-pulse" />
-    </div>
-  );
-}
-
 export const LiveSharedGlobalWalletOverview: React.FC = () => {
   const { currentUser } = useAuth();
+  const navigate = useNavigate();
   const { status, summary, error, isRefreshing, refresh } =
     useSharedBusinessWalletSummary();
 
@@ -59,9 +41,9 @@ export const LiveSharedGlobalWalletOverview: React.FC = () => {
       <div className="w-full space-y-3 sm:space-y-4">
         <div
           id="global-wallet-identity-row"
-          className="w-full bg-white border border-gray-100 rounded-xl px-3.5 sm:px-4 py-3 shadow-xs flex flex-col min-[360px]:flex-row min-[360px]:items-center justify-between gap-3"
+          className="w-full bg-white border border-gray-100 rounded-xl px-3.5 sm:px-4 py-3 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
         >
-          <div className="flex items-center gap-3 min-w-0 w-full min-[360px]:w-auto">
+          <div className="flex items-center gap-3 min-w-0 w-full sm:w-auto">
             <div className="w-10 h-10 rounded-xl bg-cyan-50 border border-[#0D93AA]/15 text-[#0D93AA] flex items-center justify-center shrink-0">
               <Wallet className="w-5 h-5" aria-hidden="true" />
             </div>
@@ -78,36 +60,48 @@ export const LiveSharedGlobalWalletOverview: React.FC = () => {
                 )}
               </div>
               {businessId && (
-                <p className="text-xs text-gray-500 font-mono mt-0.5 break-words">
+                <p className="text-xs text-gray-500 font-mono mt-0.5 whitespace-nowrap">
                   Business ID: {businessId}
                 </p>
               )}
             </div>
           </div>
 
-          {showRefresh && (
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            {showRefresh && (
+              <button
+                id="refresh-global-wallet-btn"
+                type="button"
+                onClick={refresh}
+                disabled={status === 'loading' || isRefreshing}
+                className={actionButtonClass}
+                aria-label="Refresh wallet balances"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 text-slate-500 ${
+                    isRefreshing || status === 'loading' ? 'animate-spin' : ''
+                  }`}
+                />
+                <span>Refresh</span>
+              </button>
+            )}
             <button
-              id="refresh-global-wallet-btn"
+              id="view-global-wallet-ledger-btn"
               type="button"
-              onClick={refresh}
-              disabled={status === 'loading' || isRefreshing}
-              className={`${actionButtonClass} self-end min-[360px]:self-auto`}
-              aria-label="Refresh wallet balances"
+              onClick={() => navigate('/business-owner/wallets/ledger')}
+              className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold rounded-lg border border-[#0D93AA]/30 bg-cyan-50 text-[#0B7D91] hover:bg-cyan-100 cursor-pointer whitespace-nowrap"
+              aria-label="View wallet ledger"
             >
-              <RefreshCw
-                className={`w-3.5 h-3.5 text-slate-500 ${
-                  isRefreshing || status === 'loading' ? 'animate-spin' : ''
-                }`}
-              />
-              <span>Refresh</span>
+              <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>View Ledger</span>
             </button>
-          )}
+          </div>
         </div>
 
         {status === 'loading' && (
           <div role="status" aria-live="polite">
             <span className="sr-only">Loading wallet…</span>
-            <BalanceSkeleton />
+            <LiveSharedWalletBalanceSkeleton />
           </div>
         )}
 
@@ -172,75 +166,11 @@ export const LiveSharedGlobalWalletOverview: React.FC = () => {
         )}
 
         {provisioned && summary.wallet && (
-          <div
-            id="global-wallet-balance-cards"
-            className="grid grid-cols-1 lg:grid-cols-[1.25fr_1fr_1fr] gap-3 sm:gap-4"
-          >
-            <div
-              id="global-wallet-available-card"
-              className="min-h-[132px] rounded-2xl bg-[#001A41] px-4 sm:px-5 py-4 flex flex-col justify-between"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-                  Available Balance
-                </p>
-                <div className="w-8 h-8 rounded-lg bg-white/10 text-white flex items-center justify-center shrink-0">
-                  <Wallet className="w-4 h-4" aria-hidden="true" />
-                </div>
-              </div>
-              <p
-                className={`${amountClass} text-[clamp(1.25rem,2.6vw,1.875rem)] text-white mt-3`}
-              >
-                {formatSharedBusinessWalletNgweeAsZmw(
-                  summary.wallet.availableBalanceNgwee
-                )}
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 min-[420px]:grid-cols-2 lg:contents gap-3 sm:gap-4">
-              <div
-                id="global-wallet-settled-card"
-                className="min-h-[132px] rounded-2xl bg-white border border-slate-200 shadow-xs px-4 sm:px-5 py-4 flex flex-col justify-between"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    Settled Balance
-                  </p>
-                  <div className="w-8 h-8 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
-                    <BadgeCheck className="w-4 h-4" aria-hidden="true" />
-                  </div>
-                </div>
-                <p
-                  className={`${amountClass} text-[clamp(1.05rem,2vw,1.35rem)] text-[#102025] mt-3`}
-                >
-                  {formatSharedBusinessWalletNgweeAsZmw(
-                    summary.wallet.settledBalanceNgwee
-                  )}
-                </p>
-              </div>
-
-              <div
-                id="global-wallet-held-card"
-                className="min-h-[132px] rounded-2xl bg-white border border-slate-200 shadow-xs px-4 sm:px-5 py-4 flex flex-col justify-between"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    Held Balance
-                  </p>
-                  <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
-                    <Lock className="w-4 h-4" aria-hidden="true" />
-                  </div>
-                </div>
-                <p
-                  className={`${amountClass} text-[clamp(1.05rem,2vw,1.35rem)] text-[#102025] mt-3`}
-                >
-                  {formatSharedBusinessWalletNgweeAsZmw(
-                    summary.wallet.heldBalanceNgwee
-                  )}
-                </p>
-              </div>
-            </div>
-          </div>
+          <LiveSharedWalletBalanceCards
+            availableBalanceNgwee={summary.wallet.availableBalanceNgwee}
+            settledBalanceNgwee={summary.wallet.settledBalanceNgwee}
+            heldBalanceNgwee={summary.wallet.heldBalanceNgwee}
+          />
         )}
       </div>
     </div>

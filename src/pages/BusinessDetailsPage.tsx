@@ -27,6 +27,7 @@ import {
   RefreshCw,
   Eye,
   Loader2,
+  BookOpen,
 } from 'lucide-react';
 import { businessService } from '../services/businessService';
 import { AdminBusinessWalletCredit } from '../components/AdminBusinessWalletCredit';
@@ -1737,15 +1738,29 @@ export const BusinessDetailsPage: React.FC = () => {
                         Shared Wallet Summary
                       </h3>
                     </div>
-                    <div className="text-right">
-                      <span className="text-[11px] font-bold uppercase text-slate-500 block mb-1">
-                        Business Status
-                      </span>
-                      <span
-                        className={`inline-flex items-center px-2.5 py-1 text-xs font-bold rounded-full border ${statusBadgeColor}`}
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigate(
+                            `/super-admin/wallets/ledger?businessId=${encodeURIComponent(activeId)}`
+                          )
+                        }
+                        className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold rounded-lg border border-[#0D93AA]/30 bg-cyan-50 text-[#0B7D91] hover:bg-cyan-100 cursor-pointer whitespace-nowrap"
                       >
-                        {walletSummary?.businessStatus || business.status}
-                      </span>
+                        <BookOpen size={14} aria-hidden="true" />
+                        View Ledger
+                      </button>
+                      <div className="text-right">
+                        <span className="text-[11px] font-bold uppercase text-slate-500 block mb-1">
+                          Business Status
+                        </span>
+                        <span
+                          className={`inline-flex items-center px-2.5 py-1 text-xs font-bold rounded-full border ${statusBadgeColor}`}
+                        >
+                          {walletSummary?.businessStatus || business.status}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
@@ -1861,10 +1876,6 @@ export const BusinessDetailsPage: React.FC = () => {
                   />
                 ) : null}
 
-                <div className="bg-white border border-amber-100 rounded-2xl p-5 text-sm text-amber-900 bg-amber-50/60">
-                  Recent ledger entries are not available from
-                  getAdminBusinessWalletSummary yet.
-                </div>
               </>
             ) : (
               <>

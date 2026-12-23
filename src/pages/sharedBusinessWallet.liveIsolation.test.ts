@@ -36,9 +36,12 @@ describe('Owner/Admin Shared Global Wallet live isolation', () => {
     );
     expect(hook).not.toMatch(/localStorage|sessionStorage|indexedDB/i);
     expect(overview).not.toMatch(/Add Funds|Request Withdrawal|creditBusinessWallet/);
-    expect(overview).toContain('global-wallet-balance-cards');
-    expect(overview).toContain('bg-[#001A41]');
+    const cards = readSrc('components/wallet/LiveSharedWalletBalanceCards.tsx');
+    expect(overview).toContain('LiveSharedWalletBalanceCards');
+    expect(cards).toContain('global-wallet-balance-cards');
+    expect(cards).toContain('bg-[#001A41]');
     expect(overview).not.toMatch(/truncate/);
+    expect(cards).not.toMatch(/truncate/);
   });
 
   it('preserves Super Admin Business Details wallet summary', () => {

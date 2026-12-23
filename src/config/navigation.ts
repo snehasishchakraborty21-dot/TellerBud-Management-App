@@ -505,7 +505,7 @@ export function applyLiveBusinessOwnerNavigation(
       if (item.id === 'wallet-ledger') {
         return {
           ...item,
-          label: 'Wallet Ledger (Unavailable)',
+          label: 'Wallet Ledger',
           badge: undefined,
         };
       }
@@ -653,7 +653,7 @@ export function getNavigationConfigForRole(
           if (item.id === 'wallet-ledger') {
             return {
               ...item,
-              label: 'Wallet Ledger (Unavailable)',
+              label: 'Wallet Ledger',
               badge: undefined,
             };
           }
@@ -783,7 +783,7 @@ export function applyLiveSuperAdminNavigation(config: NavGroup[]): NavGroup[] {
       if (item.id === 'wallet-ledger') {
         return {
           ...item,
-          label: 'Wallet Ledger (Unavailable)',
+          label: 'Wallet Ledger',
           badge: undefined,
         };
       }

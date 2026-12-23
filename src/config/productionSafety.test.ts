@@ -108,7 +108,6 @@ describe('production path allow-list', () => {
   it('blocks mock-only and unfinished financial Admin URLs in production', () => {
     const blocked = [
       '/super-admin/wallets/customers',
-      '/super-admin/wallets/ledger',
       '/super-admin/wallets/customer-withdrawals',
       '/super-admin/wallets/add-funds',
       '/super-admin/wallets/reconciliation',
@@ -128,6 +127,9 @@ describe('production path allow-list', () => {
       expect(isPathAllowedInProduction(path, true)).toBe(false);
       expect(isMockBackedAdminPath(path, true)).toBe(true);
     }
+    expect(isPathAllowedInProduction('/super-admin/wallets/ledger', true)).toBe(
+      true
+    );
     expect(
       isPathAllowedInProduction(
         '/super-admin/wallets/credit-customer-wallet',
@@ -487,7 +489,7 @@ describe('production navigation', () => {
     expect(paths).toContain('/super-admin/configuration/service-modes');
     expect(paths).toContain('/super-admin/configuration/revenue-split');
     expect(paths).not.toContain('/super-admin/wallets/customers');
-    expect(paths).not.toContain('/super-admin/wallets/ledger');
+    expect(paths).toContain('/super-admin/wallets/ledger');
     expect(paths).toContain('/super-admin/people/agents');
     expect(paths).toContain('/super-admin/configuration/devices');
     expect(paths).toContain('/super-admin/walk-in-transactions');
