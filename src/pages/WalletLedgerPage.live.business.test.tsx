@@ -39,6 +39,13 @@ vi.mock('../services/sharedBusinessWalletSummaryService', () => ({
     mockWalletForRole(...args),
 }));
 
+vi.mock('../services/businessWalletStatementService', () => ({
+  getBusinessWalletStatementForRole: vi.fn(),
+  getAdminBusinessWalletStatement: vi.fn(),
+  getBusinessOwnerWalletStatement: vi.fn(),
+  getBusinessAdminWalletStatement: vi.fn(),
+}));
+
 vi.mock('../services/adminBusinessesService', () => ({
   getAdminBusinessWalletSummary: (...args: unknown[]) => mockAdminSummary(...args),
   listAdminBusinessesPage: (...args: unknown[]) => mockListBusinesses(...args),

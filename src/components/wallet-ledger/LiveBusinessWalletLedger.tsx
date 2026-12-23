@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   BookOpen,
   Copy,
+  Download,
   RefreshCw,
   Wallet,
 } from 'lucide-react';
@@ -35,6 +36,7 @@ import {
 } from '../wallet/LiveSharedWalletBalanceCards';
 import { AdminBusinessLedgerSelector } from './AdminBusinessLedgerSelector';
 import { BusinessWalletLedgerDetailDrawer } from './BusinessWalletLedgerDetailDrawer';
+import { BusinessWalletStatementDialog } from './BusinessWalletStatementDialog';
 
 const amountClass =
   'font-mono font-semibold tracking-tight break-words [overflow-wrap:anywhere]';
@@ -74,6 +76,7 @@ export const LiveBusinessWalletLedger: React.FC = () => {
   const [selectedEntry, setSelectedEntry] =
     useState<BusinessWalletLedgerEntry | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [statementOpen, setStatementOpen] = useState(false);
 
   const sessionBusinessId = currentUser?.businessId?.trim() || '';
   const activeBusinessId =
@@ -108,6 +111,7 @@ export const LiveBusinessWalletLedger: React.FC = () => {
     setDraftFrom('');
     setDraftTo('');
     setFilterError(null);
+    setStatementOpen(false);
   }, [activeBusinessId, role, currentUser?.uid]);
 
   useEffect(() => {
@@ -166,6 +170,7 @@ export const LiveBusinessWalletLedger: React.FC = () => {
     setSelectedBusiness(null);
     setSelectorOpen(true);
     setSelectedEntry(null);
+    setStatementOpen(false);
     setSearchParams({}, { replace: true });
   }, [setSearchParams]);
 
@@ -326,38 +331,81 @@ export const LiveBusinessWalletLedger: React.FC = () => {
                   </p>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-                {role === 'super_admin' ? (
-                  <button
-                    type="button"
-                    onClick={handleChangeBusiness}
-                    className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold rounded-lg border border-gray-300 bg-white hover:bg-gray-50 cursor-pointer whitespace-nowrap"
-                  >
-                    Change Business
-                  </button>
-                ) : null}
+              <div
+                id="wallet-ledger-actions"
+                className={`w-full sm:w-auto ${
+                  role === 'super_admin'
+                    ? 'flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center'
+                    : 'flex flex-col gap-2 min-[390px]:grid min-[390px]:grid-cols-2 sm:flex sm:flex-row sm:flex-wrap sm:items-center'
+                }`}
+              >
                 <button
-                  id="refresh-wallet-ledger-btn"
+                  id="download-wallet-statement-btn"
                   type="button"
-                  onClick={handleRefresh}
-                  disabled={
-                    ledger.status === 'loading' ||
-                    summary.status === 'loading' ||
-                    ledger.isRefreshing ||
-                    summary.isRefreshing
-                  }
-                  className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold rounded-lg border border-gray-300 bg-white hover:bg-gray-50 cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                  aria-label="Refresh wallet ledger"
+                  onClick={() => setStatementOpen(true)}
+                  className={`inline-flex items-center justify-center gap-1.5 h-9 px-3 text-xs font-semibold text-white bg-[#0D93AA] hover:bg-[#0B7D91] rounded-lg cursor-pointer whitespace-nowrap ${
+                    role === 'super_admin' ? 'w-full sm:w-auto' : 'w-full sm:w-auto'
+                  }`}
                 >
-                  <RefreshCw
-                    className={`w-3.5 h-3.5 text-slate-500 ${
-                      ledger.isRefreshing || summary.isRefreshing
-                        ? 'animate-spin'
-                        : ''
-                    }`}
-                  />
-                  <span>Refresh</span>
+                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Download Statement</span>
                 </button>
+                {role === 'super_admin' ? (
+                  <div className="grid grid-cols-2 gap-2 w-full sm:flex sm:w-auto">
+                    <button
+                      type="button"
+                      onClick={handleChangeBusiness}
+                      className="inline-flex items-center justify-center gap-1.5 h-9 px-3 text-xs font-semibold rounded-lg border border-gray-300 bg-white hover:bg-gray-50 cursor-pointer whitespace-nowrap w-full sm:w-auto"
+                    >
+                      Change Business
+                    </button>
+                    <button
+                      id="refresh-wallet-ledger-btn"
+                      type="button"
+                      onClick={handleRefresh}
+                      disabled={
+                        ledger.status === 'loading' ||
+                        summary.status === 'loading' ||
+                        ledger.isRefreshing ||
+                        summary.isRefreshing
+                      }
+                      className="inline-flex items-center justify-center gap-1.5 h-9 px-3 text-xs font-semibold rounded-lg border border-gray-300 bg-white hover:bg-gray-50 cursor-pointer disabled:opacity-60 whitespace-nowrap w-full sm:w-auto"
+                      aria-label="Refresh wallet ledger"
+                    >
+                      <RefreshCw
+                        className={`w-3.5 h-3.5 text-slate-500 ${
+                          ledger.isRefreshing || summary.isRefreshing
+                            ? 'animate-spin'
+                            : ''
+                        }`}
+                      />
+                      <span>Refresh</span>
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    id="refresh-wallet-ledger-btn"
+                    type="button"
+                    onClick={handleRefresh}
+                    disabled={
+                      ledger.status === 'loading' ||
+                      summary.status === 'loading' ||
+                      ledger.isRefreshing ||
+                      summary.isRefreshing
+                    }
+                    className="inline-flex items-center justify-center gap-1.5 h-9 px-3 text-xs font-semibold rounded-lg border border-gray-300 bg-white hover:bg-gray-50 cursor-pointer disabled:opacity-60 whitespace-nowrap w-full sm:w-auto"
+                    aria-label="Refresh wallet ledger"
+                  >
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 text-slate-500 ${
+                        ledger.isRefreshing || summary.isRefreshing
+                          ? 'animate-spin'
+                          : ''
+                      }`}
+                    />
+                    <span>Refresh</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -693,6 +741,16 @@ export const LiveBusinessWalletLedger: React.FC = () => {
           businessName={businessName}
           businessId={activeBusinessId}
           onClose={() => setSelectedEntry(null)}
+        />
+      ) : null}
+
+      {statementOpen && activeBusinessId && role ? (
+        <BusinessWalletStatementDialog
+          open={statementOpen}
+          role={role}
+          businessId={activeBusinessId}
+          businessName={businessName}
+          onClose={() => setStatementOpen(false)}
         />
       ) : null}
     </div>

@@ -18,7 +18,41 @@ describe('Business Wallet Ledger live isolation', () => {
     expect(hook).not.toMatch(/localStorage|sessionStorage/);
     expect(page).not.toMatch(/localStorage|sessionStorage/);
     expect(page).not.toMatch(/TB-LED/);
+    expect(page).toContain('Download Statement');
     expect(page).not.toMatch(/Export|PDF|CSV/);
+    const statementService = readSrc(
+      'services/businessWalletStatementService.ts'
+    );
+    const statementHook = readSrc('hooks/useBusinessWalletStatement.ts');
+    const statementDialog = readSrc(
+      'components/wallet-ledger/BusinessWalletStatementDialog.tsx'
+    );
+    expect(statementService).toContain("'getAdminBusinessWalletStatement'");
+    expect(statementService).toContain("'getBusinessOwnerWalletStatement'");
+    expect(statementService).toContain("'getBusinessAdminWalletStatement'");
+    expect(statementService).not.toMatch(/localStorage|sessionStorage|indexedDB/i);
+    expect(statementHook).not.toMatch(/localStorage|sessionStorage|indexedDB/i);
+    expect(statementDialog).not.toMatch(/localStorage|sessionStorage|indexedDB/i);
+    expect(statementDialog).toContain('wallet-statement-format');
+    expect(statementDialog).toContain('FileText');
+    expect(statementDialog).toContain('FileSpreadsheet');
+    expect(page).toContain('wallet-ledger-actions');
+    expect(page).toContain('min-[390px]:grid-cols-2');
+    expect(page).toContain('flex flex-col gap-2 sm:flex-row');
+    const pdf = readSrc('utils/businessWalletStatementPdf.ts');
+    const csv = readSrc('utils/businessWalletStatementCsv.ts');
+    const download = readSrc('utils/businessWalletStatementDownload.ts');
+    expect(pdf).toContain('/assets/branding/tellerbud-statement-logo.png');
+    expect(pdf).toContain('/assets/fonts/NotoSans-Regular.ttf');
+    expect(pdf).not.toContain('src/assets/fonts');
+    expect(csv).not.toMatch(/pdf-lib|fontkit|businessWalletStatementPdf/);
+    expect(download).toContain("await import('./businessWalletStatementPdf')");
+    expect(statementService).toContain(
+      'buildBusinessWalletStatementPayload(request)'
+    );
+    expect(statementService).toContain(
+      'buildBusinessWalletStatementPayload(request, trimmed)'
+    );
   });
 
   it('keeps Owner and Admin payloads free of client Business identifiers', () => {
