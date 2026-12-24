@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import {
   ArrowLeft,
   Building2,
@@ -46,7 +46,9 @@ import {
   LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE,
   LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE,
 } from '../auth/liveFinancialSession';
+import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
 import { LiveUnavailablePage } from '../components/admin/LiveUnavailablePage';
+import { LiveAdminBusinessWalletDetail } from '../components/businessWallets/LiveAdminBusinessWalletDetail';
 
 function resolveDemoBusinessWallet(
   walletId: string | undefined
@@ -67,10 +69,16 @@ function resolveDemoBusinessWallet(
 }
 
 export const BusinessGlobalWalletDetailPage: React.FC = () => {
-  const { walletId } = useParams<{ walletId: string }>();
+  const params = useParams<{ walletId?: string; businessId?: string }>();
+  const walletId = params.businessId || params.walletId;
   const navigate = useNavigate();
+  const location = useLocation();
   const { currentUser } = useAuth();
   const liveFirebaseSession = isLiveFirebaseSession(currentUser);
+  const liveSuperAdminSession = isLiveFirebaseSuperAdminSession(currentUser);
+  const liveCanonicalRoute = location.pathname.startsWith(
+    '/super-admin/wallets/business-agent/'
+  );
 
   // Local state for interactive wallet balance updates without reload (demo only)
   const [wallet, setWallet] = useState<BusinessGlobalWallet | null>(() =>
@@ -92,11 +100,17 @@ export const BusinessGlobalWalletDetailPage: React.FC = () => {
   const [selectedFundingRequest, setSelectedFundingRequest] = useState<BusinessAgentFundingRequest | null>(null);
   const [successToast, setSuccessToast] = useState<string | null>(null);
 
+  if (liveSuperAdminSession && liveCanonicalRoute) {
+    return <LiveAdminBusinessWalletDetail />;
+  }
+
   if (liveFirebaseSession) {
     return (
       <LiveUnavailablePage title="Business Global Wallet detail unavailable">
         <p className="text-xs text-gray-600 leading-relaxed">
-          {LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE}
+          {liveSuperAdminSession
+            ? LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE
+            : 'This account is not authorised to view Business wallets.'}
         </p>
         <Link
           to="/super-admin/wallets/business-agent"

@@ -195,7 +195,7 @@ describe('live Super Admin Cash Pickup navigation', () => {
     ).toBe('Customers');
   });
 
-  it('marks Business Global Wallets and Wallet Funding unavailable for live Firebase Super Admin', () => {
+  it('marks Wallet Funding unavailable and keeps Business Global Wallets live for Firebase Super Admin', () => {
     const firebaseNav = getNavigationConfigForRole(
       'super_admin',
       false,
@@ -203,7 +203,7 @@ describe('live Super Admin Cash Pickup navigation', () => {
     );
     const items = firebaseNav.flatMap((g) => g.items);
     expect(items.find((i) => i.id === 'business-agent-wallets')?.label).toBe(
-      'Business Global Wallets (Unavailable)'
+      'Business Global Wallets'
     );
     expect(items.find((i) => i.id === 'business-agent-wallets')?.badge).toBeUndefined();
     expect(items.find((i) => i.id === 'wallet-ledger')?.label).toBe(

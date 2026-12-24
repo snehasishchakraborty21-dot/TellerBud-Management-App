@@ -396,6 +396,26 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
           </button>
 
           <div className="flex items-center gap-2 min-w-0">
+            {location.pathname.startsWith(
+              '/super-admin/wallets/business-agent/'
+            ) &&
+              location.pathname !== '/super-admin/wallets/business-agent' && (
+                <button
+                  type="button"
+                  id="header-back-btn-business-wallets"
+                  onClick={() =>
+                    navigate('/super-admin/wallets/business-agent')
+                  }
+                  className="inline-flex items-center justify-center gap-1 p-1 -ml-1 text-slate-600 hover:text-[#0D93AA] hover:bg-slate-100 rounded-lg transition-colors cursor-pointer shrink-0"
+                  title="Back to Business Global Wallets"
+                  aria-label="Back to Business Global Wallets"
+                >
+                  <ArrowLeft size={19} className="text-slate-700 hover:text-[#0D93AA]" />
+                  <span className="hidden lg:inline text-xs font-semibold whitespace-nowrap">
+                    Back to Business Global Wallets
+                  </span>
+                </button>
+              )}
             {(location.pathname.startsWith('/super-admin/wallets/customers/') ||
               location.pathname.startsWith('/customer-wallets/')) &&
               !location.pathname.endsWith('/wallets/customers') &&
@@ -435,16 +455,36 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
                 </button>
               )}
             <h1
-              className={`font-bold text-slate-900 truncate ${
-                location.pathname.includes('/wallets/customers')
-                  ? 'text-sm leading-5 sm:text-[22px] sm:leading-[28px]'
-                  : 'text-base leading-6 sm:text-[22px] sm:leading-[28px]'
+              className={`font-bold text-slate-900 ${
+                pageTitle === 'Business Global Wallets' ||
+                pageTitle === 'Business Wallet'
+                  ? 'whitespace-nowrap text-sm leading-5 sm:truncate sm:text-[22px] sm:leading-[28px]'
+                  : `truncate ${
+                      location.pathname.includes('/wallets/customers')
+                        ? 'text-sm leading-5 sm:text-[22px] sm:leading-[28px]'
+                        : 'text-base leading-6 sm:text-[22px] sm:leading-[28px]'
+                    }`
               }`}
+              title={
+                pageTitle === 'Business Global Wallets'
+                  ? 'Business Global Wallets'
+                  : undefined
+              }
+              aria-label={
+                pageTitle === 'Business Global Wallets'
+                  ? 'Business Global Wallets'
+                  : undefined
+              }
             >
               {pageTitle === 'Wallet' ? (
                 <>
                   <span className="sm:hidden">Wallet</span>
                   <span className="hidden sm:inline">Customer Wallet</span>
+                </>
+              ) : pageTitle === 'Business Global Wallets' ? (
+                <>
+                  <span className="sm:hidden">Business Wallets</span>
+                  <span className="hidden sm:inline">Business Global Wallets</span>
                 </>
               ) : (
                 pageTitle
@@ -466,7 +506,14 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
         </div>
 
         {/* Top-Centre: Date Display (interactive date selector on date-dependent Business Owner pages, admin operations pages, admin mobile-money pages, or charges & revenue pages) */}
-        <div className="flex items-center justify-center flex-1 px-2 sm:px-4 text-center min-w-0">
+        <div
+          className={`items-center justify-center text-center min-w-0 ${
+            pageTitle === 'Business Global Wallets' ||
+            pageTitle === 'Business Wallet'
+              ? 'hidden sm:flex sm:flex-1 sm:px-4'
+              : 'flex flex-1 px-2 sm:px-4'
+          }`}
+        >
           {isBusinessOwner ? (
             isBusinessOwnerDatePage(location.pathname) ? (
               <div className="hidden md:inline-flex">

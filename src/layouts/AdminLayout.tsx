@@ -540,10 +540,15 @@ export const AdminLayout: React.FC = () => {
     }
 
     if (
+      pathname.startsWith('/super-admin/wallets/business-agent/') &&
+      pathname !== '/super-admin/wallets/business-agent'
+    ) {
+      return 'Business Wallet';
+    }
+
+    if (
       pathname.startsWith('/business-global-wallets/') ||
-      pathname.startsWith('/super-admin/business-global-wallets/') ||
-      (pathname.startsWith('/super-admin/wallets/business-agent/') &&
-        pathname !== '/super-admin/wallets/business-agent')
+      pathname.startsWith('/super-admin/business-global-wallets/')
     ) {
       return 'Business Global Wallet Details';
     }

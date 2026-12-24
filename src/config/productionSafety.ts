@@ -26,6 +26,10 @@
  * Reservation Charges (`/super-admin/transactions/commissions` and
  * `/:recordId`) are live after sa_reads listAdminCharges / getAdminCharge.
  * Shared charges aliases stay off this list.
+ * Step 12B.4 enables Business Global Wallets
+ * (`/super-admin/wallets/business-agent` and canonical TB-BIZ detail)
+ * after listAdminBusinessWallets shipped in tellerbud-65534/us-central1.
+ * Demo aliases and mock TB-BWL detail paths stay blocked.
  */
 
 export const PRODUCTION_SUPER_ADMIN_HOME =
@@ -41,6 +45,7 @@ export const PRODUCTION_SUPER_ADMIN_HOME =
 export const PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES = [
   PRODUCTION_SUPER_ADMIN_HOME,
   '/super-admin/wallets/customers',
+  '/super-admin/wallets/business-agent',
   '/super-admin/dashboard',
   '/super-admin/operations/requests',
   '/super-admin/walk-in-transactions',
@@ -147,7 +152,21 @@ export function isPathAllowedInProduction(
     return true;
   }
 
+  if (path === '/super-admin/wallets/business-agent') {
+    return true;
+  }
+
+  const businessWalletDetail = path.match(
+    /^\/super-admin\/wallets\/business-agent\/([^/]+)$/
+  );
+  if (businessWalletDetail) {
+    return /^TB-BIZ-\d{6}$/.test(businessWalletDetail[1] || '');
+  }
+
   for (const prefix of PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES) {
+    if (prefix === '/super-admin/wallets/business-agent') {
+      continue;
+    }
     if (pathMatchesAllowedPrefix(path, prefix)) {
       return true;
     }

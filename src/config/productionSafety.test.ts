@@ -112,12 +112,13 @@ describe('production path allow-list', () => {
       '/super-admin/wallets/reconciliation',
       '/super-admin/operations/agent-to-agent-liquidity',
       '/super-admin/mobile-money-transactions',
-      '/super-admin/wallets/business-agent',
       '/super-admin/wallets/customer-withdrawals/TB-WDL-008812',
       '/super-admin/wallets/add-funds/TB-FND-1052-01',
       '/super-admin/wallets/ledger/TB-LED-0001',
       '/super-admin/wallets/reconciliation/TB-REC-1041-02',
       '/super-admin/wallets/business-agent/TB-BWL-000002',
+      '/super-admin/wallets/business-agent/TB-BIZ-123456/extra',
+      '/super-admin/business-global-wallets',
       '/super-admin/operations/agent-to-agent-liquidity/TB-ATL-7001',
       '/super-admin/mobile-money-transactions/TB-MM-0001',
     ];
@@ -125,6 +126,9 @@ describe('production path allow-list', () => {
       expect(isPathAllowedInProduction(path, true)).toBe(false);
       expect(isMockBackedAdminPath(path, true)).toBe(true);
     }
+    expect(isPathAllowedInProduction('/business-global-wallets', true)).toBe(
+      false
+    );
     expect(isPathAllowedInProduction('/super-admin/wallets/ledger', true)).toBe(
       true
     );
@@ -160,6 +164,27 @@ describe('production path allow-list', () => {
         true
       )
     ).toBe(true);
+    expect(
+      isPathAllowedInProduction('/super-admin/wallets/business-agent', true)
+    ).toBe(true);
+    expect(
+      isPathAllowedInProduction(
+        '/super-admin/wallets/business-agent/TB-BIZ-123456',
+        true
+      )
+    ).toBe(true);
+    expect(
+      isPathAllowedInProduction(
+        '/super-admin/wallets/business-agent/TB-BWL-000002',
+        true
+      )
+    ).toBe(false);
+    expect(
+      isPathAllowedInProduction(
+        '/super-admin/wallets/business-agent/not-an-id',
+        true
+      )
+    ).toBe(false);
     expect(
       isPathAllowedInProduction('/super-admin/customer-wallets', true)
     ).toBe(false);
@@ -269,6 +294,9 @@ describe('production path allow-list', () => {
     );
     expect(PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES).toContain(
       '/super-admin/wallets/customers'
+    );
+    expect(PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES).toContain(
+      '/super-admin/wallets/business-agent'
     );
   });
 
@@ -510,6 +538,7 @@ describe('production navigation', () => {
     expect(paths).toContain('/super-admin/configuration/service-modes');
     expect(paths).toContain('/super-admin/configuration/revenue-split');
     expect(paths).toContain('/super-admin/wallets/customers');
+    expect(paths).toContain('/super-admin/wallets/business-agent');
     expect(paths).toContain('/super-admin/wallets/ledger');
     expect(paths).toContain('/super-admin/people/agents');
     expect(paths).toContain('/super-admin/configuration/devices');

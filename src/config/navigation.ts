@@ -776,7 +776,7 @@ export function applyLiveSuperAdminNavigation(config: NavGroup[]): NavGroup[] {
       if (item.id === 'business-agent-wallets') {
         return {
           ...item,
-          label: 'Business Global Wallets (Unavailable)',
+          label: 'Business Global Wallets',
           badge: undefined,
         };
       }

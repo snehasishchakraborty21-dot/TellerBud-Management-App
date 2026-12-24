@@ -101,6 +101,15 @@ describe('refuseLiveFirebaseMockBusinessWalletRead', () => {
       /getAdminBusinessWalletSummary/i
     );
     expect(LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE).toMatch(
+      /listAdminBusinessWallets/i
+    );
+    expect(LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE).toMatch(
+      /listAdminBusinessWalletLedger/i
+    );
+    expect(LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE).not.toMatch(
+      /no authoritative Firebase business-wallet directory/i
+    );
+    expect(LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE).toMatch(
       /Credit Customer Wallet/i
     );
     expect(LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE).toMatch(

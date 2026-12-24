@@ -401,7 +401,7 @@ function AppRoutes() {
 
         {/* Business Global Wallets */}
         <Route path="wallets/business-agent" element={<BusinessGlobalWalletsPage />} />
-        <Route path="wallets/business-agent/:walletId" element={<BusinessGlobalWalletDetailPage />} />
+        <Route path="wallets/business-agent/:businessId" element={<BusinessGlobalWalletDetailPage />} />
         <Route path="business-global-wallets" element={<BusinessGlobalWalletsPage />} />
         <Route path="business-global-wallets/:walletId" element={<BusinessGlobalWalletDetailPage />} />
 

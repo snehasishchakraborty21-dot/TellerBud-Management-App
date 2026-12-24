@@ -82,7 +82,7 @@ export function refuseLiveFirebaseMockCustomerWalletRead(
  * business scope only) and from Credit Customer Wallet.
  */
 export const LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE =
-  'Mock Business and Global Wallet data is not available in a live Management session. There is no authoritative Firebase business-wallet directory, funding list, withdrawal history, or ledger read for these pages. Super Admin Shared Wallet Summary on Business Details continues to use getAdminBusinessWalletSummary for the selected business only; do not infer Owner wallet scope from a URL. Credit Customer Wallet remains a separate live credit flow.';
+  'Mock Business and Global Wallet data is not available in a live Management session. Super Admin Business Global Wallets uses listAdminBusinessWallets, Business Details uses getAdminBusinessWalletSummary, and Wallet Ledger uses listAdminBusinessWalletLedger. Do not infer Owner wallet scope from a URL. Credit Customer Wallet remains a separate live credit flow.';
 
 /**
  * Service-layer hard stop for mock Business / Global Wallet list, detail,

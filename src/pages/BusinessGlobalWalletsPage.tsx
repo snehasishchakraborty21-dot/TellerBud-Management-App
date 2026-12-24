@@ -25,14 +25,16 @@ import {
 import { useAuth } from '../context/AuthContext';
 import {
   isLiveFirebaseSession,
-  LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE,
   LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE,
 } from '../auth/liveFinancialSession';
+import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
 import { LiveUnavailablePage } from '../components/admin/LiveUnavailablePage';
+import { LiveAdminBusinessWalletsDirectory } from '../components/businessWallets/LiveAdminBusinessWalletsDirectory';
 
 export const BusinessGlobalWalletsPage: React.FC = () => {
   const { currentUser } = useAuth();
   const liveFirebaseSession = isLiveFirebaseSession(currentUser);
+  const liveSuperAdminSession = isLiveFirebaseSuperAdminSession(currentUser);
 
   // Local state for wallets registry (demo only — live sessions never seed)
   const [wallets, setWallets] = useState<BusinessGlobalWallet[]>(() =>
@@ -241,11 +243,15 @@ export const BusinessGlobalWalletsPage: React.FC = () => {
     exportBusinessWalletsToCSV(filteredWallets);
   }, [filteredWallets, liveFirebaseSession]);
 
+  if (liveSuperAdminSession) {
+    return <LiveAdminBusinessWalletsDirectory />;
+  }
+
   if (liveFirebaseSession) {
     return (
-      <LiveUnavailablePage title="Business Global Wallets unavailable">
+      <LiveUnavailablePage title="Business Global Wallets access denied">
         <p className="text-xs text-gray-600 leading-relaxed">
-          {LIVE_PORTAL_MOCK_BUSINESS_WALLET_READ_BLOCKED_MESSAGE}
+          This account is not authorised to view Business wallets.
         </p>
       </LiveUnavailablePage>
     );
