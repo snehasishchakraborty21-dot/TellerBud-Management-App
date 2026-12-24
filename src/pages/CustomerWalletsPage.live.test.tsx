@@ -13,6 +13,11 @@ const mockSuspend = vi.fn();
 const mockReactivate = vi.fn();
 const mockLookup = vi.fn();
 const mockCredit = vi.fn();
+const mockListPage = vi.fn();
+const mockListWallets = vi.fn();
+const mockGetCustomer = vi.fn();
+const mockWalletSummary = vi.fn();
+const mockWalletActivity = vi.fn();
 
 vi.mock('../services/customerWalletService', () => ({
   customerWalletService: {
@@ -29,6 +34,19 @@ vi.mock('../services/walletCreditService', () => ({
     lookupCustomerForWalletCredit: (...args: unknown[]) => mockLookup(...args),
     creditCustomerWallet: (...args: unknown[]) => mockCredit(...args),
   },
+}));
+
+vi.mock('../services/adminCustomersService', () => ({
+  listAdminCustomersPage: (...args: unknown[]) => mockListPage(...args),
+  getAdminCustomer: (...args: unknown[]) => mockGetCustomer(...args),
+}));
+
+vi.mock('../services/adminCustomerWalletService', () => ({
+  listAdminCustomerWallets: (...args: unknown[]) => mockListWallets(...args),
+  getAdminCustomerWalletSummary: (...args: unknown[]) =>
+    mockWalletSummary(...args),
+  listAdminCustomerWalletActivity: (...args: unknown[]) =>
+    mockWalletActivity(...args),
 }));
 
 vi.mock('../data/mockCustomerWalletData', async () => {
@@ -70,6 +88,7 @@ const authState = vi.hoisted(() => ({
   currentUser: {
     role: 'super_admin' as string,
     authSource: 'firebase' as 'firebase' | 'local',
+    uid: 'sa-uid-1',
     fullName: 'Live Admin',
   },
 }));
@@ -82,6 +101,29 @@ import { CustomerWalletsPage } from './CustomerWalletsPage';
 import { CustomerWalletDetailPage } from './CustomerWalletDetailPage';
 import { CreditCustomerWalletPage } from './CreditCustomerWalletPage';
 
+const liveCustomer = {
+  customerId: 'uid-cus-001',
+  firstName: 'Mwape',
+  lastName: 'Banda',
+  customerName: 'Mwape Banda',
+  phoneE164: '+260971234567',
+  phoneVerified: true,
+  phoneVerifiedAt: '2026-03-01T10:00:00.000Z',
+  registrationStatus: 'active' as const,
+  registrationComplete: true,
+  registrationCompletedAt: '2026-03-01T11:00:00.000Z',
+  country: 'ZM',
+  nrcSubmitted: true,
+  selfieSubmitted: true,
+  passcodeSaved: true,
+  securityQuestionsSaved: true,
+  termsAcceptedVersion: 'v1',
+  privacyAcceptedVersion: 'v1',
+  policiesAcceptedAt: null,
+  profileUpdatedAt: null,
+  avatarInitials: 'MB',
+};
+
 function renderList(path = '/super-admin/wallets/customers') {
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -91,7 +133,7 @@ function renderList(path = '/super-admin/wallets/customers') {
 }
 
 function renderDetail(
-  path = '/super-admin/wallets/customers/TB-WAL-1046?tab=ledger'
+  path = '/super-admin/wallets/customers/uid-cus-001'
 ) {
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -118,6 +160,7 @@ beforeEach(() => {
   authState.currentUser = {
     role: 'super_admin',
     authSource: 'firebase',
+    uid: 'sa-uid-1',
     fullName: 'Live Admin',
   };
   mockGetWallets.mockReturnValue([
@@ -128,17 +171,59 @@ beforeEach(() => {
     },
   ]);
   mockGetWalletById.mockReturnValue(undefined);
+  mockListPage.mockResolvedValue({
+    customers: [liveCustomer],
+    nextPageToken: null,
+  });
+  mockListWallets.mockResolvedValue({
+    customers: [
+      {
+        customerId: 'uid-cus-001',
+        customerName: 'Mwape Banda',
+        phoneE164: '+260971234567',
+        registrationStatus: 'active',
+        registrationComplete: true,
+        walletProvisioningState: 'provisioned',
+        currency: 'ZMW',
+        availableBalance: '8.00',
+        settledBalance: '10.00',
+        heldBalance: '2.00',
+        walletUpdatedAt: '2026-12-18T08:00:00.000Z',
+      },
+    ],
+    nextPageToken: null,
+  });
+  mockGetCustomer.mockResolvedValue({ customer: liveCustomer });
+  mockWalletSummary.mockResolvedValue({
+    customerId: 'uid-cus-001',
+    walletProvisioningState: 'provisioned',
+    wallet: {
+      currency: 'ZMW',
+      settledBalance: '10.00',
+      heldAmount: '2.00',
+      availableAmount: '8.00',
+    },
+  });
+  mockWalletActivity.mockResolvedValue({
+    customerId: 'uid-cus-001',
+    walletProvisioningState: 'provisioned',
+    activityStatus: 'ok',
+    includesTestData: false,
+    entries: [],
+    nextPageToken: null,
+  });
 });
 
 describe('CustomerWalletsPage live Firebase', () => {
-  it('shows unavailable without mock KPIs, search export, or directory rows', async () => {
+  it('loads the live directory without mock KPIs, search export, or demo rows', async () => {
     renderList();
     await waitFor(() => {
-      expect(
-        screen.getByRole('heading', { name: /Customer Wallets unavailable/i })
-      ).toBeTruthy();
+      expect(screen.getAllByText('Mwape Banda').length).toBeGreaterThan(0);
     });
     expect(mockGetWallets).not.toHaveBeenCalled();
+    expect(mockListWallets).toHaveBeenCalledTimes(1);
+    expect(mockListPage).not.toHaveBeenCalled();
+    expect(mockWalletSummary).not.toHaveBeenCalled();
     expect(screen.queryByText(/^Mock Customer$/i)).toBeNull();
     expect(screen.queryByText(/9999/)).toBeNull();
     expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
@@ -147,10 +232,8 @@ describe('CustomerWalletsPage live Firebase', () => {
       screen.getByRole('link', { name: /Credit Customer Wallet/i })
     ).toBeTruthy();
     expect(
-      screen
-        .getByRole('heading', { name: /Customer Wallets unavailable/i })
-        .closest('.w-full')
-    ).toBeTruthy();
+      document.getElementById('live-customer-wallets-directory')?.className
+    ).toMatch(/\bw-full\b/);
     expect(document.querySelector('.max-w-xl')).toBeNull();
   });
 
@@ -160,17 +243,20 @@ describe('CustomerWalletsPage live Firebase', () => {
       authState.currentUser = {
         role,
         authSource: 'firebase',
+        uid: 'owner-1',
         fullName: 'Live User',
       };
       renderList();
       await waitFor(() => {
         expect(
           screen.getByRole('heading', {
-            name: /Customer Wallets unavailable/i,
+            name: /Customer Wallets access denied/i,
           })
         ).toBeTruthy();
       });
       expect(mockGetWallets).not.toHaveBeenCalled();
+      expect(mockListWallets).not.toHaveBeenCalled();
+      expect(mockListPage).not.toHaveBeenCalled();
     }
   });
 
@@ -178,6 +264,7 @@ describe('CustomerWalletsPage live Firebase', () => {
     authState.currentUser = {
       role: 'super_admin',
       authSource: 'local',
+      uid: 'demo-sa',
       fullName: 'Demo Admin',
     };
     const { rerender } = render(
@@ -189,12 +276,13 @@ describe('CustomerWalletsPage live Firebase', () => {
       expect(mockGetWallets).toHaveBeenCalled();
     });
     expect(
-      screen.queryByRole('heading', { name: /Customer Wallets unavailable/i })
+      screen.queryByRole('heading', { name: /^Customer Wallets$/i })
     ).toBeNull();
 
     authState.currentUser = {
       role: 'super_admin',
       authSource: 'firebase',
+      uid: 'sa-uid-1',
       fullName: 'Live Admin',
     };
     mockGetWallets.mockClear();
@@ -204,63 +292,60 @@ describe('CustomerWalletsPage live Firebase', () => {
       </MemoryRouter>
     );
     await waitFor(() => {
-      expect(
-        screen.getByRole('heading', { name: /Customer Wallets unavailable/i })
-      ).toBeTruthy();
+      expect(screen.getAllByText('Mwape Banda').length).toBeGreaterThan(0);
     });
+    expect(mockGetWallets).not.toHaveBeenCalled();
+    expect(mockListWallets).toHaveBeenCalled();
   });
 
   it('preserves demo Super Admin directory', async () => {
     authState.currentUser = {
       role: 'super_admin',
       authSource: 'local',
+      uid: 'demo-sa',
       fullName: 'Demo Admin',
     };
     renderList();
     await waitFor(() => expect(mockGetWallets).toHaveBeenCalled());
     expect(
-      screen.queryByRole('heading', { name: /Customer Wallets unavailable/i })
-    ).toBeNull();
-    expect(
       document.getElementById('customer-wallets-page-container')?.className
     ).toMatch(/\bw-full\b/);
     expect(document.querySelector('.max-w-7xl')).toBeNull();
+    expect(mockListPage).not.toHaveBeenCalled();
+    expect(mockListWallets).not.toHaveBeenCalled();
   });
 });
 
 describe('CustomerWalletDetailPage live Firebase', () => {
-  it('blocks detail and tabs without substituting mock balances', async () => {
+  it('loads live wallet detail without substituting mock balances', async () => {
     renderDetail();
     await waitFor(() => {
-      expect(
-        screen.getByRole('heading', {
-          name: /Customer wallet detail unavailable/i,
-        })
-      ).toBeTruthy();
+      expect(screen.getByText('ZMW 8.00')).toBeTruthy();
     });
     expect(screen.queryByText(/Demo Wallet Customer/i)).toBeNull();
     expect(screen.queryByText(/15450|Posted Ledger/i)).toBeNull();
     expect(screen.queryByText(/^Ledger$/)).toBeNull();
     expect(screen.queryByRole('button', { name: /Export/i })).toBeNull();
     expect(
-      screen
-        .getByRole('heading', {
-          name: /Customer wallet detail unavailable/i,
-        })
-        .closest('.w-full')
-    ).toBeTruthy();
+      document.getElementById('live-customer-wallet-detail')?.className
+    ).toMatch(/\bw-full\b/);
     expect(document.querySelector('.max-w-xl')).toBeNull();
+    expect(mockWalletSummary).toHaveBeenCalledWith('uid-cus-001');
+    expect(mockCredit).not.toHaveBeenCalled();
   });
 
-  it('blocks legacy customer-wallets deep link', async () => {
+  it('blocks legacy customer-wallets deep link from mock balances', async () => {
+    mockGetCustomer.mockRejectedValue({
+      kind: 'not_found',
+      message: 'Customer not found.',
+    });
     renderDetail('/super-admin/customer-wallets/TB-WAL-1046?tab=withdrawals');
     await waitFor(() => {
       expect(
-        screen.getByRole('heading', {
-          name: /Customer wallet detail unavailable/i,
-        })
+        screen.getByRole('heading', { name: /Customer not found/i })
       ).toBeTruthy();
     });
+    expect(screen.queryByText(/Demo Wallet Customer/i)).toBeNull();
   });
 });
 

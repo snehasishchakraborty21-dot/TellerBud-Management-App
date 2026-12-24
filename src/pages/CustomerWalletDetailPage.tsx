@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Link, useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
+import { useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Wallet,
@@ -8,7 +8,6 @@ import {
   PlusCircle,
   TrendingDown,
   LayoutDashboard,
-  Banknote,
 } from 'lucide-react';
 import { getCustomerWalletById } from '../data/mockCustomerWalletData';
 import {
@@ -33,11 +32,10 @@ import { FundingTimelineModal } from '../components/customerWallets/FundingTimel
 import { LedgerAuditModal } from '../components/customerWallets/LedgerAuditModal';
 import { ReservationDetailModal } from '../components/customerWallets/ReservationDetailModal';
 import { useAuth } from '../context/AuthContext';
-import {
-  isLiveFirebaseSession,
-  LIVE_PORTAL_MOCK_CUSTOMER_WALLET_READ_BLOCKED_MESSAGE,
-} from '../auth/liveFinancialSession';
+import { isLiveFirebaseSession } from '../auth/liveFinancialSession';
+import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
 import { LiveUnavailablePage } from '../components/admin/LiveUnavailablePage';
+import { LiveAdminCustomerWalletDetail } from '../components/customerWallets/LiveAdminCustomerWalletDetail';
 import { customerWalletService } from '../services/customerWalletService';
 
 type DetailTab = 'overview' | 'ledger' | 'reservations' | 'add-funds' | 'withdrawals';
@@ -49,6 +47,7 @@ export const CustomerWalletDetailPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { currentUser } = useAuth();
   const liveFirebaseSession = isLiveFirebaseSession(currentUser);
+  const liveSuperAdminSession = isLiveFirebaseSuperAdminSession(currentUser);
 
   // Tab state synchronized with URL query parameter (e.g. ?tab=ledger)
   const initialTab = (searchParams.get('tab') as DetailTab) || 'overview';
@@ -59,10 +58,10 @@ export const CustomerWalletDetailPage: React.FC = () => {
   );
 
   useEffect(() => {
-    if (liveFirebaseSession) {
+    if (liveFirebaseSession && !liveSuperAdminSession) {
       document.title = 'Customer Wallets Unavailable | TellerBud';
     }
-  }, [liveFirebaseSession]);
+  }, [liveFirebaseSession, liveSuperAdminSession]);
 
   // Sync tab changes with URL query parameter without full app reloads
   const handleTabChange = (newTab: DetailTab) => {
@@ -118,29 +117,24 @@ export const CustomerWalletDetailPage: React.FC = () => {
     navigate(`/super-admin/wallets/customers${fromSearch}`);
   };
 
+  if (liveSuperAdminSession) {
+    return <LiveAdminCustomerWalletDetail />;
+  }
+
   if (liveFirebaseSession) {
     return (
-      <LiveUnavailablePage title="Customer wallet detail unavailable">
+      <LiveUnavailablePage title="Customer wallet access denied">
         <p className="text-xs text-gray-600 leading-relaxed">
-          {LIVE_PORTAL_MOCK_CUSTOMER_WALLET_READ_BLOCKED_MESSAGE}
+          This account is not authorised to view Customer wallets.
         </p>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={handleBack}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA] cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Back
-          </button>
-          <Link
-            to="/super-admin/wallets/credit-customer-wallet"
-            className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-[#0D93AA] hover:bg-[#0b8296] rounded-lg shadow-2xs"
-          >
-            <Banknote size={14} />
-            Credit Customer Wallet
-          </Link>
-        </div>
+        <button
+          type="button"
+          onClick={handleBack}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA] cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Back
+        </button>
       </LiveUnavailablePage>
     );
   }

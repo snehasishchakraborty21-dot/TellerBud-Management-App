@@ -769,7 +769,7 @@ export function applyLiveSuperAdminNavigation(config: NavGroup[]): NavGroup[] {
       if (item.id === 'customer-wallets') {
         return {
           ...item,
-          label: 'Customer Wallets (Unavailable)',
+          label: 'Customer Wallets',
           badge: undefined,
         };
       }

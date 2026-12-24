@@ -404,11 +404,14 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
                   type="button"
                   id="header-back-btn-customer-wallets"
                   onClick={() => navigate('/super-admin/wallets/customers')}
-                  className="inline-flex items-center justify-center p-1 -ml-1 text-slate-600 hover:text-[#0D93AA] hover:bg-slate-100 rounded-lg transition-colors cursor-pointer shrink-0"
+                  className="inline-flex items-center justify-center gap-1 p-1 -ml-1 text-slate-600 hover:text-[#0D93AA] hover:bg-slate-100 rounded-lg transition-colors cursor-pointer shrink-0"
                   title="Back to Customer Wallets"
                   aria-label="Back to Customer Wallets"
                 >
                   <ArrowLeft size={19} className="text-slate-700 hover:text-[#0D93AA]" />
+                  <span className="hidden lg:inline text-xs font-semibold whitespace-nowrap">
+                    Back to Customer Wallets
+                  </span>
                 </button>
               )}
             {(location.pathname.includes('/transactions/commissions/business/') ||
@@ -431,8 +434,21 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
                   <ArrowLeft size={19} className="text-slate-700 hover:text-[#0D93AA]" />
                 </button>
               )}
-            <h1 className="text-base sm:text-[22px] font-bold leading-6 sm:leading-[28px] text-slate-900 truncate">
-              {pageTitle}
+            <h1
+              className={`font-bold text-slate-900 truncate ${
+                location.pathname.includes('/wallets/customers')
+                  ? 'text-sm leading-5 sm:text-[22px] sm:leading-[28px]'
+                  : 'text-base leading-6 sm:text-[22px] sm:leading-[28px]'
+              }`}
+            >
+              {pageTitle === 'Wallet' ? (
+                <>
+                  <span className="sm:hidden">Wallet</span>
+                  <span className="hidden sm:inline">Customer Wallet</span>
+                </>
+              ) : (
+                pageTitle
+              )}
             </h1>
             {(pageTitle === 'Users & Roles' || location.pathname.includes('/users-roles')) && (
               <button

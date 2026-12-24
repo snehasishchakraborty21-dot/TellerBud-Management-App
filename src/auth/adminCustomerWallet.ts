@@ -364,7 +364,12 @@ export function parseListAdminCustomerWalletActivityResponse(
 }
 
 export function formatAdminCustomerWalletZmw(amount: string): string {
-  return `ZMW ${amount}`;
+  if (!isAdminCustomerWalletZmwAmount(amount)) {
+    return '—';
+  }
+  const [whole, fraction] = amount.split('.');
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return `ZMW ${grouped}.${fraction}`;
 }
 
 export function adminCustomerWalletActivityLabel(
@@ -391,4 +396,150 @@ export function isAdminCustomerWalletTestFunding(
   type: AdminCustomerWalletActivityType
 ): boolean {
   return type === 'test_data' || type === 'emulator_seed';
+}
+
+export function formatAdminCustomerWalletZmwOrDash(
+  amount: string | null | undefined
+): string {
+  return amount ? formatAdminCustomerWalletZmw(amount) : '—';
+}
+
+/** Listing amount without a currency prefix, for columns already labelled ZMW. */
+export function formatAdminCustomerWalletListingAmount(
+  amount: string | null | undefined
+): string {
+  if (!amount || !isAdminCustomerWalletZmwAmount(amount)) return '—';
+  const [whole, fraction] = amount.split('.');
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return `${grouped}.${fraction}`;
+}
+
+/**
+ * Mobile and tablet directory cards have no currency column heading.
+ * Show ZMW only when the backend returned a provisioned ZMW wallet and a
+ * validated amount. Missing, unavailable, or unlabelled values stay an em dash.
+ */
+export function formatAdminCustomerWalletDirectoryCardAmount(
+  provisioning: AdminCustomerWalletProvisioningState,
+  currency: 'ZMW' | null,
+  amount: string | null | undefined
+): string {
+  if (provisioning !== 'provisioned') return '—';
+  if (currency !== 'ZMW') return '—';
+  if (!amount || !isAdminCustomerWalletZmwAmount(amount)) return '—';
+  return formatAdminCustomerWalletZmw(amount);
+}
+
+export function formatAdminCustomerWalletListingAmountOrDash(
+  amount: string | null | undefined
+): string {
+  return formatAdminCustomerWalletListingAmount(amount);
+}
+
+export function formatAdminCustomerWalletTimestamp(
+  iso: string | null | undefined
+): string {
+  if (!iso) return '—';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleString('en-GB', {
+    timeZone: 'Africa/Lusaka',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+}
+
+export function adminCustomerWalletProvisioningLabel(
+  state: AdminCustomerWalletProvisioningState
+): string {
+  switch (state) {
+    case 'provisioned':
+      return 'Provisioned';
+    case 'not_provisioned':
+      return 'Not Provisioned';
+    default:
+      return 'Unavailable';
+  }
+}
+
+/**
+ * Credit column: ordinary manual credits only.
+ * Test funding is not classified as a production manual credit.
+ */
+export function adminCustomerWalletActivityCredit(
+  entry: Pick<AdminCustomerWalletActivityItem, 'type' | 'amount'>
+): string | null {
+  if (entry.amount === null) return null;
+  if (entry.type === 'manual_credit') {
+    return entry.amount;
+  }
+  return null;
+}
+
+/**
+ * Debit column: hold settlement reduces settled funds.
+ * Hold creation is not a settled debit.
+ */
+export function adminCustomerWalletActivityDebit(
+  entry: Pick<AdminCustomerWalletActivityItem, 'type' | 'amount'>
+): string | null {
+  if (entry.amount === null) return null;
+  if (entry.type === 'hold_settled') {
+    return entry.amount;
+  }
+  return null;
+}
+
+export function adminCustomerWalletActivityHeldChange(
+  entry: Pick<AdminCustomerWalletActivityItem, 'type' | 'amount'>
+): string | null {
+  if (entry.amount === null) return null;
+  if (entry.type === 'hold_created') {
+    return `+${formatAdminCustomerWalletListingAmount(entry.amount)}`;
+  }
+  if (entry.type === 'hold_settled' || entry.type === 'hold_released') {
+    return `−${formatAdminCustomerWalletListingAmount(entry.amount)}`;
+  }
+  return null;
+}
+
+export function adminCustomerWalletActivityClassification(
+  type: AdminCustomerWalletActivityType
+): string {
+  switch (type) {
+    case 'manual_credit':
+      return 'Credit';
+    case 'hold_created':
+      return 'Hold created';
+    case 'hold_settled':
+      return 'Debit';
+    case 'hold_released':
+      return 'Hold released';
+    case 'test_data':
+    case 'emulator_seed':
+      return 'Test funding';
+    default:
+      return 'Unsupported';
+  }
+}
+
+export function adminCustomerWalletActivityStatusLabel(
+  type: AdminCustomerWalletActivityType
+): string {
+  if (type === 'unsupported') return 'Unsupported';
+  if (isAdminCustomerWalletTestFunding(type)) return 'Test funding';
+  return '—';
+}
+
+export function adminCustomerWalletDirectoryFailedPreconditionMessage(
+  serverMessage: string
+): string {
+  if (/multiple customer records match/i.test(serverMessage)) {
+    return 'This mobile number matches more than one customer record.';
+  }
+  return 'Customer wallet directory cannot be loaded in the current state.';
 }

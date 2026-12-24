@@ -107,14 +107,12 @@ describe('production path allow-list', () => {
 
   it('blocks mock-only and unfinished financial Admin URLs in production', () => {
     const blocked = [
-      '/super-admin/wallets/customers',
       '/super-admin/wallets/customer-withdrawals',
       '/super-admin/wallets/add-funds',
       '/super-admin/wallets/reconciliation',
       '/super-admin/operations/agent-to-agent-liquidity',
       '/super-admin/mobile-money-transactions',
       '/super-admin/wallets/business-agent',
-      '/super-admin/wallets/customers/TB-WAL-1046',
       '/super-admin/wallets/customer-withdrawals/TB-WDL-008812',
       '/super-admin/wallets/add-funds/TB-FND-1052-01',
       '/super-admin/wallets/ledger/TB-LED-0001',
@@ -140,11 +138,31 @@ describe('production path allow-list', () => {
       isPathAllowedInProduction('/super-admin/transactions/commissions', true)
     ).toBe(true);
     expect(
-      getProductionBlockedRedirect('/super-admin/wallets/customers', true, true)
+      getProductionBlockedRedirect(
+        '/super-admin/wallets/customer-withdrawals',
+        true,
+        true
+      )
     ).toBe(PRODUCTION_SUPER_ADMIN_HOME);
     expect(
-      getProductionBlockedRedirect('/super-admin/wallets/customers', false, true)
+      getProductionBlockedRedirect(
+        '/super-admin/wallets/customer-withdrawals',
+        false,
+        true
+      )
     ).toBe('/login');
+    expect(
+      isPathAllowedInProduction('/super-admin/wallets/customers', true)
+    ).toBe(true);
+    expect(
+      isPathAllowedInProduction(
+        '/super-admin/wallets/customers/uid-cus-001',
+        true
+      )
+    ).toBe(true);
+    expect(
+      isPathAllowedInProduction('/super-admin/customer-wallets', true)
+    ).toBe(false);
     // Allowed live surfaces are not redirected by the path gate (auth still applies).
     expect(
       getProductionBlockedRedirect('/super-admin/dashboard', false, true)
@@ -248,6 +266,9 @@ describe('production path allow-list', () => {
     );
     expect(PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES).toContain(
       '/super-admin/configuration/settings'
+    );
+    expect(PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES).toContain(
+      '/super-admin/wallets/customers'
     );
   });
 
@@ -488,7 +509,7 @@ describe('production navigation', () => {
     expect(paths).toContain('/super-admin/configuration/vendor-eligibility');
     expect(paths).toContain('/super-admin/configuration/service-modes');
     expect(paths).toContain('/super-admin/configuration/revenue-split');
-    expect(paths).not.toContain('/super-admin/wallets/customers');
+    expect(paths).toContain('/super-admin/wallets/customers');
     expect(paths).toContain('/super-admin/wallets/ledger');
     expect(paths).toContain('/super-admin/people/agents');
     expect(paths).toContain('/super-admin/configuration/devices');

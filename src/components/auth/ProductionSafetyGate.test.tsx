@@ -61,7 +61,11 @@ function renderAt(path: string) {
           />
           <Route
             path="/super-admin/wallets/customers"
-            element={<div>Mock Customer Wallets</div>}
+            element={<div>Live Customer Wallets</div>}
+          />
+          <Route
+            path="/super-admin/wallets/customer-withdrawals"
+            element={<div>Mock Customer Withdrawals</div>}
           />
           <Route
             path="/business-owner/dashboard"
@@ -105,14 +109,24 @@ describe('ProductionSafetyGate live SA allow-list', () => {
     expect(screen.getByText('Live Dashboard')).toBeTruthy();
   });
 
-  it('redirects mock-only Customer Wallets away from authenticated Super Admin', () => {
+  it('allows live Customer Wallets for authenticated Super Admin', () => {
     authState.currentUser = {
       role: 'super_admin',
       authSource: 'firebase',
       fullName: 'Live SA',
     };
     renderAt('/super-admin/wallets/customers');
-    expect(screen.queryByText('Mock Customer Wallets')).toBeNull();
+    expect(screen.getByText('Live Customer Wallets')).toBeTruthy();
+  });
+
+  it('redirects mock-only Customer Withdrawals away from authenticated Super Admin', () => {
+    authState.currentUser = {
+      role: 'super_admin',
+      authSource: 'firebase',
+      fullName: 'Live SA',
+    };
+    renderAt('/super-admin/wallets/customer-withdrawals');
+    expect(screen.queryByText('Mock Customer Withdrawals')).toBeNull();
     expect(screen.getByText('Credit Wallet')).toBeTruthy();
   });
 

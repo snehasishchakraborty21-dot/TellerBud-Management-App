@@ -514,7 +514,7 @@ export const AdminLayout: React.FC = () => {
       pathname.includes('/wallets/customers/') &&
       pathname !== '/super-admin/wallets/customers'
     ) {
-      return 'Customer Wallet Details';
+      return 'Wallet';
     }
 
     if (

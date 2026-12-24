@@ -1,10 +1,10 @@
 /**
  * Production safety gate for the Management Web App.
  * In production builds: live Firebase Super Admin surfaces (Credit Customer
- * Wallet, Business Onboarding + Owner passcode issuance, sa_reads UI paths,
- * and Business Directory), Executive tablet portal, and live Business Owner /
- * Business Admin portals. Demo / mock UI and unfinished financial routes stay
- * blocked.
+ * Wallet, Customer Wallets, Business Onboarding + Owner passcode issuance,
+ * sa_reads UI paths, and Business Directory), Executive tablet portal, and
+ * live Business Owner / Business Admin portals. Demo / mock UI and unfinished
+ * financial routes stay blocked.
  *
  * Step 26B inventory (tellerbud-65534): withdrawBusinessOnboardingApplication
  * is live on business_onboarding (deployed Step 25C). Step 26C-FE enables
@@ -40,6 +40,7 @@ export const PRODUCTION_SUPER_ADMIN_HOME =
  */
 export const PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES = [
   PRODUCTION_SUPER_ADMIN_HOME,
+  '/super-admin/wallets/customers',
   '/super-admin/dashboard',
   '/super-admin/operations/requests',
   '/super-admin/walk-in-transactions',

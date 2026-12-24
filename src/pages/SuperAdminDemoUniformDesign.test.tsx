@@ -374,18 +374,21 @@ describe('live Super Admin isolation from demo uniform pages', () => {
     );
     await waitFor(() => {
       expect(
-        screen.getByRole('heading', { name: /Customer Wallets unavailable/i })
+        document.getElementById('live-customer-wallets-directory')
       ).toBeTruthy();
     });
     expect(document.getElementById('customer-wallets-page-container')).toBeNull();
+    expect(
+      screen.queryByRole('heading', { name: /^Customer Wallets$/i })
+    ).toBeNull();
   });
 });
 
 describe('production mock-data gates for this demo batch', () => {
-  it('keeps wallet demo routes off the production allow-list', () => {
+  it('keeps unfinished wallet demo routes off the production allow-list', () => {
     expect(
       isPathAllowedInProduction('/super-admin/wallets/customers', true)
-    ).toBe(false);
+    ).toBe(true);
     expect(
       isPathAllowedInProduction('/super-admin/wallets/customer-withdrawals', true)
     ).toBe(false);

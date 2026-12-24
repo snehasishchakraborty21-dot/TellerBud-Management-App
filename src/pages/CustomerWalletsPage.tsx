@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
+import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { Banknote, CheckCircle2, ShieldAlert } from 'lucide-react';
 import {
   CustomerWalletRecord,
@@ -23,10 +23,11 @@ import { CustomerWalletPagination } from '../components/customerWallets/Customer
 import { useAuth } from '../context/AuthContext';
 import {
   isLiveFirebaseSession,
-  LIVE_PORTAL_MOCK_CUSTOMER_WALLET_READ_BLOCKED_MESSAGE,
   LIVE_PORTAL_MOCK_FINANCIAL_BLOCKED_MESSAGE,
 } from '../auth/liveFinancialSession';
+import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
 import { LiveUnavailablePage } from '../components/admin/LiveUnavailablePage';
+import { LiveAdminCustomerWalletsDirectory } from '../components/customerWallets/LiveAdminCustomerWalletsDirectory';
 
 export const CustomerWalletsPage: React.FC = () => {
   const navigate = useNavigate();
@@ -34,6 +35,7 @@ export const CustomerWalletsPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { currentUser } = useAuth();
   const liveFirebaseSession = isLiveFirebaseSession(currentUser);
+  const liveSuperAdminSession = isLiveFirebaseSuperAdminSession(currentUser);
 
   // Reactive wallet list from customerWalletService (demo only)
   const [allWallets, setAllWallets] = useState<CustomerWalletRecord[]>(() =>
@@ -43,7 +45,9 @@ export const CustomerWalletsPage: React.FC = () => {
   // Subscribe to updates in customerWalletService
   useEffect(() => {
     if (liveFirebaseSession) {
-      document.title = 'Customer Wallets Unavailable | TellerBud';
+      if (!liveSuperAdminSession) {
+        document.title = 'Customer Wallets Unavailable | TellerBud';
+      }
       setAllWallets([]);
       return;
     }
@@ -53,7 +57,7 @@ export const CustomerWalletsPage: React.FC = () => {
       setAllWallets(customerWalletService.getWallets(currentUser));
     });
     return unsubscribe;
-  }, [liveFirebaseSession, currentUser]);
+  }, [liveFirebaseSession, liveSuperAdminSession, currentUser]);
 
   // Toast notification state
   const [toastMessage, setToastMessage] = useState<{
@@ -246,20 +250,16 @@ export const CustomerWalletsPage: React.FC = () => {
     [showToast, liveFirebaseSession, currentUser]
   );
 
+  if (liveSuperAdminSession) {
+    return <LiveAdminCustomerWalletsDirectory />;
+  }
+
   if (liveFirebaseSession) {
     return (
-      <LiveUnavailablePage title="Customer Wallets unavailable">
+      <LiveUnavailablePage title="Customer Wallets access denied">
         <p className="text-xs text-gray-600 leading-relaxed">
-          {LIVE_PORTAL_MOCK_CUSTOMER_WALLET_READ_BLOCKED_MESSAGE}
+          This account is not authorised to view Customer wallets.
         </p>
-        <Link
-          id="btn-credit-customer-wallet"
-          to="/super-admin/wallets/credit-customer-wallet"
-          className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-[#0D93AA] hover:bg-[#0b8296] rounded-lg shadow-2xs transition-colors"
-        >
-          <Banknote size={14} />
-          <span>Credit Customer Wallet</span>
-        </Link>
       </LiveUnavailablePage>
     );
   }
