@@ -549,8 +549,12 @@ describe('BusinessGlobalWalletDetailPage live Firebase', () => {
       expect(screen.getAllByText('Lusaka Agency').length).toBeGreaterThan(0);
     });
     expect(mockGetBusiness).toHaveBeenCalledWith('TB-BIZ-123456');
-    expect(mockWalletSummary).toHaveBeenCalledWith('TB-BIZ-123456');
-    expect(mockLedger).toHaveBeenCalled();
+    await waitFor(() => {
+      expect(mockWalletSummary).toHaveBeenCalledWith('TB-BIZ-123456');
+    });
+    await waitFor(() => {
+      expect(mockLedger).toHaveBeenCalled();
+    });
     expect(mockListWallets).not.toHaveBeenCalled();
     expect(screen.queryByText(/Posted Ledger Balance/i)).toBeNull();
     await waitFor(() => {

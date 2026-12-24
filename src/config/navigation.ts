@@ -693,11 +693,17 @@ export function getNavigationConfigForRole(
 /**
  * Live Firebase Super Admin nav: label Customer Requests as Cash Pickup Requests
  * when that route hosts platform Cash Pickup monitoring. Never invent badge counts.
+ * Deferred Version 1.2 wallet modules stay out of live navigation.
  */
 export function applyLiveSuperAdminNavigation(config: NavGroup[]): NavGroup[] {
   return config.map((group) => ({
     ...group,
-    items: group.items.map((item) => {
+    items: group.items
+      .filter(
+        (item) =>
+          item.id !== 'add-funds' && item.id !== 'customer-withdrawals'
+      )
+      .map((item) => {
       if (item.id === 'businesses') {
         return {
           ...item,
@@ -752,13 +758,6 @@ export function applyLiveSuperAdminNavigation(config: NavGroup[]): NavGroup[] {
           badge: undefined,
         };
       }
-      if (item.id === 'customer-withdrawals') {
-        return {
-          ...item,
-          label: 'Customer Withdrawals (Unavailable)',
-          badge: undefined,
-        };
-      }
       if (item.id === 'customers') {
         return {
           ...item,
@@ -784,13 +783,6 @@ export function applyLiveSuperAdminNavigation(config: NavGroup[]): NavGroup[] {
         return {
           ...item,
           label: 'Wallet Ledger',
-          badge: undefined,
-        };
-      }
-      if (item.id === 'add-funds') {
-        return {
-          ...item,
-          label: 'Wallet Funding (Unavailable)',
           badge: undefined,
         };
       }

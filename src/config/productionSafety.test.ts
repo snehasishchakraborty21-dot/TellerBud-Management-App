@@ -540,6 +540,8 @@ describe('production navigation', () => {
     expect(paths).toContain('/super-admin/wallets/customers');
     expect(paths).toContain('/super-admin/wallets/business-agent');
     expect(paths).toContain('/super-admin/wallets/ledger');
+    expect(paths).not.toContain('/super-admin/wallets/add-funds');
+    expect(paths).not.toContain('/super-admin/wallets/customer-withdrawals');
     expect(paths).toContain('/super-admin/people/agents');
     expect(paths).toContain('/super-admin/configuration/devices');
     expect(paths).toContain('/super-admin/walk-in-transactions');

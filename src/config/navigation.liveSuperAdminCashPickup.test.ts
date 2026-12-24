@@ -100,7 +100,7 @@ describe('live Super Admin Cash Pickup navigation', () => {
     ).toBe('Charges & Revenue');
   });
 
-  it('marks Customer Withdrawals unavailable for live Firebase Super Admin', () => {
+  it('hides Customer Withdrawals from live Firebase Super Admin navigation', () => {
     const firebaseNav = getNavigationConfigForRole(
       'super_admin',
       false,
@@ -109,9 +109,7 @@ describe('live Super Admin Cash Pickup navigation', () => {
     const liveWd = firebaseNav
       .flatMap((g) => g.items)
       .find((i) => i.id === 'customer-withdrawals');
-    expect(liveWd?.label).toBe('Customer Withdrawals (Unavailable)');
-    expect(liveWd?.badge).toBeUndefined();
-    expect(liveWd?.path).toBe('/super-admin/wallets/customer-withdrawals');
+    expect(liveWd).toBeUndefined();
 
     const demoNav = getNavigationConfigForRole('super_admin', false, 'local');
     expect(
@@ -195,7 +193,7 @@ describe('live Super Admin Cash Pickup navigation', () => {
     ).toBe('Customers');
   });
 
-  it('marks Wallet Funding unavailable and keeps Business Global Wallets live for Firebase Super Admin', () => {
+  it('hides Wallet Funding and keeps Business Global Wallets live for Firebase Super Admin', () => {
     const firebaseNav = getNavigationConfigForRole(
       'super_admin',
       false,
@@ -209,9 +207,7 @@ describe('live Super Admin Cash Pickup navigation', () => {
     expect(items.find((i) => i.id === 'wallet-ledger')?.label).toBe(
       'Wallet Ledger'
     );
-    expect(items.find((i) => i.id === 'add-funds')?.label).toBe(
-      'Wallet Funding (Unavailable)'
-    );
+    expect(items.find((i) => i.id === 'add-funds')).toBeUndefined();
 
     const demoNav = getNavigationConfigForRole('super_admin', false, 'local');
     const demoItems = demoNav.flatMap((g) => g.items);

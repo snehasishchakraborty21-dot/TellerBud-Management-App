@@ -17,6 +17,7 @@ import { useAuth } from '../../context/AuthContext';
 import {
   SUPER_ADMIN_NAVIGATION_CONFIG,
   BUSINESS_OWNER_NAVIGATION_CONFIG,
+  getNavigationConfigForRole,
 } from '../../config/navigation';
 import { MobileMoneyDatePicker } from '../mobile-money/MobileMoneyDatePicker';
 import { BusinessOwnerDatePicker } from './BusinessOwnerDatePicker';
@@ -314,7 +315,13 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
     const config =
       currentUser?.role === 'business_owner'
         ? BUSINESS_OWNER_NAVIGATION_CONFIG
-        : SUPER_ADMIN_NAVIGATION_CONFIG;
+        : currentUser?.role === 'super_admin'
+          ? getNavigationConfigForRole(
+              currentUser.role,
+              undefined,
+              currentUser.authSource
+            )
+          : SUPER_ADMIN_NAVIGATION_CONFIG;
 
     const results: { id: string; label: string; path: string; groupTitle: string }[] = [];
     config.forEach((group) => {
@@ -333,7 +340,12 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
       });
     });
     return results;
-  }, [searchQuery, currentUser?.role, isAllBusinessesPage]);
+  }, [
+    searchQuery,
+    currentUser?.role,
+    currentUser?.authSource,
+    isAllBusinessesPage,
+  ]);
 
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
