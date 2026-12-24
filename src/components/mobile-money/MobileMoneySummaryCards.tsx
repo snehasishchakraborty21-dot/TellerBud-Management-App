@@ -1,5 +1,4 @@
 import React from 'react';
-import { Clock } from 'lucide-react';
 import { MobileMoneyKPIPeriods } from '../../types/mobileMoney';
 import { isToday } from '../../utils/dateUtils';
 
@@ -79,14 +78,14 @@ export const MobileMoneySummaryCards: React.FC<MobileMoneySummaryCardsProps> = (
       <div
         id="kpi-card-mtd-commission"
         aria-disabled="true"
+        aria-label="Commission, Soon"
         className="bg-amber-50/40 rounded-xl border border-amber-200/80 px-3.5 sm:px-4 py-2.5 shadow-2xs h-[66px] flex flex-col justify-center items-start gap-1 select-none"
       >
-        <span className="text-[10.5px] sm:text-[11px] font-semibold text-amber-900/80 uppercase tracking-wider leading-tight whitespace-nowrap">
-          Month to Date Commission
+        <span className="text-[10.5px] sm:text-[11px] font-semibold text-amber-900/80 uppercase tracking-wider leading-tight">
+          Commission
         </span>
-        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] sm:text-[9.5px] font-semibold uppercase tracking-wider bg-amber-100 text-amber-900 border border-amber-300">
-          <Clock size={10} className="shrink-0 text-amber-700" />
-          Coming Soon
+        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-100 text-gray-600 border border-gray-200 whitespace-nowrap">
+          Soon
         </span>
       </div>
     </div>

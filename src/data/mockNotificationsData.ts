@@ -3,7 +3,7 @@ import { BONotification } from '../types/notifications';
 /**
  * `import.meta.env.PROD` is constant-folded by Vite, so production bundles
  * keep an empty array and drop these demo rows. Development and Vitest keep
- * all 38 rows for the local demo Owner bell and inbox.
+ * the local demo Owner bell and inbox rows.
  */
 export const MOCK_BO_NOTIFICATIONS: BONotification[] = import.meta.env.PROD
   ? []
@@ -632,42 +632,6 @@ export const MOCK_BO_NOTIFICATIONS: BONotification[] = import.meta.env.PROD
     timeAgo: '3 hours ago',
     actionType: 'View Charge',
     actionUrl: '/business-owner/transactions/commissions?search=TB-CHG-9021',
-  },
-  {
-    id: 'NOTIF-CHG-002',
-    title: 'Commission Credited to Global Wallet',
-    message: 'Commission earnings of ZMW 180.00 credited to Agency Global Wallet for bill payments.',
-    category: 'Charges & Revenue',
-    priority: 'Normal',
-    read: true,
-    actionRequired: false,
-    relatedReference: 'TB-CMS-9022',
-    agent: { id: 'TB-AGT-1064', name: 'Joseph Kaunda' },
-    businessName: 'Lusaka Central Express Agency',
-    businessId: 'BIZ-LUS-001',
-    rawDate: '2026-09-01',
-    createdAt: '01 Sep 2026, 04:00 PM',
-    timeAgo: '1 day ago',
-    actionType: 'View Commission',
-    actionUrl: '/business-owner/transactions/commissions?search=TB-CMS-9022',
-  },
-  {
-    id: 'NOTIF-CHG-003',
-    title: 'Agency Commission Settlement Pending',
-    message: 'Monthly performance tier commission of ZMW 1,200.00 pending end-of-period audit.',
-    category: 'Charges & Revenue',
-    priority: 'Important',
-    read: false,
-    actionRequired: false,
-    relatedReference: 'COMM-2026-08-TIER',
-    agent: null,
-    businessName: 'Lusaka Central Express Agency',
-    businessId: 'BIZ-LUS-001',
-    rawDate: '2026-09-02',
-    createdAt: '02 Sep 2026, 10:30 AM',
-    timeAgo: '6 hours ago',
-    actionType: 'View Commission',
-    actionUrl: '/business-owner/transactions/commissions?search=COMM-2026-08-TIER',
   },
   {
     id: 'NOTIF-CHG-004',

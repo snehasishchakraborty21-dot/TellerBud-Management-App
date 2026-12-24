@@ -784,12 +784,12 @@ export const BusinessOwnerDashboardPage: React.FC = () => {
             onClick={() => navigate('/business-owner/transactions/commissions')}
           />
           <BusinessMetricCard
-            label="Commissions Earned"
+            label="Commission"
             isBadge
+            badgeText="Soon"
             icon={Award}
             iconBgColor="bg-amber-50 text-amber-600"
             accentColor="text-amber-700"
-            onClick={() => navigate('/business-owner/transactions/commissions')}
           />
         </div>
 

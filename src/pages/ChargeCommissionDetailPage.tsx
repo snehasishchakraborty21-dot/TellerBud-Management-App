@@ -7,10 +7,7 @@ import {
   AlertCircle,
   ExternalLink,
   ShieldCheck,
-  Building2,
   User,
-  Percent,
-  Coins,
   Copy,
   Check,
   Printer,
@@ -18,18 +15,12 @@ import {
   Clock,
   Wallet,
   Phone,
-  Layers,
 } from 'lucide-react';
 import {
   MOCK_CHARGE_RECORDS,
   MOCK_COMMISSION_RECORDS,
 } from '../data/mockChargesCommissionsData';
-import {
-  ChargeRecord,
-  CommissionRecord,
-  ChargeStatus,
-  CommissionSettlementStatus,
-} from '../types/chargesCommissions';
+import { ChargeRecord, ChargeStatus } from '../types/chargesCommissions';
 import { formatCustomerId } from '../utils/formatters';
 import { isLiveFirebaseOwnerPortalSession } from '../auth/liveOwnerSession';
 import { isLiveFirebaseSuperAdminSession } from '../auth/liveSuperAdminSession';
@@ -42,6 +33,17 @@ function formatZMW(amount: number): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
+}
+
+function isDeferredCommissionIdentifier(recordId?: string): boolean {
+  if (!recordId) return false;
+  const normalized = recordId.trim().toUpperCase();
+  return (
+    normalized.includes('TB-CMS-') ||
+    normalized.startsWith('CMS-') ||
+    normalized.startsWith('COMM-') ||
+    normalized.includes('COMMISSION')
+  );
 }
 
 export const ChargeCommissionDetailPage: React.FC = () => {
@@ -84,7 +86,10 @@ export const ChargeCommissionDetailPage: React.FC = () => {
     );
   }, [recordId, skipMockChargeLookup]);
 
-  const isCommission = Boolean(commissionRecord && !chargeRecord);
+  const isCommission = Boolean(
+    !chargeRecord &&
+      (commissionRecord || isDeferredCommissionIdentifier(recordId))
+  );
 
   // Dynamic document title update
   useEffect(() => {
@@ -92,12 +97,12 @@ export const ChargeCommissionDetailPage: React.FC = () => {
       document.title = 'Charges & Revenue Unavailable | TellerBud';
       return;
     }
-    if (isCommission && commissionRecord) {
-      document.title = `Commission Details - ${commissionRecord.reference} | TellerBud Admin`;
+    if (isCommission) {
+      document.title = 'Commission | TellerBud Admin';
     } else if (chargeRecord) {
       document.title = `Charge Details - ${chargeRecord.reference} | TellerBud Admin`;
     }
-  }, [liveChargesBlocked, isCommission, commissionRecord, chargeRecord]);
+  }, [liveChargesBlocked, isCommission, chargeRecord]);
 
   if (liveSaChargeReads) {
     return <LiveAdminReservationChargeDetailPage />;
@@ -189,43 +194,8 @@ export const ChargeCommissionDetailPage: React.FC = () => {
     }
   };
 
-  const renderCommissionStatus = (status: CommissionSettlementStatus) => {
-    switch (status) {
-      case 'Accrued':
-        return (
-          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-            Accrued
-          </span>
-        );
-      case 'Pending Settlement':
-        return (
-          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-            Pending Settlement
-          </span>
-        );
-      case 'Settled':
-        return (
-          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-            Settled
-          </span>
-        );
-      case 'Cancelled':
-        return (
-          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-            Cancelled
-          </span>
-        );
-      default:
-        return (
-          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
-            {status}
-          </span>
-        );
-    }
-  };
-
   // Not found fallback
-  if (!chargeRecord && !commissionRecord) {
+  if (!chargeRecord && !isCommission) {
     return (
       <div id="detail-not-found" className="p-4 sm:p-6 lg:p-8 space-y-4 w-full text-center">
         <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-500 mx-auto flex items-center justify-center">
@@ -233,7 +203,7 @@ export const ChargeCommissionDetailPage: React.FC = () => {
         </div>
         <h2 className="text-xl font-bold text-slate-800">Record Not Found</h2>
         <p className="text-sm text-slate-500 max-w-md mx-auto">
-          No charge or commission record exists with identifier &ldquo;{recordId}&rdquo;.
+          No charge record exists with identifier &ldquo;{recordId}&rdquo;.
         </p>
         <button
           onClick={handleBack}
@@ -589,311 +559,27 @@ export const ChargeCommissionDetailPage: React.FC = () => {
   }
 
   // =========================================================================
-  // 2. RENDER COMMISSION DETAIL PAGE
+  // 2. RENDER DEFERRED COMMISSION PLACEHOLDER
   // =========================================================================
-  const comm = commissionRecord!;
-  const calculationBasis = comm.calculationBasis || 'ZMW 3,500.00 × 1.00%';
-  const commissionRate = comm.commissionRate || '1.00%';
-  const settlementLedgerRef = comm.settlementLedgerReference || comm.walletLedgerReference || 'BWL-4310-A';
-  const idempotencyKey = comm.idempotencyKey || `IDEMP-COM-${comm.id}`;
-  const ruleVersion = comm.rateRuleVersion || 'TB-COM-RULE-03-V2';
-  const origTxnAmount = comm.transactionAmount || 3500.0;
-
-  const commissionLifecycle = comm.lifecycleTimeline || [
-    { id: 'LT-1', status: 'Commission Accrued', timestamp: comm.createdAt || '11 Sep 2026, 12:20 PM', actor: 'Rule Engine' },
-    { id: 'LT-2', status: 'Settled to Agent Balance', timestamp: comm.settledAt || '11 Sep 2026, 12:25 PM', actor: 'Automated Settlement' },
-  ];
-
   return (
-    <div id="commission-detail-page" className="p-4 sm:p-6 lg:p-8 space-y-4 w-full pb-24 sm:pb-28">
-      {/* Dynamic Header & Back Navigation */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 shadow-xs">
-        <div className="space-y-1">
-          <button
-            onClick={handleBack}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA] hover:text-[#0b8094] transition-colors mb-1.5 cursor-pointer"
-          >
-            <ArrowLeft size={14} />
-            <span>Back to Charges &amp; Revenue</span>
-          </button>
-          <div className="flex items-center gap-3 flex-wrap">
-            <span className="px-2.5 py-0.5 rounded text-xs font-bold uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200/50">
-              Commission Details
-            </span>
-            <h1 className="text-xl sm:text-2xl font-bold font-mono text-slate-900">
-              {comm.reference}
-            </h1>
-            {renderCommissionStatus(comm.settlementStatus)}
-          </div>
-          <p className="text-xs text-slate-500">
-            {comm.recipientType} Commission • Accrued on {comm.createdAt} • Transaction {comm.transactionReference}
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap shrink-0">
-          <button
-            onClick={() => copyToClipboard(comm.reference, 'commRef')}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors cursor-pointer"
-            title="Copy Commission Reference"
-          >
-            {copiedKey === 'commRef' ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
-            <span>{copiedKey === 'commRef' ? 'Copied' : 'Copy Ref'}</span>
-          </button>
-
-          <button
-            onClick={() => {
-              if (currentUser?.role === 'business_owner') {
-                navigate(`/business-owner/transactions`);
-              } else {
-                navigate(`/super-admin/transactions/all/${comm.transactionReference}`);
-              }
-            }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors cursor-pointer"
-            title="View Original Transaction"
-          >
-            <ExternalLink size={13} />
-            <span>View Transaction ({comm.transactionReference})</span>
-          </button>
-
-          <button
-            onClick={handlePrint}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0D93AA] hover:bg-[#0b8094] rounded-lg transition-colors cursor-pointer shadow-xs"
-            title="Export / Print Record"
-          >
-            <Printer size={13} />
-            <span>Export PDF</span>
-          </button>
-        </div>
-      </div>
-
-      {/* 4 Top Financial Breakdown Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        {/* Card 1: Commission Amount */}
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
-          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-            Commission Amount
-          </span>
-          <div className="mt-2 text-2xl font-bold font-mono text-emerald-700">
-            {formatZMW(comm.commissionAmount)}
-          </div>
-        </div>
-
-        {/* Card 2: Commission Rate */}
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
-          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-            Commission Rate
-          </span>
-          <div className="mt-2 text-2xl font-bold font-mono text-slate-800">
-            {commissionRate}
-          </div>
-        </div>
-
-        {/* Card 3: Commission Recipient & Type */}
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
-          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-            Commission Recipient
-          </span>
-          <div className="mt-2 text-base font-semibold text-slate-900 truncate">
-            {comm.recipient}
-          </div>
-          <span className="text-xs text-slate-500 mt-0.5 block">{comm.recipientType}</span>
-        </div>
-
-        {/* Card 4: Settlement Status */}
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
-          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-            Settlement Status
-          </span>
-          <div className="mt-2 text-base font-semibold text-slate-900 flex items-center gap-1.5">
-            <CheckCircle2 size={16} className="text-emerald-600" />
-            <span>{comm.settlementStatus}</span>
-          </div>
-          <span className="text-[11px] font-mono text-slate-400 mt-0.5 block">
-            Ledger: {settlementLedgerRef}
-          </span>
-        </div>
-      </div>
-
-      {/* Lower Layout: Two Detail Cards with Natural Content Height */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-        {/* Left Card: Recipient & Entity Attribution */}
-        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-              <Building2 size={15} className="text-[#0D93AA]" />
-              <span>Recipient &amp; Entity Attribution</span>
-            </h3>
-            <span className="text-[11px] font-mono text-slate-400">{comm.recipientId}</span>
-          </div>
-
-          <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3 text-xs">
-            <div>
-              <dt className="text-slate-400">Commission Recipient</dt>
-              <dd className="font-semibold text-slate-900 mt-0.5">{comm.recipient}</dd>
-            </div>
-
-            <div>
-              <dt className="text-slate-400">Recipient ID</dt>
-              <dd className="font-mono font-semibold text-slate-800 mt-0.5 whitespace-nowrap">
-                {comm.recipientId}
-              </dd>
-            </div>
-
-            <div>
-              <dt className="text-slate-400">Recipient Type</dt>
-              <dd className="font-semibold text-slate-800 mt-0.5">{comm.recipientType}</dd>
-            </div>
-
-            <div>
-              <dt className="text-slate-400">Associated Business</dt>
-              <dd className="font-semibold text-slate-800 mt-0.5">
-                {comm.associatedBusiness || 'Lusaka Central Express Agency'}
-              </dd>
-            </div>
-
-            <div>
-              <dt className="text-slate-400">Original Transaction</dt>
-              <dd className="font-mono font-semibold text-slate-800 mt-0.5 whitespace-nowrap">
-                {comm.transactionReference}
-              </dd>
-            </div>
-
-            <div>
-              <dt className="text-slate-400">Original Amount</dt>
-              <dd className="font-mono font-semibold text-slate-800 mt-0.5">
-                {formatZMW(origTxnAmount)}
-              </dd>
-            </div>
-
-            <div>
-              <dt className="text-slate-400">Service</dt>
-              <dd className="font-semibold text-slate-800 mt-0.5">{comm.service}</dd>
-            </div>
-
-            <div>
-              <dt className="text-slate-400">Provider</dt>
-              <dd className="font-semibold text-slate-800 mt-0.5">{comm.provider || 'Airtel Money'}</dd>
-            </div>
-          </dl>
-        </div>
-
-        {/* Right Card: Accounting & Audit */}
-        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-              <Percent size={15} className="text-[#0D93AA]" />
-              <span>Accounting &amp; Audit</span>
-            </h3>
-            <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-              Verified
-            </span>
-          </div>
-
-          <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3 text-xs">
-            <div>
-              <dt className="text-slate-400">Calculation Basis</dt>
-              <dd className="font-semibold text-slate-900 mt-0.5">{calculationBasis}</dd>
-            </div>
-
-            <div>
-              <dt className="text-slate-400">Commission Rate</dt>
-              <dd className="font-mono font-bold text-emerald-700 mt-0.5">{commissionRate}</dd>
-            </div>
-
-            <div>
-              <dt className="text-slate-400">Commission Amount</dt>
-              <dd className="font-mono font-bold text-slate-900 mt-0.5">
-                {formatZMW(comm.commissionAmount)}
-              </dd>
-            </div>
-
-            <div>
-              <dt className="text-slate-400">Rule Version</dt>
-              <dd className="font-mono font-semibold text-slate-800 mt-0.5">{ruleVersion}</dd>
-            </div>
-
-            <div className="sm:col-span-2">
-              <dt className="text-slate-400">Idempotency Reference</dt>
-              <dd className="font-mono text-slate-700 mt-0.5 bg-slate-50 px-2 py-1 rounded border border-slate-200/70 flex items-center justify-between">
-                <span className="truncate">{idempotencyKey}</span>
-                <button
-                  onClick={() => copyToClipboard(idempotencyKey, 'idempComm')}
-                  className="text-slate-400 hover:text-slate-700 ml-2 p-0.5 cursor-pointer"
-                  title="Copy Idempotency Key"
-                >
-                  {copiedKey === 'idempComm' ? <Check size={12} className="text-emerald-600" /> : <Copy size={12} />}
-                </button>
-              </dd>
-            </div>
-
-            <div>
-              <dt className="text-slate-400">Settlement Ledger Reference</dt>
-              <dd className="font-mono font-semibold text-[#0D93AA] mt-0.5 whitespace-nowrap">
-                {settlementLedgerRef}
-              </dd>
-            </div>
-
-            <div>
-              <dt className="text-slate-400">Settlement Status</dt>
-              <dd className="font-semibold text-emerald-700 mt-0.5 flex items-center gap-1">
-                <CheckCircle2 size={13} />
-                <span>{comm.settlementStatus}</span>
-              </dd>
-            </div>
-          </dl>
-        </div>
-      </div>
-
-      {/* Full-Width Settlement Lifecycle Card Below */}
-      <div
-        id="settlement-lifecycle-card"
-        className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs space-y-3.5"
-      >
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <div className="flex items-center gap-2">
-            <Clock size={15} className="text-[#0D93AA]" />
-            <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-              Settlement Lifecycle
-            </h3>
-          </div>
-          <span className="text-xs text-slate-400 font-mono">
-            {commissionLifecycle.length} Events Logged
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pt-1">
-          {commissionLifecycle.map((step, idx) => (
-            <div
-              key={step.id || idx}
-              className="flex items-start gap-3 p-3.5 bg-slate-50 border border-slate-200/80 rounded-lg relative"
-            >
-              <div className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 mt-0.5 font-bold text-xs">
-                {idx + 1}
-              </div>
-              <div className="space-y-1 min-w-0 flex-1">
-                <div className="text-xs font-bold text-slate-900">{step.status}</div>
-                <div className="text-xs text-slate-600 flex items-center gap-1.5 font-mono">
-                  <Calendar size={12} className="text-slate-400 shrink-0" />
-                  <span>{step.timestamp}</span>
-                </div>
-                <div className="text-[11px] text-slate-400">Actor: {step.actor || 'System'}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Floating Export PDF Button with Bottom-Right Safety Clearance */}
-      <div className="fixed bottom-6 right-6 sm:bottom-8 sm:right-8 z-40 print:hidden">
+    <div id="commission-detail-page" className="p-4 sm:p-6 lg:p-8 space-y-4 w-full">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 shadow-xs space-y-4">
         <button
-          onClick={handlePrint}
-          type="button"
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full font-semibold text-xs sm:text-sm text-white bg-[#0D93AA] hover:bg-[#0b8094] shadow-lg hover:shadow-xl transition-all cursor-pointer transform hover:-translate-y-0.5 active:translate-y-0"
-          title="Export / Print Commission Details"
+          onClick={handleBack}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D93AA] hover:text-[#0b8094] transition-colors cursor-pointer"
         >
-          <Printer size={15} />
-          <span>Export PDF</span>
+          <ArrowLeft size={14} />
+          <span>Back to Charges &amp; Revenue</span>
         </button>
+        <div
+          className="flex items-center justify-start gap-2.5 flex-wrap"
+          aria-label="Commission, Soon"
+        >
+          <h1 className="text-lg sm:text-xl font-bold text-slate-900">Commission</h1>
+          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-100 text-gray-600 border border-gray-200 whitespace-nowrap select-none">
+            Soon
+          </span>
+        </div>
       </div>
     </div>
   );

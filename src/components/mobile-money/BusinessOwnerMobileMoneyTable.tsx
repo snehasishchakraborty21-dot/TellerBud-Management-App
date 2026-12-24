@@ -116,12 +116,19 @@ const TransactionTypeBadge: React.FC<{ type: MobileMoneyTransactionType }> = ({ 
   }
 };
 
-// 4. Reusable Coming Soon Badge with identical styling and optional hover tooltip
-const ComingSoonBadge: React.FC<{ tooltip?: string }> = ({ tooltip }) => {
+// 4. Reusable availability badges with identical styling and optional hover tooltip
+const AvailabilityBadge: React.FC<{
+  label: string;
+  tooltip?: string;
+  ariaLabel?: string;
+}> = ({ label, tooltip, ariaLabel }) => {
   return (
     <div className="relative group/cs inline-flex justify-start">
-      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-100 text-gray-600 border border-gray-200 whitespace-nowrap select-none">
-        Coming Soon
+      <span
+        aria-label={ariaLabel}
+        className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-100 text-gray-600 border border-gray-200 whitespace-nowrap select-none"
+      >
+        {label}
       </span>
       {tooltip && (
         <div className="absolute bottom-full left-0 mb-1.5 hidden group-hover/cs:flex flex-col items-start z-30 pointer-events-none">
@@ -134,6 +141,28 @@ const ComingSoonBadge: React.FC<{ tooltip?: string }> = ({ tooltip }) => {
     </div>
   );
 };
+
+const DESKTOP_TABLE_QUERY = '(min-width: 1280px)';
+
+function useDesktopTransactionTable(): boolean {
+  const [isDesktop, setIsDesktop] = React.useState(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return true;
+    }
+    return window.matchMedia(DESKTOP_TABLE_QUERY).matches;
+  });
+
+  React.useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const media = window.matchMedia(DESKTOP_TABLE_QUERY);
+    const onChange = () => setIsDesktop(media.matches);
+    onChange();
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
+
+  return isDesktop;
+}
 
 export const BusinessOwnerMobileMoneyTable: React.FC<BusinessOwnerMobileMoneyTableProps> = ({
   transactions,
@@ -148,6 +177,7 @@ export const BusinessOwnerMobileMoneyTable: React.FC<BusinessOwnerMobileMoneyTab
 }) => {
   const localRef = React.useRef<HTMLDivElement>(null);
   const activeRef = containerRef || localRef;
+  const isDesktopTable = useDesktopTransactionTable();
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const el = activeRef.current;
@@ -204,6 +234,151 @@ export const BusinessOwnerMobileMoneyTable: React.FC<BusinessOwnerMobileMoneyTab
     );
   }
 
+  const handleView = (tx: MobileMoneyTransaction) => {
+    if (onView) {
+      onView(tx);
+    } else {
+      onRowClick(tx);
+    }
+  };
+
+  if (!isDesktopTable) {
+    return (
+      <div
+        ref={activeRef}
+        tabIndex={0}
+        role="region"
+        aria-label="Mobile Money Transactions List"
+        onKeyDown={handleKeyDown}
+        className="w-full overflow-x-hidden focus:outline-none focus-visible:ring-1 focus-visible:ring-[#0D93AA]"
+      >
+        <div className="flex flex-wrap items-center gap-2 px-3 pt-3">
+          <button
+            type="button"
+            id="btn-sort-ref-mobile"
+            onClick={() => onSort('reference')}
+            className="inline-flex items-center gap-1 min-h-[44px] px-3 text-xs font-semibold text-gray-700 bg-gray-50 border border-gray-200 rounded-lg cursor-pointer"
+          >
+            <span>Ref/Date</span>
+            {renderSortIcon('reference')}
+          </button>
+          <button
+            type="button"
+            id="btn-sort-amount-mobile"
+            onClick={() => onSort('amount')}
+            className="inline-flex items-center gap-1 min-h-[44px] px-3 text-xs font-semibold text-gray-700 bg-gray-50 border border-gray-200 rounded-lg cursor-pointer"
+          >
+            <span>Amount (ZMW)</span>
+            {renderSortIcon('amount')}
+          </button>
+        </div>
+        <div className="p-3 space-y-3">
+          {transactions.map((tx) => {
+            const isHighlighted = highlightedReference === tx.reference;
+            const isUnregistered = !tx.isRegisteredCustomer || !tx.customerId;
+            const vendorName = getVendorDisplayName(tx.vendor);
+            const customerName = isUnregistered ? 'Walk-In Customer' : tx.customerName;
+            const customerIdLabel = isUnregistered ? 'No TB ID' : tx.customerId;
+
+            return (
+              <article
+                key={tx.id}
+                id={`bo-tx-card-${tx.reference}`}
+                className={`w-full max-w-full overflow-hidden bg-white border rounded-xl p-3.5 shadow-2xs space-y-3 ${
+                  isHighlighted
+                    ? 'border-[#0D93AA] ring-1 ring-[#0D93AA]/40'
+                    : 'border-gray-200'
+                }`}
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-mono text-xs font-bold text-gray-900 break-all">
+                      {tx.reference}
+                    </p>
+                    <p className="text-[11px] text-gray-500 mt-0.5">{tx.formattedDate}</p>
+                  </div>
+                  <p className="font-mono text-sm font-bold text-gray-900 shrink-0">
+                    {formatZmwListingAmount(tx.amount)}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <ChannelBadge channel={tx.serviceChannel} />
+                  <TransactionTypeBadge type={tx.transactionType} />
+                </div>
+
+                <dl className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2.5 text-xs">
+                  <div className="min-w-0">
+                    <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Customer
+                    </dt>
+                    <dd className="font-semibold text-gray-900 break-words mt-0.5">
+                      {customerName}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      TellerBud Customer ID
+                    </dt>
+                    <dd className="font-mono text-gray-700 break-all mt-0.5">
+                      {customerIdLabel}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Customer #
+                    </dt>
+                    <dd className="font-mono text-gray-700 break-all mt-0.5">
+                      {formatZambianPhone(tx.customerPhone)}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      MNO or Bank
+                    </dt>
+                    <dd className="font-semibold text-gray-800 break-words mt-0.5">
+                      {vendorName}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Commission
+                    </dt>
+                    <dd className="mt-0.5">
+                      <AvailabilityBadge label="Soon" ariaLabel="Commission, Soon" />
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Balance (ZMW)
+                    </dt>
+                    <dd className="mt-0.5">
+                      <AvailabilityBadge
+                        label="Coming Soon"
+                        tooltip="Balance information will be available in a future release."
+                      />
+                    </dd>
+                  </div>
+                </dl>
+
+                <button
+                  type="button"
+                  id={`btn-view-card-${tx.reference.toLowerCase()}`}
+                  onClick={() => handleView(tx)}
+                  className="inline-flex w-full min-h-[44px] items-center justify-center gap-1.5 px-3 text-xs font-semibold text-[#0D93AA] bg-[#0D93AA]/10 hover:bg-[#0D93AA] hover:text-white rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-[#0D93AA]/40 cursor-pointer"
+                  aria-label={`View transaction ${tx.reference}`}
+                >
+                  <Eye size={14} className="shrink-0" />
+                  <span>View</span>
+                </button>
+              </article>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       ref={activeRef}
@@ -215,16 +390,16 @@ export const BusinessOwnerMobileMoneyTable: React.FC<BusinessOwnerMobileMoneyTab
     >
       <table className="business-mobile-money-table w-full table-fixed text-left border-collapse min-w-[960px]">
         {/* Single shared column definition totaling 100% */}
-        <colgroup><col style={{ width: '13%' }} /><col style={{ width: '7.5%' }} /><col style={{ width: '8.5%' }} /><col style={{ width: '10.5%' }} /><col style={{ width: '11.5%' }} /><col style={{ width: '13%' }} /><col style={{ width: '11.5%' }} /><col style={{ width: '8.5%' }} /><col style={{ width: '8.5%' }} /><col style={{ width: '7.5%' }} /></colgroup>
+        <colgroup><col style={{ width: '12%' }} /><col style={{ width: '7%' }} /><col style={{ width: '12.5%' }} /><col style={{ width: '8.5%' }} /><col style={{ width: '12.5%' }} /><col style={{ width: '9%' }} /><col style={{ width: '10%' }} /><col style={{ width: '11%' }} /><col style={{ width: '9.5%' }} /><col style={{ width: '8%' }} /></colgroup>
 
         {/* Table Header: Exactly 10 columns in strict order, 11px font size, sticky top-0 */}
         <thead className="sticky top-0 z-20 bg-[#F9FAFB] shadow-[0_1px_0_0_#E5E7EB]">
-          <tr className="border-b border-gray-200 text-[11px] font-bold text-gray-700 uppercase tracking-wider select-none bg-[#F9FAFB] h-[42px]">
-            {/* 1. Ref/Date (13%) */}
+          <tr className="border-b border-gray-200 text-[11px] font-bold text-gray-700 uppercase tracking-normal select-none bg-[#F9FAFB] min-h-[42px]">
+            {/* 1. Ref/Date (12%) */}
             <th
               scope="col"
-              style={{ width: '13%' }}
-              className="sticky top-0 z-20 bg-[#F9FAFB] border-b border-gray-200 py-2.5 px-3 whitespace-nowrap text-left align-middle"
+              style={{ width: '12%' }}
+              className="sticky top-0 z-20 bg-[#F9FAFB] border-b border-gray-200 py-2 px-1.5 whitespace-nowrap text-left align-middle"
             >
               <button
                 type="button"
@@ -237,81 +412,81 @@ export const BusinessOwnerMobileMoneyTable: React.FC<BusinessOwnerMobileMoneyTab
               </button>
             </th>
 
-            {/* 2. Service (7.5%) */}
+            {/* 2. Service (7%) */}
             <th
               scope="col"
-              style={{ width: '7.5%' }}
-              className="sticky top-0 z-20 bg-[#F9FAFB] border-b border-gray-200 py-2.5 px-3 whitespace-nowrap text-left align-middle"
+              style={{ width: '7%' }}
+              className="sticky top-0 z-20 bg-[#F9FAFB] border-b border-gray-200 py-2 px-1.5 whitespace-nowrap text-left align-middle"
             >
               Service
             </th>
 
-            {/* 3. Txn Type (8.5%) */}
+            {/* 3. Txn Type (12.5%) */}
             <th
               scope="col"
-              style={{ width: '8.5%' }}
-              className="sticky top-0 z-20 bg-[#F9FAFB] border-b border-gray-200 py-2.5 px-3 whitespace-nowrap text-left align-middle"
+              style={{ width: '12.5%' }}
+              className="sticky top-0 z-20 bg-[#F9FAFB] border-b border-gray-200 py-2 px-1.5 whitespace-nowrap text-left align-middle"
             >
               Txn Type
             </th>
 
-            {/* 4. CUST/TB ID (10.5%) */}
+            {/* 4. CUST/TB ID (8.5%) */}
             <th
               scope="col"
-              style={{ width: '10.5%' }}
-              className="sticky top-0 z-20 bg-[#F9FAFB] border-b border-gray-200 py-2.5 px-3 whitespace-nowrap text-left align-middle"
+              style={{ width: '8.5%' }}
+              className="sticky top-0 z-20 bg-[#F9FAFB] border-b border-gray-200 py-2 px-1.5 whitespace-nowrap text-left align-middle"
             >
               CUST/TB ID
             </th>
 
-            {/* 5. Customer # (11.5%) */}
+            {/* 5. Customer # (12.5%) */}
             <th
               scope="col"
-              style={{ width: '11.5%' }}
-              className="sticky top-0 z-20 bg-[#F9FAFB] border-b border-gray-200 py-2.5 px-3 whitespace-nowrap text-left align-middle"
+              style={{ width: '12.5%' }}
+              className="sticky top-0 z-20 bg-[#F9FAFB] border-b border-gray-200 py-2 px-1.5 whitespace-nowrap text-left align-middle"
             >
               Customer #
             </th>
 
-            {/* 6. Vendor (13%) */}
+            {/* 6. Vendor (9%) */}
             <th
               scope="col"
-              style={{ width: '13%' }}
-              className="sticky top-0 z-20 bg-[#F9FAFB] border-b border-gray-200 py-2.5 px-3 whitespace-nowrap text-left align-middle"
+              style={{ width: '9%' }}
+              className="sticky top-0 z-20 bg-[#F9FAFB] border-b border-gray-200 py-2 px-1.5 whitespace-nowrap text-left align-middle"
             >
               Vendor
             </th>
 
-            {/* 7. Amount (ZMW) (11.5%) */}
+            {/* 7. Amount (ZMW) (10%) */}
             <th
               scope="col"
-              style={{ width: '11.5%' }}
-              className="sticky top-0 z-20 bg-[#F9FAFB] border-b border-gray-200 py-2.5 px-3 whitespace-nowrap text-left align-middle amount-heading"
+              style={{ width: '10%' }}
+              className="sticky top-0 z-20 bg-[#F9FAFB] border-b border-gray-200 py-2 px-1.5 text-left align-middle amount-heading"
             >
               <button
                 type="button"
                 id="btn-sort-amount"
                 onClick={() => onSort('amount')}
-                className="inline-flex items-center gap-1 font-bold text-gray-700 hover:text-gray-900 group cursor-pointer focus:outline-none"
+                className="inline-flex max-w-full flex-wrap items-center gap-1 font-bold text-gray-700 hover:text-gray-900 group cursor-pointer focus:outline-none"
               >
-                <span>Amount (ZMW)</span>
+                <span className="leading-tight">Amount (ZMW)</span>
                 {renderSortIcon('amount')}
               </button>
             </th>
 
-            {/* 8. Commission (8.5%) */}
+            {/* 8. Commission (11%) */}
             <th
               scope="col"
-              style={{ width: '8.5%' }}
-              className="sticky top-0 z-20 bg-[#F9FAFB] border-b border-gray-200 py-2.5 px-3 whitespace-nowrap text-left align-middle"
+              style={{ width: '11%' }}
+              className="sticky top-0 z-20 bg-[#F9FAFB] border-b border-gray-200 py-2 px-1.5 text-left align-middle"
             >
-              <div className="inline-flex items-center gap-1 justify-start">
+              <div className="inline-flex max-w-full flex-wrap items-center gap-1 justify-start">
                 <span>Commission</span>
-                <div className="relative group/help inline-flex items-center">
+                <div className="relative group/help inline-flex items-center shrink-0">
                   <HelpCircle size={11} className="text-gray-400 hover:text-gray-600 cursor-help" />
                   <div className="absolute bottom-full left-0 mb-1.5 hidden group-hover/help:flex flex-col items-start z-30 pointer-events-none">
                     <div className="bg-gray-900 text-white text-[11px] rounded px-2.5 py-1 whitespace-nowrap shadow-lg font-normal normal-case">
-                      MNO commission will be available in Phase 2.
+                      Commission, Soon
                     </div>
                     <div className="w-1.5 h-1.5 -mt-1 rotate-45 bg-gray-900 ml-1.5" />
                   </div>
@@ -319,15 +494,15 @@ export const BusinessOwnerMobileMoneyTable: React.FC<BusinessOwnerMobileMoneyTab
               </div>
             </th>
 
-            {/* 9. Balance (ZMW) (8.5%) */}
+            {/* 9. Balance (ZMW) (9.5%) */}
             <th
               scope="col"
-              style={{ width: '8.5%' }}
-              className="sticky top-0 z-20 bg-[#F9FAFB] border-b border-gray-200 py-2.5 px-3 whitespace-nowrap text-left align-middle"
+              style={{ width: '9.5%' }}
+              className="sticky top-0 z-20 bg-[#F9FAFB] border-b border-gray-200 py-2 px-1.5 text-left align-middle"
             >
-              <div className="inline-flex items-center gap-1 justify-start">
-                <span>Balance (ZMW)</span>
-                <div className="relative group/balance-help inline-flex items-center">
+              <div className="inline-flex max-w-full flex-wrap items-center gap-1 justify-start">
+                <span className="leading-tight">Balance (ZMW)</span>
+                <div className="relative group/balance-help inline-flex items-center shrink-0">
                   <HelpCircle size={11} className="text-gray-400 hover:text-gray-600 cursor-help" />
                   <div className="absolute bottom-full left-0 mb-1.5 hidden group-hover/balance-help:flex flex-col items-start z-30 pointer-events-none">
                     <div className="bg-gray-900 text-white text-[11px] rounded px-2.5 py-1 whitespace-nowrap shadow-lg font-normal normal-case">
@@ -339,11 +514,11 @@ export const BusinessOwnerMobileMoneyTable: React.FC<BusinessOwnerMobileMoneyTab
               </div>
             </th>
 
-            {/* 10. Action (7.5%) */}
+            {/* 10. Action (8%) */}
             <th
               scope="col"
-              style={{ width: '7.5%' }}
-              className="sticky top-0 z-20 bg-[#F9FAFB] border-b border-gray-200 py-2.5 px-3 whitespace-nowrap text-left align-middle action-heading"
+              style={{ width: '8%' }}
+              className="sticky top-0 z-20 bg-[#F9FAFB] border-b border-gray-200 py-2 px-1.5 whitespace-nowrap text-left align-middle action-heading"
             >
               Action
             </th>
@@ -378,7 +553,7 @@ export const BusinessOwnerMobileMoneyTable: React.FC<BusinessOwnerMobileMoneyTab
                 }`}
               >
                 {/* 1. Ref/Date: Full reference without truncation, date & time underneath */}
-                <td className="py-2.5 px-3 whitespace-nowrap text-left align-middle">
+                <td className="py-2.5 px-1.5 whitespace-nowrap text-left align-middle">
                   <div className="font-mono text-[11.5px] font-bold text-gray-900 group-hover:text-[#0D93AA] transition-colors leading-tight whitespace-nowrap">
                     {tx.reference}
                   </div>
@@ -388,59 +563,62 @@ export const BusinessOwnerMobileMoneyTable: React.FC<BusinessOwnerMobileMoneyTab
                 </td>
 
                 {/* 2. Service */}
-                <td className="py-2.5 px-3 whitespace-nowrap text-left align-middle">
+                <td className="py-2.5 px-1.5 whitespace-nowrap text-left align-middle">
                   <ChannelBadge channel={tx.serviceChannel} />
                 </td>
 
                 {/* 3. Txn Type */}
-                <td className="py-2.5 px-3 whitespace-nowrap text-left align-middle">
+                <td className="py-2.5 px-1.5 whitespace-nowrap text-left align-middle">
                   <TransactionTypeBadge type={tx.transactionType} />
                 </td>
 
                 {/* 4. CUST/TB ID */}
-                <td className="py-2.5 px-3 whitespace-nowrap text-left align-middle">
+                <td className="py-2.5 px-1.5 whitespace-nowrap text-left align-middle">
                   {isUnregistered ? (
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold text-gray-900 leading-tight truncate">Walk-In Customer</div>
+                      <div className="text-xs font-semibold text-gray-900 leading-tight truncate" title="Walk-In Customer">Walk-In Customer</div>
                       <div className="text-[10.5px] text-gray-400 mt-0.5 leading-tight">No TB ID</div>
                     </div>
                   ) : (
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold text-gray-900 leading-tight truncate">{tx.customerName}</div>
-                      <div className="font-mono text-[10.5px] text-gray-500 mt-0.5 leading-tight truncate">{tx.customerId}</div>
+                      <div className="text-xs font-semibold text-gray-900 leading-tight truncate" title={tx.customerName}>{tx.customerName}</div>
+                      <div className="font-mono text-[10.5px] text-gray-500 mt-0.5 leading-tight truncate" title={tx.customerId}>{tx.customerId}</div>
                     </div>
                   )}
                 </td>
 
                 {/* 5. Customer # */}
-                <td className="py-2.5 px-3 whitespace-nowrap text-left align-middle font-mono text-xs font-medium text-gray-700 leading-tight">
+                <td className="py-2.5 px-1.5 whitespace-nowrap text-left align-middle font-mono text-xs font-medium text-gray-700 leading-tight">
                   {formatZambianPhone(tx.customerPhone)}
                 </td>
 
                 {/* 6. Vendor: Text only, left-aligned, no logos */}
-                <td className="py-2.5 px-3 whitespace-nowrap text-left align-middle">
+                <td className="py-2.5 px-1.5 text-left align-middle">
                   <span className="text-xs font-semibold text-gray-800 leading-tight">
                     {vendorName}
                   </span>
                 </td>
 
                 {/* 7. Amount (ZMW) */}
-                <td className="py-2.5 px-3 whitespace-nowrap text-left font-mono text-xs font-bold text-gray-900 leading-tight align-middle amount-cell">
+                <td className="py-2.5 px-1.5 whitespace-nowrap text-left font-mono text-xs font-bold text-gray-900 leading-tight align-middle amount-cell">
                   {formatZmwListingAmount(tx.amount)}
                 </td>
 
                 {/* 8. Commission */}
-                <td className="py-2.5 px-3 whitespace-nowrap text-left align-middle">
-                  <ComingSoonBadge tooltip="MNO commission will be available in Phase 2." />
+                <td className="py-2.5 px-1.5 whitespace-nowrap text-left align-middle">
+                  <AvailabilityBadge label="Soon" ariaLabel="Commission, Soon" />
                 </td>
 
                 {/* 9. Balance (ZMW) */}
-                <td className="py-2.5 px-3 whitespace-nowrap text-left align-middle">
-                  <ComingSoonBadge tooltip="Balance information will be available in a future release." />
+                <td className="py-2.5 px-1.5 whitespace-nowrap text-left align-middle">
+                  <AvailabilityBadge
+                    label="Coming Soon"
+                    tooltip="Balance information will be available in a future release."
+                  />
                 </td>
 
                 {/* 10. Action */}
-                <td className="py-2.5 px-3 whitespace-nowrap text-left align-middle action-cell">
+                <td className="py-2.5 px-1.5 whitespace-nowrap text-left align-middle action-cell">
                   <div className="flex items-center justify-start">
                     <button
                       type="button"
@@ -453,7 +631,7 @@ export const BusinessOwnerMobileMoneyTable: React.FC<BusinessOwnerMobileMoneyTab
                           onRowClick(tx);
                         }
                       }}
-                      className="inline-flex items-center justify-start gap-1 h-[30px] px-2.5 text-xs font-semibold text-[#0D93AA] bg-[#0D93AA]/10 hover:bg-[#0D93AA] hover:text-white rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-[#0D93AA]/40 cursor-pointer shadow-2xs whitespace-nowrap"
+                      className="inline-flex items-center justify-start gap-1 h-[30px] px-2 text-xs font-semibold text-[#0D93AA] bg-[#0D93AA]/10 hover:bg-[#0D93AA] hover:text-white rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-[#0D93AA]/40 cursor-pointer shadow-2xs whitespace-nowrap"
                       aria-label={`View transaction ${tx.reference}`}
                     >
                       <Eye size={12} className="shrink-0" />

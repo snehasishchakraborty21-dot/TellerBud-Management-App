@@ -38,8 +38,6 @@ const DEMO_NOTIFICATION_IDS = [
   'NOTIF-GWL-003',
   'NOTIF-GWL-004',
   'NOTIF-CHG-001',
-  'NOTIF-CHG-002',
-  'NOTIF-CHG-003',
   'NOTIF-CHG-004',
   'NOTIF-SYS-001',
   'NOTIF-SYS-002',
@@ -48,9 +46,9 @@ const DEMO_NOTIFICATION_IDS = [
 const UNIQUE_TITLE = 'Daily Compliance Health Check Passed';
 
 describe('MOCK_BO_NOTIFICATIONS development demo set', () => {
-  it('keeps all 38 local demo notification ids outside production builds', () => {
+  it('keeps local demo notification ids outside production builds', () => {
     expect(import.meta.env.PROD).toBe(false);
-    expect(MOCK_BO_NOTIFICATIONS).toHaveLength(38);
+    expect(MOCK_BO_NOTIFICATIONS).toHaveLength(DEMO_NOTIFICATION_IDS.length);
     expect(MOCK_BO_NOTIFICATIONS.map((item) => item.id)).toEqual([
       ...DEMO_NOTIFICATION_IDS,
     ]);

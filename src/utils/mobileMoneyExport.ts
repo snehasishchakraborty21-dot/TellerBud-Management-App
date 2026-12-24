@@ -17,7 +17,7 @@ import { maskZambianPhone } from './customerUtils';
  * - Customer #
  * - Vendor (Full vendor name)
  * - Amount
- * - Commission (Coming Soon — Phase 2)
+ * - Commission (Soon)
  * - Balance
  */
 export function exportMobileMoneyTransactionsToExcel(
@@ -58,7 +58,7 @@ export function exportMobileMoneyTransactionsToExcel(
       'Customer #': maskZambianPhone(tx.customerPhone),
       'Vendor': vendorFullName,
       'Amount (ZMW)': tx.amount,
-      'Commission': 'Coming Soon — Phase 2',
+      'Commission': 'Soon',
       'Balance (ZMW)': 'Coming Soon',
     };
   });

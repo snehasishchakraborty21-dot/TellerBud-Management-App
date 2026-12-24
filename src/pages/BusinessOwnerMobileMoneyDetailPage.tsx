@@ -681,29 +681,29 @@ const DemoBusinessOwnerMobileMoneyDetailPage: React.FC = () => {
 
           {/* Card D: Commission & Fee Split Information */}
           <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-2xs space-y-3">
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-              <div className="text-xs font-bold text-gray-700 uppercase tracking-wider flex items-center gap-2">
-                <CreditCard size={15} className="text-[#0D93AA]" />
-                <span>Commission & Service Charges</span>
+            <div className="flex items-center justify-between gap-3 pb-3 border-b border-gray-100">
+              <div className="text-xs font-bold text-gray-700 uppercase tracking-wider flex items-center gap-2 min-w-0">
+                <CreditCard size={15} className="text-[#0D93AA] shrink-0" />
+                <span className="truncate">Service Charges</span>
               </div>
-              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
                 Phase 1 Active
               </span>
             </div>
 
             <div className="space-y-3 text-xs">
-              <div className="p-3 rounded-lg bg-gray-50 border border-gray-200 flex items-start gap-2.5">
-                <Info size={16} className="text-[#0D93AA] shrink-0 mt-0.5" />
-                <div>
-                  <div className="font-bold text-gray-900 mb-0.5">MNO Commission Status</div>
-                  <div className="text-gray-600 text-[11px] leading-relaxed">
-                    MNO commission functionality belongs to Phase 2. During Phase 1, commission amounts are not computed or billed. TellerBud service charges are distinct and separate from telecom operator commissions.
-                  </div>
-                </div>
+              <div
+                className="flex items-center justify-between gap-3 flex-wrap"
+                aria-label="Commission, Soon"
+              >
+                <span className="font-bold text-gray-900">Commission</span>
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-100 text-gray-600 border border-gray-200 whitespace-nowrap select-none">
+                  Soon
+                </span>
               </div>
 
               {transaction.reservationCharge > 0 && isCompleted && (
-                <div className="grid grid-cols-2 gap-3 pt-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                   <div className="p-3 rounded-lg bg-teal-50/70 border border-teal-200/80">
                     <span className="text-[11px] text-teal-800 block font-semibold">
                       Agency Service Earnings (80%)

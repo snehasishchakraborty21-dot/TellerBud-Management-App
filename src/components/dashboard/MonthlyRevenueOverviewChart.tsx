@@ -269,13 +269,13 @@ export const MonthlyRevenueOverviewChart: React.FC<MonthlyRevenueOverviewChartPr
             <span className="text-slate-700 font-medium">Service Charges</span>
           </div>
 
-          {/* Series 2: Commissions (Coming Soon) */}
-          <div className="flex items-center gap-2">
+          {/* Series 2: Commission (Soon) */}
+          <div className="flex items-center gap-2" aria-label="Commission, Soon">
             <span className="w-3.5 h-1 rounded-full bg-indigo-400 border-b border-dashed border-indigo-500" />
             <span className="text-slate-500 font-medium flex items-center gap-1.5">
-              <span>Commissions</span>
+              <span>Commission</span>
               <span className="px-1.5 py-0.2 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                Coming Soon
+                Soon
               </span>
             </span>
           </div>
@@ -486,10 +486,10 @@ export const MonthlyRevenueOverviewChart: React.FC<MonthlyRevenueOverviewChartPr
               <div className="flex items-center justify-between gap-3 text-[11px]">
                 <div className="flex items-center gap-1.5 text-slate-400">
                   <span className="w-2 h-2 rounded-full bg-indigo-400" />
-                  <span>Commissions:</span>
+                  <span>Commission:</span>
                 </div>
                 <span className="font-semibold text-indigo-300 text-[10px] bg-indigo-950/80 px-1.5 py-0.5 rounded border border-indigo-700/40">
-                  Coming Soon
+                  Soon
                 </span>
               </div>
             </div>

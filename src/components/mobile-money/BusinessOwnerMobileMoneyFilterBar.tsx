@@ -333,7 +333,7 @@ export const BusinessOwnerMobileMoneyFilterBar: React.FC<BusinessOwnerMobileMone
     }
 
     return (
-      <div className="absolute top-full left-0 mt-1.5 z-50 bg-white rounded-xl border border-gray-200 shadow-xl p-3 w-64 text-left">
+      <div className="absolute top-full left-0 mt-1.5 z-50 bg-white rounded-xl border border-gray-200 shadow-xl p-3 w-64 max-w-[calc(100vw-2.5rem)] text-left">
         {/* Calendar Header */}
         <div className="flex items-center justify-between mb-2">
           <button
@@ -391,14 +391,14 @@ export const BusinessOwnerMobileMoneyFilterBar: React.FC<BusinessOwnerMobileMone
 
   return (
     <div className="bg-white rounded-xl border border-gray-200 shadow-2xs px-3.5 sm:px-4 py-2 sm:py-2.5">
-      {/* Controls arranged in one compact row: [From Date] [To Date] [Export] [Clear Date Range] [Refresh] */}
-      <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-2.5 sm:gap-3">
-        {/* Left: Date Range Fields */}
-        <div className="flex items-center gap-3 sm:gap-4 flex-1 min-w-0">
+      {/* Desktop keeps the compact single row. Narrow layouts stack full-width dates, then actions. */}
+      <div className="flex flex-col gap-3 xl:flex-row xl:flex-nowrap xl:items-center xl:justify-between xl:gap-3">
+        {/* Date Range Fields */}
+        <div className="flex flex-col gap-3 w-full min-w-0 md:flex-row md:items-end md:gap-3 xl:flex-1 xl:items-center xl:gap-4">
           {/* From Date Input */}
           <div
             ref={fromContainerRef}
-            className="flex items-center gap-2 min-w-0 flex-1 max-w-[240px]"
+            className="flex flex-col gap-1.5 w-full min-w-0 md:flex-1 xl:flex-row xl:items-center xl:gap-2 xl:flex-1 xl:max-w-[240px]"
           >
             <label
               htmlFor="bo-date-from-input"
@@ -406,7 +406,7 @@ export const BusinessOwnerMobileMoneyFilterBar: React.FC<BusinessOwnerMobileMone
             >
               From Date
             </label>
-            <div className="relative flex-1 min-w-0">
+            <div className="relative w-full min-w-0 xl:flex-1">
               <input
                 type="text"
                 id="bo-date-from-input"
@@ -414,7 +414,7 @@ export const BusinessOwnerMobileMoneyFilterBar: React.FC<BusinessOwnerMobileMone
                 onChange={(e) => handleDateInputChange(e.target.value, 'from')}
                 placeholder="dd-mm-yyyy"
                 maxLength={10}
-                className="w-full h-[36px] pl-3 pr-8 text-xs bg-gray-50/70 border border-gray-200 rounded-lg text-gray-900 placeholder:text-gray-400 font-mono focus:outline-none focus:ring-1 focus:ring-[#0D93AA] focus:border-[#0D93AA] focus:bg-white transition-all"
+                className="w-full h-11 xl:h-[36px] pl-3 pr-11 xl:pr-8 text-xs bg-gray-50/70 border border-gray-200 rounded-lg text-gray-900 placeholder:text-gray-400 font-mono focus:outline-none focus:ring-1 focus:ring-[#0D93AA] focus:border-[#0D93AA] focus:bg-white transition-all"
                 aria-label="From Date (dd-mm-yyyy)"
               />
               <button
@@ -424,11 +424,11 @@ export const BusinessOwnerMobileMoneyFilterBar: React.FC<BusinessOwnerMobileMone
                   setIsFromOpen((prev) => !prev);
                   setIsToOpen(false);
                 }}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-[#0D93AA] transition-colors p-1 cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#0D93AA] rounded"
+                className="absolute right-0.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center h-11 w-11 xl:h-8 xl:w-8 text-gray-400 hover:text-[#0D93AA] transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#0D93AA] rounded"
                 aria-label="Open From Date calendar"
                 aria-expanded={isFromOpen}
               >
-                <CalendarIcon size={14} />
+                <CalendarIcon size={16} className="xl:w-3.5 xl:h-3.5" />
               </button>
 
               {isFromOpen && renderCalendar('from')}
@@ -438,7 +438,7 @@ export const BusinessOwnerMobileMoneyFilterBar: React.FC<BusinessOwnerMobileMone
           {/* To Date Input */}
           <div
             ref={toContainerRef}
-            className="flex items-center gap-2 min-w-0 flex-1 max-w-[240px]"
+            className="flex flex-col gap-1.5 w-full min-w-0 md:flex-1 xl:flex-row xl:items-center xl:gap-2 xl:flex-1 xl:max-w-[240px]"
           >
             <label
               htmlFor="bo-date-to-input"
@@ -446,7 +446,7 @@ export const BusinessOwnerMobileMoneyFilterBar: React.FC<BusinessOwnerMobileMone
             >
               To Date
             </label>
-            <div className="relative flex-1 min-w-0">
+            <div className="relative w-full min-w-0 xl:flex-1">
               <input
                 type="text"
                 id="bo-date-to-input"
@@ -454,7 +454,7 @@ export const BusinessOwnerMobileMoneyFilterBar: React.FC<BusinessOwnerMobileMone
                 onChange={(e) => handleDateInputChange(e.target.value, 'to')}
                 placeholder="dd-mm-yyyy"
                 maxLength={10}
-                className="w-full h-[36px] pl-3 pr-8 text-xs bg-gray-50/70 border border-gray-200 rounded-lg text-gray-900 placeholder:text-gray-400 font-mono focus:outline-none focus:ring-1 focus:ring-[#0D93AA] focus:border-[#0D93AA] focus:bg-white transition-all"
+                className="w-full h-11 xl:h-[36px] pl-3 pr-11 xl:pr-8 text-xs bg-gray-50/70 border border-gray-200 rounded-lg text-gray-900 placeholder:text-gray-400 font-mono focus:outline-none focus:ring-1 focus:ring-[#0D93AA] focus:border-[#0D93AA] focus:bg-white transition-all"
                 aria-label="To Date (dd-mm-yyyy)"
               />
               <button
@@ -464,11 +464,11 @@ export const BusinessOwnerMobileMoneyFilterBar: React.FC<BusinessOwnerMobileMone
                   setIsToOpen((prev) => !prev);
                   setIsFromOpen(false);
                 }}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-[#0D93AA] transition-colors p-1 cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#0D93AA] rounded"
+                className="absolute right-0.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center h-11 w-11 xl:h-8 xl:w-8 text-gray-400 hover:text-[#0D93AA] transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#0D93AA] rounded"
                 aria-label="Open To Date calendar"
                 aria-expanded={isToOpen}
               >
-                <CalendarIcon size={14} />
+                <CalendarIcon size={16} className="xl:w-3.5 xl:h-3.5" />
               </button>
 
               {isToOpen && renderCalendar('to')}
@@ -476,15 +476,15 @@ export const BusinessOwnerMobileMoneyFilterBar: React.FC<BusinessOwnerMobileMone
           </div>
         </div>
 
-        {/* Right: Action Buttons aligned towards the right */}
-        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 ml-auto">
+        {/* Action Buttons: equal-width wrap on narrow screens, compact row on desktop */}
+        <div className="flex flex-wrap items-stretch gap-2 w-full xl:w-auto xl:items-center xl:gap-2.5 xl:shrink-0 xl:ml-auto">
           {/* Export Button (Oceanic-green #0D93AA) */}
           <button
             type="button"
             id="bo-export-btn"
             onClick={onExport}
             disabled={!isRangeValid || isExporting}
-            className={`inline-flex items-center justify-center gap-1.5 h-[36px] px-3.5 text-xs font-semibold rounded-lg border transition-all ${
+            className={`inline-flex flex-1 min-w-[6.5rem] xl:flex-none items-center justify-center gap-1.5 min-h-[44px] xl:min-h-0 xl:h-[36px] px-3.5 text-xs font-semibold rounded-lg border transition-all ${
               isRangeValid && !isExporting
                 ? 'bg-[#0D93AA] hover:bg-[#0B7A8D] active:bg-[#096677] text-white border-[#0D93AA] shadow-2xs cursor-pointer'
                 : 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed shadow-none'
@@ -506,7 +506,7 @@ export const BusinessOwnerMobileMoneyFilterBar: React.FC<BusinessOwnerMobileMone
             id="bo-clear-date-range-btn"
             onClick={handleClear}
             disabled={!hasAnyDate}
-            className={`inline-flex items-center justify-center gap-1.5 h-[36px] px-3 text-xs font-semibold rounded-lg border transition-all ${
+            className={`inline-flex flex-1 min-w-[6.5rem] xl:flex-none items-center justify-center gap-1.5 min-h-[44px] xl:min-h-0 xl:h-[36px] px-3 text-xs font-semibold rounded-lg border transition-all ${
               hasAnyDate
                 ? 'border-gray-300 text-gray-700 bg-white hover:bg-gray-50 active:bg-gray-100 cursor-pointer shadow-2xs'
                 : 'border-gray-200 text-gray-300 bg-gray-50 cursor-not-allowed shadow-none'
@@ -515,8 +515,8 @@ export const BusinessOwnerMobileMoneyFilterBar: React.FC<BusinessOwnerMobileMone
             title="Clear Date Range and restore latest transactions"
           >
             <RotateCcw size={13} className="shrink-0" />
-            <span className="hidden sm:inline">Clear Date Range</span>
-            <span className="sm:hidden">Clear</span>
+            <span className="xl:hidden">Clear</span>
+            <span className="hidden xl:inline">Clear Date Range</span>
           </button>
 
           {/* Refresh Button */}
@@ -525,7 +525,7 @@ export const BusinessOwnerMobileMoneyFilterBar: React.FC<BusinessOwnerMobileMone
             id="bo-refresh-btn"
             onClick={onRefresh}
             disabled={isRefreshing}
-            className="inline-flex items-center justify-center gap-1.5 h-[36px] px-3 text-xs font-semibold rounded-lg border border-gray-300 text-gray-700 bg-white hover:bg-gray-50 active:bg-gray-100 transition-all cursor-pointer shadow-2xs disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D93AA] focus-visible:ring-offset-1"
+            className="inline-flex flex-1 min-w-[6.5rem] xl:flex-none items-center justify-center gap-1.5 min-h-[44px] xl:min-h-0 xl:h-[36px] px-3 text-xs font-semibold rounded-lg border border-gray-300 text-gray-700 bg-white hover:bg-gray-50 active:bg-gray-100 transition-all cursor-pointer shadow-2xs disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D93AA] focus-visible:ring-offset-1"
             aria-label="Refresh transactions"
             title={
               isCompleteRange

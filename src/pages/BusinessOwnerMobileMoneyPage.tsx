@@ -328,7 +328,7 @@ const DemoBusinessOwnerMobileMoneyPage: React.FC = () => {
   );
 
   return (
-    <div className="h-full flex flex-col min-h-0 md:overflow-hidden overflow-y-auto p-3 sm:p-4 lg:p-5 gap-3 sm:gap-4">
+    <div className="h-full flex flex-col min-h-0 xl:overflow-hidden overflow-y-auto p-3 sm:p-4 lg:p-5 gap-3 sm:gap-4">
       {/* 1. Summary Cards: Exactly 5 cards row (Frozen upper section) */}
       <div className="shrink-0">
         <MobileMoneySummaryCards kpis={kpis} isLoading={isKpiLoading} selectedDate={selectedDate} />
@@ -348,7 +348,7 @@ const DemoBusinessOwnerMobileMoneyPage: React.FC = () => {
       </div>
 
       {/* 3. Transaction Card: Flexible container with Sticky Header, Scrollable Rows, and Fixed Pagination */}
-      <div className="flex-1 min-h-0 flex flex-col bg-white rounded-xl border border-gray-200 shadow-2xs overflow-hidden">
+      <div className="xl:flex-1 xl:min-h-0 flex flex-col bg-white rounded-xl border border-gray-200 shadow-2xs xl:overflow-hidden">
         {/* Scrollable Transaction Listing Table */}
         <BusinessOwnerMobileMoneyTable
           transactions={paginatedTransactions}

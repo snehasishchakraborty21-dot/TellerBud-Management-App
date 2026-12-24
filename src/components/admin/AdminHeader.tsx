@@ -90,6 +90,9 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
   const [searchParams, setSearchParams] = useSearchParams();
   const { currentUser } = useAuth();
   const isBusinessOwner = currentUser?.role === 'business_owner';
+  const isMobileMoneyListingPage = location.pathname.endsWith(
+    '/mobile-money-transactions'
+  );
 
   const [businessProfile, setBusinessProfile] = useState<BusinessProfile | null>(null);
   const [logoLoadFailed, setLogoLoadFailed] = useState(false);
@@ -398,7 +401,11 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
     <>
       <header className="sticky top-0 z-30 h-16 bg-white border-b border-gray-100 px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-4 flex-shrink-0 overflow-x-hidden">
         {/* Left Side: Menu Trigger & Page Heading */}
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink">
+        <div
+          className={`flex items-center gap-2 sm:gap-3 min-w-0 ${
+            isMobileMoneyListingPage ? 'shrink-0' : 'shrink'
+          }`}
+        >
           <button
             onClick={onToggleMobileSidebar}
             className="lg:hidden p-1.5 text-gray-500 hover:text-[#102025] hover:bg-gray-100 rounded-lg transition-colors focus-visible:ring-1 focus-visible:ring-[#0D93AA]"
@@ -468,27 +475,38 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
               )}
             <h1
               className={`font-bold text-slate-900 ${
-                pageTitle === 'Business Global Wallets' ||
-                pageTitle === 'Business Wallet'
-                  ? 'whitespace-nowrap text-sm leading-5 sm:truncate sm:text-[22px] sm:leading-[28px]'
-                  : `truncate ${
-                      location.pathname.includes('/wallets/customers')
-                        ? 'text-sm leading-5 sm:text-[22px] sm:leading-[28px]'
-                        : 'text-base leading-6 sm:text-[22px] sm:leading-[28px]'
-                    }`
+                isMobileMoneyListingPage
+                  ? 'whitespace-nowrap text-base leading-6 sm:text-[22px] sm:leading-[28px]'
+                  : pageTitle === 'Business Global Wallets' ||
+                      pageTitle === 'Business Wallet'
+                    ? 'whitespace-nowrap text-sm leading-5 sm:truncate sm:text-[22px] sm:leading-[28px]'
+                    : `truncate ${
+                        location.pathname.includes('/wallets/customers')
+                          ? 'text-sm leading-5 sm:text-[22px] sm:leading-[28px]'
+                          : 'text-base leading-6 sm:text-[22px] sm:leading-[28px]'
+                      }`
               }`}
               title={
-                pageTitle === 'Business Global Wallets'
-                  ? 'Business Global Wallets'
-                  : undefined
+                isMobileMoneyListingPage
+                  ? 'Mobile Money Transactions'
+                  : pageTitle === 'Business Global Wallets'
+                    ? 'Business Global Wallets'
+                    : undefined
               }
               aria-label={
-                pageTitle === 'Business Global Wallets'
-                  ? 'Business Global Wallets'
-                  : undefined
+                isMobileMoneyListingPage
+                  ? 'Mobile Money Transactions'
+                  : pageTitle === 'Business Global Wallets'
+                    ? 'Business Global Wallets'
+                    : undefined
               }
             >
-              {pageTitle === 'Wallet' ? (
+              {isMobileMoneyListingPage ? (
+                <>
+                  <span className="md:hidden">Mobile Money</span>
+                  <span className="hidden md:inline">Mobile Money Transactions</span>
+                </>
+              ) : pageTitle === 'Wallet' ? (
                 <>
                   <span className="sm:hidden">Wallet</span>
                   <span className="hidden sm:inline">Customer Wallet</span>
@@ -528,7 +546,13 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
         >
           {isBusinessOwner ? (
             isBusinessOwnerDatePage(location.pathname) ? (
-              <div className="hidden md:inline-flex">
+              <div
+                className={
+                  isMobileMoneyListingPage
+                    ? 'hidden xl:inline-flex'
+                    : 'hidden md:inline-flex'
+                }
+              >
                 <BusinessOwnerDatePicker />
               </div>
             ) : null
@@ -589,13 +613,21 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
                   setIsProfileOpen((prev) => !prev);
                   setIsNotificationsOpen(false);
                 }}
-                className="flex items-center gap-2.5 sm:gap-3 p-1 rounded-xl text-right cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D93AA] hover:bg-gray-50/80 transition-all w-auto sm:w-[240px] md:w-[270px] lg:w-[290px] max-w-[300px] shrink-0"
+                className={`flex items-center gap-2.5 sm:gap-3 p-1 rounded-xl text-right cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D93AA] hover:bg-gray-50/80 transition-all max-w-[300px] shrink-0 ${
+                  isMobileMoneyListingPage
+                    ? 'w-auto md:max-w-[220px] xl:w-[290px]'
+                    : 'w-auto sm:w-[240px] md:w-[270px] lg:w-[290px]'
+                }`}
                 aria-expanded={isProfileOpen}
                 aria-haspopup="true"
                 aria-label={`Business profile for ${businessName}, Owner ${ownerName}`}
               >
                 {/* Text Area: Business Name (bold primary) & Owner Name (secondary) */}
-                <div className="hidden sm:block flex-1 min-w-0 text-right">
+                <div
+                  className={`flex-1 min-w-0 text-right ${
+                    isMobileMoneyListingPage ? 'hidden md:block' : 'hidden sm:block'
+                  }`}
+                >
                   <div
                     className="text-xs sm:text-sm font-bold text-[#102025] leading-snug truncate"
                     title={businessName}
@@ -603,7 +635,9 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
                     {businessName}
                   </div>
                   <div
-                    className="text-[11px] sm:text-xs text-gray-500 font-normal leading-tight mt-0.5 truncate"
+                    className={`text-[11px] sm:text-xs text-gray-500 font-normal leading-tight mt-0.5 truncate ${
+                      isMobileMoneyListingPage ? 'hidden xl:block' : ''
+                    }`}
                     title={ownerName}
                   >
                     {ownerName}
