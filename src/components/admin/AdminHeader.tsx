@@ -93,6 +93,11 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
   const isMobileMoneyListingPage = location.pathname.endsWith(
     '/mobile-money-transactions'
   );
+  const isCashPickupWorkspacePage =
+    location.pathname.includes('/cash-pickup-providers') ||
+    location.pathname.includes('/booth-receiving-numbers') ||
+    location.pathname.includes('/receiving-numbers') ||
+    location.pathname.includes('/transaction-verification');
 
   const [businessProfile, setBusinessProfile] = useState<BusinessProfile | null>(null);
   const [logoLoadFailed, setLogoLoadFailed] = useState(false);
@@ -399,7 +404,9 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
 
   return (
     <>
-      <header className="sticky top-0 z-30 h-16 bg-white border-b border-gray-100 px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-4 flex-shrink-0 overflow-x-hidden">
+      <header className={`sticky top-0 z-30 bg-white border-b border-gray-100 px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-4 flex-shrink-0 overflow-x-hidden ${
+        isCashPickupWorkspacePage ? 'min-h-16 h-auto py-2' : 'h-16'
+      }`}>
         {/* Left Side: Menu Trigger & Page Heading */}
         <div
           className={`flex items-center gap-2 sm:gap-3 min-w-0 ${
@@ -480,6 +487,8 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
                   : pageTitle === 'Business Global Wallets' ||
                       pageTitle === 'Business Wallet'
                     ? 'whitespace-nowrap text-sm leading-5 sm:truncate sm:text-[22px] sm:leading-[28px]'
+                    : isCashPickupWorkspacePage
+                      ? 'whitespace-normal break-words text-sm leading-5 sm:text-[22px] sm:leading-[28px]'
                     : `truncate ${
                         location.pathname.includes('/wallets/customers')
                           ? 'text-sm leading-5 sm:text-[22px] sm:leading-[28px]'
@@ -677,7 +686,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
           /* TellerBud Admin Header (Retaining Global Search on other pages, Notifications, Admin Profile) */
           <div className={`flex items-center gap-2 sm:gap-5 shrink-0 ${(!isMobileMoneyPage && !isChargesRevenuePage && !isOperationsDatePage) ? 'ml-auto' : ''}`}>
             {/* Global Search Pill Input (hidden on Charges & Revenue, Customer Requests, and Agent-to-Agent Liquidity pages) */}
-            {!isChargesRevenuePage && !isOperationsDatePage && (
+            {!isChargesRevenuePage && !isOperationsDatePage && !isCashPickupWorkspacePage && (
               <div
                 className={`relative hidden lg:block transition-all duration-150 ${
                   isMobileMoneyPage ? 'w-48 lg:w-60' : 'w-60 sm:w-72 lg:w-80 max-w-sm'

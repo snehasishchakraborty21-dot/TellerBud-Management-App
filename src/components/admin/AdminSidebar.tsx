@@ -268,7 +268,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                           [item.id]: !prev[item.id],
                         }));
                       }}
-                      className={`w-full group flex items-center justify-between px-3 h-[35px] rounded-lg text-[13px] transition-colors cursor-pointer ${
+                      className={`w-full group flex items-center justify-between px-3 min-h-[35px] py-1 rounded-lg text-[13px] transition-colors cursor-pointer ${
                         isParentActive
                           ? 'bg-[#0D93AA]/10 text-[#0D93AA] font-semibold'
                           : 'text-[#334155] hover:bg-gray-50/80 hover:text-[#111827] font-medium'
@@ -284,7 +284,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                           }`}
                         />
                         {!isDesktopCollapsed && (
-                          <span className="leading-tight text-left truncate">{item.label}</span>
+                          <span className="leading-tight text-left whitespace-normal break-words">{item.label}</span>
                         )}
                       </div>
 
@@ -413,7 +413,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                       onCloseMobile();
                     }
                   }}
-                  className={`group flex items-center justify-between px-3 h-[35px] rounded-lg text-[13px] transition-colors ${
+                  className={`group flex items-center justify-between px-3 min-h-[35px] py-1 rounded-lg text-[13px] transition-colors ${
                     isActive
                       ? 'bg-[#0D93AA]/10 text-[#0D93AA] font-semibold'
                       : 'text-[#334155] hover:bg-gray-50/80 hover:text-[#111827] font-medium'
@@ -428,7 +428,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                       }`}
                     />
                     {!isDesktopCollapsed && (
-                      <span className="leading-tight text-left truncate">{item.label}</span>
+                      <span className="leading-tight text-left whitespace-normal break-words">{item.label}</span>
                     )}
                   </div>
 

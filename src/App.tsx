@@ -84,6 +84,14 @@ import { UsersRolesPage } from './pages/organization/UsersRolesPage';
 import { BalanceAdjustmentsPage } from './pages/organization/BalanceAdjustmentsPage';
 import { DeviceManagementPage } from './pages/organization/DeviceManagementPage';
 import { AdminDeviceAllocationPage } from './pages/organization/AdminDeviceAllocationPage';
+import { SuperAdminProviderConfigurationPage } from './pages/SuperAdminProviderConfigurationPage';
+import { SuperAdminBoothReceivingReviewPage } from './pages/SuperAdminBoothReceivingReviewPage';
+import {
+  OwnerBoothReceivingNumbersPage,
+  OwnerBoothReceivingRegisterPage,
+} from './pages/OwnerBoothReceivingNumbersPage';
+import { CashPickupDisputesQueuePage } from './pages/CashPickupDisputesQueuePage';
+import { CashPickupDisputeDetailPage } from './pages/CashPickupDisputeDetailPage';
 import { VendorProvider } from './context/VendorContext';
 import { BusinessOwnerDateProvider } from './context/BusinessOwnerDateContext';
 import {
@@ -198,6 +206,9 @@ function AppRoutes() {
   const superAdminCustomPaths = [
     '/super-admin/dashboard',
     '/super-admin/operations/requests',
+    '/super-admin/operations/booth-receiving-numbers',
+    '/super-admin/operations/transaction-verification',
+    '/super-admin/configuration/cash-pickup-providers',
     '/super-admin/wallets/customers',
     '/super-admin/customer-wallets',
     '/super-admin/wallets/credit-customer-wallet',
@@ -278,6 +289,7 @@ function AppRoutes() {
   const businessOwnerCustomPaths = [
     '/business-owner/dashboard',
     '/business-owner/operations/live',
+    '/business-owner/operations/transaction-verification',
     '/business-owner/live',
     '/business-owner/operations/cash-float-requests',
     '/business-owner/operations/agent-to-agent-liquidity',
@@ -293,6 +305,7 @@ function AppRoutes() {
     '/business-owner/people/business-profile',
     '/business-owner/people/business-profile/edit',
     '/business-owner/organization/stores',
+    '/business-owner/organization/receiving-numbers',
     '/business-owner/organization/users',
     '/business-owner/organization/balance-adjustments',
     '/business-owner/organization/devices',
@@ -354,6 +367,22 @@ function AppRoutes() {
 
         {/* Customer Requests */}
         <Route path="operations/requests" element={<CustomerRequestsPage />} />
+        <Route
+          path="operations/transaction-verification"
+          element={<CashPickupDisputesQueuePage />}
+        />
+        <Route
+          path="operations/transaction-verification/:customerId/:requestId/:disputeId"
+          element={<CashPickupDisputeDetailPage />}
+        />
+        <Route
+          path="operations/booth-receiving-numbers"
+          element={<SuperAdminBoothReceivingReviewPage />}
+        />
+        <Route
+          path="operations/booth-receiving-numbers/:businessId/:storeId/:boothId/:vendorCode"
+          element={<SuperAdminBoothReceivingReviewPage />}
+        />
         <Route path="customer-requests" element={<Navigate to="/super-admin/operations/requests" replace />} />
         <Route path="operations/customer-requests" element={<Navigate to="/super-admin/operations/requests" replace />} />
 
@@ -531,6 +560,16 @@ function AppRoutes() {
           }
         />
 
+        {/* Configuration: Provider Configuration */}
+        <Route
+          path="configuration/cash-pickup-providers"
+          element={<SuperAdminProviderConfigurationPage />}
+        />
+        <Route
+          path="configuration/cash-pickup-providers/:vendorCode"
+          element={<SuperAdminProviderConfigurationPage />}
+        />
+
         {/* Configuration: Device Allocation */}
         <Route path="configuration/devices" element={<AdminDeviceAllocationPage />} />
         <Route path="devices" element={<Navigate to="/super-admin/configuration/devices" replace />} />
@@ -563,6 +602,14 @@ function AppRoutes() {
 
         {/* Live Operations (Scoped to Business) */}
         <Route path="operations/live" element={<LiveOperationsPage />} />
+        <Route
+          path="operations/transaction-verification"
+          element={<CashPickupDisputesQueuePage />}
+        />
+        <Route
+          path="operations/transaction-verification/:customerId/:requestId/:disputeId"
+          element={<CashPickupDisputeDetailPage />}
+        />
         <Route path="live" element={<Navigate to="/business-owner/operations/live" replace />} />
 
         {/* Cash / Float Requests (Scoped to Business) */}
@@ -617,6 +664,15 @@ function AppRoutes() {
         <Route path="business-profile/edit" element={<EditBusinessProfilePage />} />
 
         {/* Organization Management */}
+        <Route path="organization/receiving-numbers" element={<OwnerBoothReceivingNumbersPage />} />
+        <Route
+          path="organization/receiving-numbers/register"
+          element={<OwnerBoothReceivingRegisterPage />}
+        />
+        <Route
+          path="organization/receiving-numbers/:storeId/:boothId/:vendorCode"
+          element={<OwnerBoothReceivingNumbersPage />}
+        />
         <Route path="organization/stores" element={<StoresBoothsPage />} />
         <Route path="organization/stores/:storeId" element={<StoresBoothsPage />} />
         <Route

@@ -269,6 +269,9 @@ describe('production path allow-list', () => {
       '/super-admin/operations/requests'
     );
     expect(PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES).toContain(
+      '/super-admin/operations/transaction-verification'
+    );
+    expect(PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES).toContain(
       '/super-admin/walk-in-transactions'
     );
     expect(PRODUCTION_LIVE_SUPER_ADMIN_PATH_PREFIXES).toContain(

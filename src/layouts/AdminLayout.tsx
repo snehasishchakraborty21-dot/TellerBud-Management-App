@@ -36,6 +36,7 @@ import {
   markSuperAdminNotificationRead,
 } from '../services/superAdminNotificationsService';
 import { SA_NOTIFICATIONS_CHANGED_EVENT } from '../types/superAdminNotifications';
+import { findPhase1Provider } from '../types/cashPickupPhase1';
 
 import { boNotificationService } from '../services/notificationService';
 import { tellerBudNotificationService } from '../services/tellerBudNotificationService';
@@ -399,6 +400,42 @@ export const AdminLayout: React.FC = () => {
   // Determine current page title based on active path
   const getCurrentPageTitle = (): string => {
     const pathname = location.pathname;
+    if (pathname === '/super-admin/configuration/cash-pickup-providers') {
+      return 'Provider Configuration';
+    }
+    if (pathname.startsWith('/super-admin/configuration/cash-pickup-providers/')) {
+      const vendorCode = pathname.split('/').filter(Boolean).pop() || '';
+      return findPhase1Provider(vendorCode)?.vendorName || 'Provider Configuration';
+    }
+    if (pathname === '/super-admin/operations/transaction-verification') {
+      return 'Transaction Verification & Disputes';
+    }
+    if (pathname.startsWith('/super-admin/operations/transaction-verification/')) {
+      return 'Dispute Investigation';
+    }
+    if (pathname === '/business-owner/operations/transaction-verification') {
+      return 'Transaction Verification & Disputes';
+    }
+    if (pathname.startsWith('/business-owner/operations/transaction-verification/')) {
+      return 'Dispute Investigation';
+    }
+    if (pathname === '/super-admin/operations/booth-receiving-numbers') {
+      return 'Booth Receiving Numbers';
+    }
+    if (pathname.startsWith('/super-admin/operations/booth-receiving-numbers/')) {
+      const vendorCode = pathname.split('/').filter(Boolean).pop() || '';
+      return findPhase1Provider(vendorCode)?.vendorName || 'Booth Receiving Numbers';
+    }
+    if (pathname === '/business-owner/organization/receiving-numbers') {
+      return 'Receiving Mobile Numbers';
+    }
+    if (pathname === '/business-owner/organization/receiving-numbers/register') {
+      return 'Register Receiving Mobile Number';
+    }
+    if (pathname.startsWith('/business-owner/organization/receiving-numbers/')) {
+      const vendorCode = pathname.split('/').filter(Boolean).pop() || '';
+      return findPhase1Provider(vendorCode)?.vendorName || 'Receiving Mobile Numbers';
+    }
     if (
       pathname === '/business-owner/operations/live' ||
       pathname === '/business-owner/operations/live/' ||

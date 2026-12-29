@@ -34,6 +34,7 @@ import {
   Smartphone,
   MessageSquareText,
   MapPin,
+  ShieldAlert,
 } from 'lucide-react';
 import React from 'react';
 import { AuthSource, UserRole } from '../types/auth';
@@ -89,6 +90,18 @@ export const SUPER_ADMIN_NAVIGATION_CONFIG: NavGroup[] = [
         label: 'Customer Requests',
         path: '/super-admin/operations/requests',
         icon: GitPullRequest,
+      },
+      {
+        id: 'booth-receiving-numbers',
+        label: 'Booth Receiving Numbers',
+        path: '/super-admin/operations/booth-receiving-numbers',
+        icon: Smartphone,
+      },
+      {
+        id: 'transaction-verification-disputes',
+        label: 'Transaction Verification & Disputes',
+        path: '/super-admin/operations/transaction-verification',
+        icon: ShieldAlert,
       },
       {
         id: 'agent-to-agent-liquidity',
@@ -219,6 +232,12 @@ export const SUPER_ADMIN_NAVIGATION_CONFIG: NavGroup[] = [
         icon: Sliders,
       },
       {
+        id: 'cash-pickup-provider-configuration',
+        label: 'Provider Configuration',
+        path: '/super-admin/configuration/cash-pickup-providers',
+        icon: Sliders,
+      },
+      {
         id: 'service-modes',
         label: 'Service Modes',
         path: '/super-admin/configuration/service-modes',
@@ -286,6 +305,12 @@ export const BUSINESS_OWNER_NAVIGATION_CONFIG: NavGroup[] = [
         badge: 4,
       },
       {
+        id: 'transaction-verification-disputes',
+        label: 'Transaction Verification & Disputes',
+        path: '/business-owner/operations/transaction-verification',
+        icon: ShieldAlert,
+      },
+      {
         id: 'agent-cash-float-requests',
         label: 'Cash / Float Requests',
         path: '/business-owner/operations/cash-float-requests',
@@ -345,6 +370,12 @@ export const BUSINESS_OWNER_NAVIGATION_CONFIG: NavGroup[] = [
         label: 'Stores & Booths',
         path: '/business-owner/organization/stores',
         icon: Store,
+      },
+      {
+        id: 'receiving-numbers',
+        label: 'Receiving Mobile Numbers',
+        path: '/business-owner/organization/receiving-numbers',
+        icon: Smartphone,
       },
       {
         id: 'users-roles',
@@ -548,7 +579,10 @@ export function getNavigationConfigForRole(
       if (group.id === 'organization-management') {
         return {
           ...group,
-          items: group.items.filter((item) => item.id !== 'balance-adjustments'),
+          items: group.items.filter(
+            (item) =>
+              item.id !== 'balance-adjustments' && item.id !== 'receiving-numbers'
+          ),
         };
       }
       if (group.id === 'communication') {
@@ -671,8 +705,12 @@ export function getNavigationConfigForRole(
     return adminNav;
   }
 
-  if (role === 'super_admin' || role === 'auditor' || !role) {
-    if (role === 'super_admin' && authSource === 'firebase') {
+  if (role === 'executive') {
+    return EXECUTIVE_NAVIGATION_CONFIG;
+  }
+
+  if (role === 'super_admin') {
+    if (authSource === 'firebase') {
       const live = applyLiveSuperAdminNavigation(SUPER_ADMIN_NAVIGATION_CONFIG);
       return isProd ? filterNavGroupsForProduction(live) : live;
     }
@@ -682,12 +720,9 @@ export function getNavigationConfigForRole(
     return saNav;
   }
 
-  if (isProd) {
-    // Production Super Admin: live allow-list only (sa_reads + onboarding + wallet credit).
-    return filterNavGroupsForProduction(SUPER_ADMIN_NAVIGATION_CONFIG);
-  }
-
-  return SUPER_ADMIN_NAVIGATION_CONFIG;
+  // Missing, auditor, agent and any unsupported role fail closed.
+  // Super Admin destinations, including dispute administration, are never a fallback.
+  return [];
 }
 
 /**
@@ -853,6 +888,24 @@ export function applyLiveSuperAdminNavigation(config: NavGroup[]): NavGroup[] {
     }),
   }));
 }
+
+/**
+ * Executive portal navigation. Dispute administration is never included.
+ */
+export const EXECUTIVE_NAVIGATION_CONFIG: NavGroup[] = [
+  {
+    id: 'executive-operations',
+    title: 'Executive',
+    items: [
+      {
+        id: 'executive-assignments',
+        label: 'Field Assignments',
+        path: '/executive/assignments',
+        icon: Compass,
+      },
+    ],
+  },
+];
 
 // Backwards compatibility export
 export const NAVIGATION_CONFIG = SUPER_ADMIN_NAVIGATION_CONFIG;

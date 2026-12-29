@@ -4,7 +4,7 @@
  * or Live (named BA-authorized contract). Dashboard summary, Agents, Attendance,
  * Walk-In, Staff, Stores & Booths, Devices, Business Profile, Completed
  * Transactions, Assigned Cash Pickup, Cash / Float Requests, and Agent-to-Agent
- * Liquidity monitoring are Live.
+ * Liquidity monitoring and Transaction Verification & Disputes are Live.
  */
 import { describe, expect, it } from 'vitest';
 import { getNavigationConfigForRole } from './navigation';
@@ -30,6 +30,13 @@ const LIVE_BA_ROUTE_MATRIX: Array<{
     contractOrMissing:
       'listBusinessAdminCashPickupRequests / getBusinessAdminCashPickupRequest',
     expectedLabel: 'Assigned Cash Pickup',
+  },
+  {
+    id: 'transaction-verification-disputes',
+    status: 'Live',
+    contractOrMissing:
+      'listCashPickupDisputes / getCashPickupDispute / getCashPickupDisputeCounts / resolveCashPickupDispute / reauthorizeCashPickupCashExchange and related administrative dispute callables',
+    expectedLabel: 'Transaction Verification & Disputes',
   },
   {
     id: 'agent-cash-float-requests',
@@ -165,6 +172,7 @@ describe('Firebase Business Admin live route matrix', () => {
       'mobile-money-transactions',
       'notifications',
       'stores-booths',
+      'transaction-verification-disputes',
       'users-roles',
       'wallet-ledger',
     ]);
