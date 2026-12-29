@@ -16,7 +16,9 @@ import {
   draftFromConfiguration,
   emptyCustomerProcedure,
   emptyProviderDraft,
+  emptyPurchaseServices,
   hasUnsavedProviderConfigurationChanges,
+  purchaseServiceCategoryLabel,
   isCompleteCustomerProcedure,
   isRestrictedUssdTemplate,
   methodsRequireGeneratedTemplate,
@@ -772,6 +774,223 @@ function ProviderConfigurationDetail({ vendorCode }: { vendorCode: string }) {
               />
               Official provider confirmation
             </label>
+            <fieldset className="space-y-3 rounded-xl border border-gray-100 p-3">
+              <legend className="text-xs font-semibold text-[#102025]">
+                Purchase services
+              </legend>
+              <p className="text-xs text-gray-600">
+                Enable each service independently. Leave a service unconfirmed
+                until the official destination rules and procedure are supplied.
+              </p>
+              {(draft.purchaseServices ?? emptyPurchaseServices()).map((service, index) => (
+                <div key={service.category} className="space-y-2 rounded-lg border border-gray-100 p-3">
+                  <div className="text-sm font-semibold text-[#102025]">
+                    {purchaseServiceCategoryLabel(service.category)}
+                  </div>
+                  <label className="mr-4 inline-flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={service.enabled}
+                      onChange={(event) =>
+                        setDraft((current) => {
+                          const purchaseServices = [
+                            ...(current.purchaseServices ?? emptyPurchaseServices()),
+                          ];
+                          purchaseServices[index] = {
+                            ...purchaseServices[index],
+                            enabled: event.target.checked,
+                          };
+                          return { ...current, purchaseServices };
+                        })
+                      }
+                    />
+                    Enabled
+                  </label>
+                  <label className="inline-flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={service.officiallyConfirmed}
+                      onChange={(event) =>
+                        setDraft((current) => {
+                          const purchaseServices = [
+                            ...(current.purchaseServices ?? emptyPurchaseServices()),
+                          ];
+                          purchaseServices[index] = {
+                            ...purchaseServices[index],
+                            officiallyConfirmed: event.target.checked,
+                          };
+                          return { ...current, purchaseServices };
+                        })
+                      }
+                    />
+                    Officially confirmed
+                  </label>
+                  {service.destinationKind !== 'msisdn' ? (
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="text-xs font-semibold text-[#102025]">
+                        Identifier min length
+                        <input
+                          className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm font-normal"
+                          type="number"
+                          value={service.identifierMinLength ?? ''}
+                          onChange={(event) =>
+                            setDraft((current) => {
+                              const purchaseServices = [
+                                ...(current.purchaseServices ?? emptyPurchaseServices()),
+                              ];
+                              const value = event.target.value.trim();
+                              purchaseServices[index] = {
+                                ...purchaseServices[index],
+                                identifierMinLength:
+                                  value === '' ? null : Number(value),
+                              };
+                              return { ...current, purchaseServices };
+                            })
+                          }
+                        />
+                      </label>
+                      <label className="text-xs font-semibold text-[#102025]">
+                        Identifier max length
+                        <input
+                          className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm font-normal"
+                          type="number"
+                          value={service.identifierMaxLength ?? ''}
+                          onChange={(event) =>
+                            setDraft((current) => {
+                              const purchaseServices = [
+                                ...(current.purchaseServices ?? emptyPurchaseServices()),
+                              ];
+                              const value = event.target.value.trim();
+                              purchaseServices[index] = {
+                                ...purchaseServices[index],
+                                identifierMaxLength:
+                                  value === '' ? null : Number(value),
+                              };
+                              return { ...current, purchaseServices };
+                            })
+                          }
+                        />
+                      </label>
+                      <label className="col-span-2 text-xs font-semibold text-[#102025]">
+                        Optional official identifier pattern
+                        <input
+                          className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm font-normal"
+                          value={service.identifierPattern ?? ''}
+                          onChange={(event) =>
+                            setDraft((current) => {
+                              const purchaseServices = [
+                                ...(current.purchaseServices ?? emptyPurchaseServices()),
+                              ];
+                              const value = event.target.value.trim();
+                              purchaseServices[index] = {
+                                ...purchaseServices[index],
+                                identifierPattern: value === '' ? null : value,
+                              };
+                              return { ...current, purchaseServices };
+                            })
+                          }
+                        />
+                      </label>
+                    </div>
+                  ) : null}
+                  <label className="block text-xs font-semibold text-[#102025]">
+                    Optional official USSD template
+                    <input
+                      className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm font-normal"
+                      value={service.ussd?.template ?? ''}
+                      onChange={(event) =>
+                        setDraft((current) => {
+                          const purchaseServices = [
+                            ...(current.purchaseServices ?? emptyPurchaseServices()),
+                          ];
+                          const template = event.target.value.trim();
+                          const placeholders =
+                            service.category === 'internet_data_bundles'
+                              ? ['destination', 'amount', 'product']
+                              : ['destination', 'amount'];
+                          purchaseServices[index] = {
+                            ...purchaseServices[index],
+                            ussd:
+                              template === ''
+                                ? null
+                                : {
+                                    officiallyConfirmed:
+                                      current.purchaseServices?.[index]?.ussd
+                                        ?.officiallyConfirmed === true,
+                                    template,
+                                    placeholders,
+                                  },
+                          };
+                          return { ...current, purchaseServices };
+                        })
+                      }
+                    />
+                  </label>
+                  {service.ussd?.template ? (
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={service.ussd.officiallyConfirmed === true}
+                        onChange={(event) =>
+                          setDraft((current) => {
+                            const purchaseServices = [
+                              ...(current.purchaseServices ?? emptyPurchaseServices()),
+                            ];
+                            const existing = purchaseServices[index].ussd;
+                            if (!existing) return current;
+                            purchaseServices[index] = {
+                              ...purchaseServices[index],
+                              ussd: {
+                                ...existing,
+                                officiallyConfirmed: event.target.checked,
+                              },
+                            };
+                            return { ...current, purchaseServices };
+                          })
+                        }
+                      />
+                      Purchase USSD template officially confirmed
+                    </label>
+                  ) : null}
+                  {service.category === 'internet_data_bundles' ? (
+                    <label className="block text-xs font-semibold text-[#102025]">
+                      Confirmed bundle option ids and labels
+                      <textarea
+                        className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm font-normal"
+                        rows={3}
+                        value={service.bundles
+                          .map((bundle) => `${bundle.optionId}|${bundle.label}`)
+                          .join('\n')}
+                        onChange={(event) =>
+                          setDraft((current) => {
+                            const purchaseServices = [
+                              ...(current.purchaseServices ?? emptyPurchaseServices()),
+                            ];
+                            purchaseServices[index] = {
+                              ...purchaseServices[index],
+                              bundles: event.target.value
+                                .split('\n')
+                                .map((line) => line.trim())
+                                .filter(Boolean)
+                                .map((line) => {
+                                  const [optionId, ...rest] = line.split('|');
+                                  return {
+                                    optionId: optionId.trim(),
+                                    label: rest.join('|').trim() || optionId.trim(),
+                                    amountNgwee: null,
+                                    officiallyConfirmed: true,
+                                  };
+                                }),
+                            };
+                            return { ...current, purchaseServices };
+                          })
+                        }
+                      />
+                    </label>
+                  ) : null}
+                </div>
+              ))}
+            </fieldset>
             <CustomerPaymentProcedureSection
               draft={draft}
               configuration={configuration}

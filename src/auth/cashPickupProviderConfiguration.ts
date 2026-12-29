@@ -23,7 +23,9 @@ import {
   type ProviderConfigurationListItem,
   type ProviderConfigurationRecord,
   type ProviderUssdProcedure,
+  type PurchaseServiceConfiguration,
   type SaveProviderConfigurationResult,
+  PURCHASE_SERVICE_CATEGORIES,
 } from '../types/cashPickupProviderConfiguration';
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -517,6 +519,7 @@ export function parseProviderConfigurationRecord(
     maxAmountNgwee: asSafeInt(raw.maxAmountNgwee),
     officiallyConfirmed: asBooleanTrue(raw.officiallyConfirmed),
     verificationNotes: asString(raw.verificationNotes),
+    purchaseServices: parsePurchaseServices(raw.purchaseServices),
   };
 }
 
@@ -628,7 +631,82 @@ export function emptyProviderDraft(): ProviderConfigurationDraft {
     maxAmountNgwee: null,
     officiallyConfirmed: false,
     verificationNotes: null,
+    purchaseServices: emptyPurchaseServices(),
   };
+}
+
+export function emptyPurchaseServices(): PurchaseServiceConfiguration[] {
+  return PURCHASE_SERVICE_CATEGORIES.map((category) => ({
+    category,
+    enabled: false,
+    officiallyConfirmed: false,
+    destinationKind:
+      category === 'mobile_airtime' || category === 'internet_data_bundles'
+        ? 'msisdn'
+        : category === 'electricity_tokens'
+          ? 'meter_number'
+          : category === 'television_subscriptions'
+            ? 'subscription_account'
+            : 'bill_reference',
+    identifierMinLength: null,
+    identifierMaxLength: null,
+    identifierPattern: null,
+    ussd: null,
+    bundles: [],
+  }));
+}
+
+export function purchaseServiceCategoryLabel(category: string): string {
+  if (category === 'mobile_airtime') return 'Mobile Airtime';
+  if (category === 'internet_data_bundles') return 'Internet Data Bundles';
+  if (category === 'electricity_tokens') return 'Electricity Tokens';
+  if (category === 'television_subscriptions') return 'Television Subscriptions';
+  if (category === 'other_bill_payments') return 'Other Bill Payments';
+  return category;
+}
+
+function parsePurchaseServices(value: unknown): PurchaseServiceConfiguration[] {
+  const defaults = emptyPurchaseServices();
+  if (!Array.isArray(value)) return defaults;
+  return defaults.map((fallback) => {
+    const match = value.find(
+      (entry) => asRecord(entry)?.category === fallback.category
+    );
+    const raw = asRecord(match);
+    if (!raw) return fallback;
+    return {
+      ...fallback,
+      enabled: asBooleanTrue(raw.enabled),
+      officiallyConfirmed: asBooleanTrue(raw.officiallyConfirmed),
+      destinationKind:
+        raw.destinationKind === 'msisdn' ||
+        raw.destinationKind === 'meter_number' ||
+        raw.destinationKind === 'subscription_account' ||
+        raw.destinationKind === 'bill_reference'
+          ? raw.destinationKind
+          : fallback.destinationKind,
+      identifierMinLength: asSafeInt(raw.identifierMinLength),
+      identifierMaxLength: asSafeInt(raw.identifierMaxLength),
+      identifierPattern: asString(raw.identifierPattern),
+      ussd: parseUssd(raw.ussd),
+      bundles: Array.isArray(raw.bundles)
+        ? raw.bundles.flatMap((entry) => {
+            const bundle = asRecord(entry);
+            const optionId = asString(bundle?.optionId);
+            const label = asString(bundle?.label);
+            if (!optionId || !label) return [];
+            return [
+              {
+                optionId,
+                label,
+                amountNgwee: asSafeInt(bundle?.amountNgwee),
+                officiallyConfirmed: asBooleanTrue(bundle?.officiallyConfirmed),
+              },
+            ];
+          })
+        : [],
+    };
+  });
 }
 
 export function draftFromConfiguration(
@@ -666,6 +744,7 @@ export function draftFromConfiguration(
     maxAmountNgwee: configuration.maxAmountNgwee,
     officiallyConfirmed: configuration.officiallyConfirmed === true,
     verificationNotes: configuration.verificationNotes,
+    purchaseServices: parsePurchaseServices(configuration.purchaseServices),
   };
 }
 
@@ -708,6 +787,7 @@ function canonicalDraftSnapshot(draft: ProviderConfigurationDraft): string {
     maxAmountNgwee: draft.maxAmountNgwee,
     officiallyConfirmed: draft.officiallyConfirmed === true,
     verificationNotes: draft.verificationNotes || null,
+    purchaseServices: draft.purchaseServices ?? [],
   });
 }
 

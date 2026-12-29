@@ -68,6 +68,40 @@ export interface ProviderConfigurationDraft {
   maxAmountNgwee: number | null;
   officiallyConfirmed: boolean;
   verificationNotes: string | null;
+  purchaseServices?: PurchaseServiceConfiguration[];
+}
+
+export const PURCHASE_SERVICE_CATEGORIES = [
+  'mobile_airtime',
+  'internet_data_bundles',
+  'electricity_tokens',
+  'television_subscriptions',
+  'other_bill_payments',
+] as const;
+
+export type PurchaseServiceCategory = (typeof PURCHASE_SERVICE_CATEGORIES)[number];
+
+export interface PurchaseServiceBundleOption {
+  optionId: string;
+  label: string;
+  amountNgwee: number | null;
+  officiallyConfirmed: boolean;
+}
+
+export interface PurchaseServiceConfiguration {
+  category: PurchaseServiceCategory;
+  enabled: boolean;
+  officiallyConfirmed: boolean;
+  destinationKind:
+    | 'msisdn'
+    | 'meter_number'
+    | 'subscription_account'
+    | 'bill_reference';
+  identifierMinLength: number | null;
+  identifierMaxLength: number | null;
+  identifierPattern: string | null;
+  ussd: ProviderUssdProcedure | null;
+  bundles: PurchaseServiceBundleOption[];
 }
 
 export interface ProviderConfigurationRecord extends ProviderConfigurationDraft {
