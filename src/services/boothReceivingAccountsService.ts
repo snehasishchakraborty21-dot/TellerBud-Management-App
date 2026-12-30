@@ -144,17 +144,35 @@ export async function submitBusinessOwnerBoothReceivingAccount(
   input: SubmitBoothReceivingAccountInput
 ): Promise<SubmitBoothReceivingAccountResult> {
   assertStoreBooth(input.storeId, input.boothId);
-  if (input.destinationType !== 'msisdn') {
+  if (input.destinationType !== 'msisdn' && input.destinationType !== 'agent_code') {
     throw {
       kind: 'invalid_argument',
-      message: 'New receiving destinations must be a Booth mobile number.',
+      message: 'This receiving destination type is not supported.',
     } satisfies CashPickupCallableError;
   }
-  const canonical = normalizeZambiaReceivingMobile(input.destinationValue);
-  if (!canonical) {
+  if (input.destinationType === 'agent_code' && input.vendorCode !== 'AIRTEL-ZM') {
     throw {
       kind: 'invalid_argument',
-      message: 'Enter a valid Zambia mobile number.',
+      message: 'Agent Code receiving destinations are available only for Airtel Money.',
+    } satisfies CashPickupCallableError;
+  }
+  let destinationValue = input.destinationValue.trim();
+  if (input.destinationType === 'msisdn') {
+    const canonical = normalizeZambiaReceivingMobile(input.destinationValue);
+    if (!canonical) {
+      throw {
+        kind: 'invalid_argument',
+        message: 'Enter a valid Zambia mobile number.',
+      } satisfies CashPickupCallableError;
+    }
+    destinationValue = canonical;
+  } else if (
+    destinationValue === '' ||
+    /^TB-[A-Z]{3}-\d{6}$/i.test(destinationValue)
+  ) {
+    throw {
+      kind: 'invalid_argument',
+      message: 'Enter the provider-issued Agent Code. A TellerBud Agent ID cannot be used.',
     } satisfies CashPickupCallableError;
   }
   try {
@@ -162,8 +180,8 @@ export async function submitBusinessOwnerBoothReceivingAccount(
       storeId: input.storeId,
       boothId: input.boothId,
       vendorCode: input.vendorCode,
-      destinationType: 'msisdn',
-      destinationValue: canonical,
+      destinationType: input.destinationType,
+      destinationValue,
       expectedVersion: input.expectedVersion,
     };
     if (input.displayName) payload.displayName = input.displayName;

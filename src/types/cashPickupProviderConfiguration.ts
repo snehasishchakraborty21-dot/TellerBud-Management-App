@@ -22,6 +22,33 @@ export interface ProviderUssdProcedure {
   placeholders: string[];
 }
 
+export interface ManualMenuProcedure {
+  officiallyConfirmed: boolean;
+  entryCode: string;
+  steps: string[];
+}
+
+export interface MtnSenderReferencePolicy {
+  requiredForDeposit: boolean;
+  prefix: string;
+  randomLength: number;
+  operationallyValidated: boolean;
+}
+
+export interface ProviderManualProcedureConfig {
+  mode: 'concatenated_ussd' | 'interactive_menu_root';
+  entryCode: string;
+  officiallyConfirmed: boolean;
+  customerWithdrawal: ManualMenuProcedure | null;
+  agentDeposit: ManualMenuProcedure | null;
+  agentAirtime: ManualMenuProcedure | null;
+  customerBalanceEnquiry: ManualMenuProcedure | null;
+  agentBalanceEnquiry: ManualMenuProcedure | null;
+  agentLastFiveTransactions: ManualMenuProcedure | null;
+  destinationIdentifierKinds: Array<'msisdn' | 'agent_code'>;
+  mtnSenderReference: MtnSenderReferencePolicy | null;
+}
+
 export const CUSTOMER_AMOUNT_REPRESENTATIONS = [
   'integer_ngwee',
   'integer_kwacha',
@@ -58,6 +85,7 @@ export interface ProviderConfigurationDraft {
   mobileNumberTransactionSupported: boolean;
   ussd: ProviderUssdProcedure | null;
   customerProcedure?: CustomerDiallerProcedureFormats | null;
+  manualProcedure?: ProviderManualProcedureConfig | null;
   referenceRequired: boolean;
   uniquenessScope: 'provider' | 'provider_and_destination' | 'none';
   referenceMinLength: number | null;

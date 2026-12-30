@@ -525,6 +525,19 @@ describe('receiving account contract parsing', () => {
         destinationValue: '+260977000222',
       })
     ).toBe(true);
+    expect(isHistoricalReceivingIdentifier('agent_code')).toBe(false);
+    expect(
+      canApproveReceivingDestination({
+        destinationType: 'agent_code',
+        destinationValue: '001234567',
+      })
+    ).toBe(true);
+    expect(
+      canApproveReceivingDestination({
+        destinationType: 'agent_code',
+        destinationValue: 'TB-AGT-890001',
+      })
+    ).toBe(false);
   });
 
   it('requires the backend ownership flag on Super Admin detail', () => {

@@ -23,6 +23,8 @@ import {
   type ProviderConfigurationListItem,
   type ProviderConfigurationRecord,
   type ProviderUssdProcedure,
+  type ProviderManualProcedureConfig,
+  type ManualMenuProcedure,
   type PurchaseServiceConfiguration,
   type SaveProviderConfigurationResult,
   PURCHASE_SERVICE_CATEGORIES,
@@ -227,8 +229,17 @@ export function customerProcedureMaterialSignature(input: {
 }
 
 export function customerProcedureTemplateIsRenderable(
-  ussd: ProviderUssdProcedure | null | undefined
+  ussd: ProviderUssdProcedure | null | undefined,
+  manualProcedure?: ProviderManualProcedureConfig | null
 ): boolean {
+  if (
+    manualProcedure?.mode === 'interactive_menu_root' &&
+    manualProcedure.officiallyConfirmed === true &&
+    isRestrictedUssdTemplate(manualProcedure.entryCode) &&
+    (ussd === null || ussd === undefined || ussd.template === manualProcedure.entryCode)
+  ) {
+    return true;
+  }
   if (!ussd || !isRestrictedUssdTemplate(ussd.template)) return false;
   const declared = new Set(ussd.placeholders ?? []);
   if (declared.size === 0) return false;
@@ -254,6 +265,7 @@ export function mapSavedCustomerNativeDiallerConfigurationReason(
     | 'mobileNumberTransactionSupported'
     | 'ussd'
     | 'customerProcedure'
+    | 'manualProcedure'
     | 'identifierMinLength'
     | 'identifierMaxLength'
   > | null
@@ -267,10 +279,22 @@ export function mapSavedCustomerNativeDiallerConfigurationReason(
   if (configuration.mobileNumberTransactionSupported !== true) {
     return 'mobile_number_support_unconfirmed';
   }
-  if (!configuration.ussd || configuration.ussd.officiallyConfirmed !== true) {
+  if (configuration.manualProcedure?.mode === 'interactive_menu_root') {
+    if (
+      configuration.manualProcedure.officiallyConfirmed !== true ||
+      configuration.manualProcedure.customerWithdrawal?.officiallyConfirmed !== true
+    ) {
+      return 'customer_dialler_procedure_unavailable';
+    }
+  } else if (!configuration.ussd || configuration.ussd.officiallyConfirmed !== true) {
     return 'customer_dialler_procedure_unavailable';
   }
-  if (!customerProcedureTemplateIsRenderable(configuration.ussd)) {
+  if (
+    !customerProcedureTemplateIsRenderable(
+      configuration.ussd,
+      configuration.manualProcedure
+    )
+  ) {
     return 'customer_dialler_procedure_unavailable';
   }
   if (
@@ -398,6 +422,61 @@ export function customerProcedureReadiness(input: {
   return 'Awaiting approval';
 }
 
+function parseMenu(value: unknown, fallbackEntry: string): ManualMenuProcedure | null {
+  const root = asRecord(value);
+  if (!root) return null;
+  const steps = Array.isArray(root.steps)
+    ? root.steps.filter((entry): entry is string => typeof entry === 'string' && entry.trim() !== '')
+    : [];
+  if (steps.length === 0) return null;
+  return {
+    officiallyConfirmed: asBooleanTrue(root.officiallyConfirmed),
+    entryCode: asString(root.entryCode) ?? fallbackEntry,
+    steps,
+  };
+}
+
+export function parseManualProcedure(
+  value: unknown
+): ProviderManualProcedureConfig | null {
+  const root = asRecord(value);
+  if (!root) return null;
+  if (root.mode !== 'concatenated_ussd' && root.mode !== 'interactive_menu_root') {
+    return null;
+  }
+  const entryCode = asString(root.entryCode);
+  if (!entryCode) return null;
+  const kinds: Array<'msisdn' | 'agent_code'> = Array.isArray(
+    root.destinationIdentifierKinds
+  )
+    ? root.destinationIdentifierKinds.filter(
+        (entry): entry is 'msisdn' | 'agent_code' =>
+          entry === 'msisdn' || entry === 'agent_code'
+      )
+    : ['msisdn'];
+  const sender = asRecord(root.mtnSenderReference);
+  return {
+    mode: root.mode,
+    entryCode,
+    officiallyConfirmed: asBooleanTrue(root.officiallyConfirmed),
+    customerWithdrawal: parseMenu(root.customerWithdrawal, entryCode),
+    agentDeposit: parseMenu(root.agentDeposit, entryCode),
+    agentAirtime: parseMenu(root.agentAirtime, entryCode),
+    customerBalanceEnquiry: parseMenu(root.customerBalanceEnquiry, entryCode),
+    agentBalanceEnquiry: parseMenu(root.agentBalanceEnquiry, entryCode),
+    agentLastFiveTransactions: parseMenu(root.agentLastFiveTransactions, entryCode),
+    destinationIdentifierKinds: kinds.length > 0 ? kinds : ['msisdn'],
+    mtnSenderReference: sender
+      ? {
+          requiredForDeposit: sender.requiredForDeposit === true,
+          prefix: asString(sender.prefix) ?? 'TB',
+          randomLength: asSafeInt(sender.randomLength) ?? 8,
+          operationallyValidated: sender.operationallyValidated === true,
+        }
+      : null,
+  };
+}
+
 function parseUssd(value: unknown): ProviderUssdProcedure | null {
   const root = asRecord(value);
   if (!root) return null;
@@ -501,6 +580,7 @@ export function parseProviderConfigurationRecord(
       raw.customerProcedure,
       Object.prototype.hasOwnProperty.call(raw, 'customerProcedure')
     ),
+    manualProcedure: parseManualProcedure(raw.manualProcedure),
     referenceRequired: asBooleanTrue(raw.referenceRequired),
     uniquenessScope:
       raw.uniquenessScope === 'provider_and_destination' ||
@@ -621,6 +701,7 @@ export function emptyProviderDraft(): ProviderConfigurationDraft {
     mobileNumberTransactionSupported: false,
     ussd: null,
     customerProcedure: undefined,
+    manualProcedure: null,
     referenceRequired: true,
     uniquenessScope: 'provider',
     referenceMinLength: null,
@@ -734,6 +815,7 @@ export function draftFromConfiguration(
       configuration.mobileNumberTransactionSupported === true,
     ussd: configuration.ussd,
     customerProcedure: configuration.customerProcedure,
+    manualProcedure: configuration.manualProcedure ?? null,
     referenceRequired: configuration.referenceRequired,
     uniquenessScope: configuration.uniquenessScope,
     referenceMinLength: configuration.referenceMinLength,
@@ -777,6 +859,7 @@ function canonicalDraftSnapshot(draft: ProviderConfigurationDraft): string {
               amountRepresentation: draft.customerProcedure.amountRepresentation,
               destinationRepresentation: draft.customerProcedure.destinationRepresentation,
             },
+    manualProcedure: draft.manualProcedure ?? null,
     referenceRequired: draft.referenceRequired === true,
     uniquenessScope: draft.uniquenessScope,
     referenceMinLength: draft.referenceMinLength,
@@ -826,7 +909,14 @@ export function validateProviderDraftForSave(
       agentExecutionMethod: draft.agentExecutionMethod,
     })
   ) {
-    if (!draft.ussd || !draft.ussd.officiallyConfirmed || !draft.ussd.template.trim()) {
+    if (draft.manualProcedure?.mode === 'interactive_menu_root') {
+      if (
+        !draft.manualProcedure.officiallyConfirmed ||
+        draft.manualProcedure.entryCode !== '*115#'
+      ) {
+        return 'Confirm the interactive *115# menu-root procedure before saving.';
+      }
+    } else if (!draft.ussd || !draft.ussd.officiallyConfirmed || !draft.ussd.template.trim()) {
       return 'An officially confirmed USSD template is required for the selected dialler method.';
     }
   }
@@ -834,8 +924,10 @@ export function validateProviderDraftForSave(
     if (!draft.officiallyConfirmed) {
       return 'Official provider confirmation is required for Customer Native Dialler.';
     }
-    if (!draft.ussd?.template.includes('{destination}') || !draft.ussd.template.includes('{amount}')) {
-      return 'The shared procedure template must include {destination} and {amount}.';
+    if (draft.manualProcedure?.mode !== 'interactive_menu_root') {
+      if (!draft.ussd?.template.includes('{destination}') || !draft.ussd.template.includes('{amount}')) {
+        return 'The shared procedure template must include {destination} and {amount}.';
+      }
     }
     if (!isRestrictedUssdTemplate(draft.ussd.template)) {
       return 'Enter an officially confirmed USSD template.';
@@ -899,6 +991,144 @@ export function isRestrictedUssdTemplate(template: string): boolean {
   }
   const withoutPlaceholders = template.replace(/\{(destination|amount)\}/g, '0');
   return /^\*[0-9*#]+#$/.test(withoutPlaceholders);
+}
+
+function menu(steps: string[]): ManualMenuProcedure {
+  return { officiallyConfirmed: false, entryCode: '*115#', steps };
+}
+
+export function documentedManualProcedureCatalog(
+  vendorCode: string
+): ProviderManualProcedureConfig | null {
+  if (vendorCode === 'AIRTEL-ZM') {
+    return {
+      mode: 'interactive_menu_root',
+      entryCode: '*115#',
+      officiallyConfirmed: false,
+      customerWithdrawal: menu([
+        'Dial *115#.',
+        'Select 2 — Get Cash.',
+        'Select 1 — Airtel Agent.',
+        'Enter the verified Agent Code or registered Agent mobile number.',
+        'Verify the provider-displayed Agent identity.',
+        'Enter the withdrawal amount.',
+        'Review the amount and provider transaction fee.',
+        'Enter the four-digit provider PIN privately. TellerBud never asks for it.',
+        'Await provider confirmation. Returning to TellerBud does not confirm payment.',
+      ]),
+      agentDeposit: menu([
+        'Dial *115#.',
+        'Select 1 — Deposit Money.',
+        'Select 1 — Direct Deposit.',
+        'Enter the confirmed beneficiary mobile number.',
+        'Enter the deposit amount.',
+        'Verify the beneficiary name and amount.',
+        'Select 1 — Continue.',
+        'Enter the four-digit provider PIN privately. TellerBud never asks for it.',
+        'Await provider confirmation. Returning to TellerBud does not confirm payment.',
+      ]),
+      agentAirtime: menu([
+        'Dial *115#.',
+        'Select 6 — Buy SoChe or Airtime.',
+        'Select 2 — Buy Airtime.',
+        'Select 2 — For Another Number.',
+        'Enter the confirmed beneficiary mobile number.',
+        'Enter the purchase amount.',
+        'Verify the beneficiary and amount.',
+        'Enter the provider PIN privately. TellerBud never asks for it.',
+        'Await provider confirmation. Returning to TellerBud does not confirm payment.',
+      ]),
+      customerBalanceEnquiry: menu([
+        'Dial *115#.',
+        'Select 6 — Account/PIN.',
+        'Select 2 — Check Balance.',
+        'Enter the four-digit provider PIN privately. TellerBud never asks for it.',
+        'The balance appears through USSD.',
+        'Review the provider SMS if it arrives. This enquiry does not confirm payment.',
+      ]),
+      agentBalanceEnquiry: menu([
+        'Dial *115#.',
+        'Select 7 — My Account/PIN.',
+        'Select 2 — Check Balance.',
+        'Select 1 — Current Balance and Transactions.',
+        'Enter the four-digit provider PIN privately. TellerBud never asks for it.',
+        'Review the provider SMS in the Android inbox. Provider balances are not TellerBud wallet funds.',
+      ]),
+      agentLastFiveTransactions: menu([
+        'Dial *115#.',
+        'Select 7 — My Account/PIN.',
+        'Select 2 — Check Balance.',
+        'Select 2 — Get SMS of Last 5 Transactions.',
+        'Review the provider SMS in the Android inbox. Do not use those IDs as payment confirmation.',
+      ]),
+      destinationIdentifierKinds: ['msisdn', 'agent_code'],
+      mtnSenderReference: null,
+    };
+  }
+  if (vendorCode === 'MTN-ZM') {
+    return {
+      mode: 'interactive_menu_root',
+      entryCode: '*115#',
+      officiallyConfirmed: false,
+      customerWithdrawal: menu([
+        'Dial *115#.',
+        'Select 2 — Withdraw Cash.',
+        'Select 1 — Initiate Cashout.',
+        'Select 1 — Agent Number.',
+        'Enter the verified Agent mobile number.',
+        'Enter the withdrawal amount.',
+        'Verify the Agent identity and provider charges.',
+        'Enter the five-digit provider PIN privately. TellerBud never asks for it.',
+        'Await provider confirmation. Returning to TellerBud does not confirm payment.',
+      ]),
+      agentDeposit: menu([
+        'Dial *115#.',
+        'Select 1 — Deposit.',
+        'Select 1 — To MoMo Subscriber.',
+        'Enter the beneficiary mobile number.',
+        'Repeat the beneficiary mobile number.',
+        'Enter the deposit amount.',
+        'Enter the TellerBud sender reference shown for this payment.',
+        'Verify the beneficiary and amount.',
+        'Enter the five-digit provider PIN privately. TellerBud never asks for it.',
+        'Await provider confirmation. The sender reference is not proof of payment.',
+      ]),
+      agentAirtime: menu([
+        'Dial *115#.',
+        'Select 4 — Airtime & Bundles.',
+        'Select 1 — Sell Airtime.',
+        'Enter the beneficiary mobile number.',
+        'Enter the purchase amount.',
+        'Verify the destination and amount.',
+        'Enter the provider PIN privately. TellerBud never asks for it.',
+        'Await provider confirmation. Returning to TellerBud does not confirm payment.',
+      ]),
+      customerBalanceEnquiry: menu([
+        'Dial *115#.',
+        'Select 9 — My Account.',
+        'Select 1 — Check Balance.',
+        'Select 1 — Main Wallet.',
+        'Enter the five-digit provider PIN privately. TellerBud never asks for it.',
+        'The balance appears through USSD. Review the provider SMS if it arrives.',
+      ]),
+      agentBalanceEnquiry: menu([
+        'Dial *115#.',
+        'Select 8 — My Account.',
+        'Select 1 — Check Balance.',
+        'Enter the five-digit provider PIN privately. TellerBud never asks for it.',
+        'Review the provider SMS in the Android inbox. Provider balances are not TellerBud wallet funds.',
+      ]),
+      agentLastFiveTransactions: null,
+      destinationIdentifierKinds: ['msisdn'],
+      mtnSenderReference: {
+        requiredForDeposit: true,
+        prefix: 'TB',
+        randomLength: 8,
+        operationallyValidated: false,
+      },
+    };
+  }
+  return null;
 }
 
 export { CUSTOMER_EXECUTION_METHODS, AGENT_EXECUTION_METHODS };

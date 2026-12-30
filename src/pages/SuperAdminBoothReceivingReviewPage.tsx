@@ -32,6 +32,21 @@ import type {
 import { formatZambiaReceivingMobile } from '../utils/zambiaReceivingMobile';
 import { formatZambiaOperationalTime } from '../utils/zambiaDateTime';
 
+function displayReceivingIdentifier(
+  value: string | null | undefined,
+  destinationType: string | null | undefined
+): string {
+  if (!value) return 'Unavailable';
+  if (destinationType === 'agent_code') return value;
+  return formatZambiaReceivingMobile(value);
+}
+
+function receivingIdentifierNoun(
+  destinationType: string | null | undefined
+): string {
+  return destinationType === 'agent_code' ? 'Agent Code' : 'Mobile Number';
+}
+
 function asError(err: unknown): CashPickupCallableError {
   if (err && typeof err === 'object' && 'kind' in err && 'message' in err) {
     return err as CashPickupCallableError;
@@ -43,10 +58,14 @@ function entityLabel(name: string | null | undefined, id: string): string {
   return name ? `${name} (${id})` : id;
 }
 
-function reviewTitle(action: ReceivingReviewAction): string {
-  if (action === 'approve') return 'Approve Receiving Mobile Number?';
-  if (action === 'reject') return 'Reject Receiving Mobile Number?';
-  return 'Suspend Receiving Mobile Number?';
+function reviewTitle(
+  action: ReceivingReviewAction,
+  destinationType?: string | null
+): string {
+  const noun = receivingIdentifierNoun(destinationType);
+  if (action === 'approve') return `Approve Receiving ${noun}?`;
+  if (action === 'reject') return `Reject Receiving ${noun}?`;
+  return `Suspend Receiving ${noun}?`;
 }
 
 function reviewConfirmLabel(action: ReceivingReviewAction): string {
@@ -331,7 +350,7 @@ function AdminReceivingDetail({
       return;
     }
     if (action === 'approve' && !approveAllowed) {
-      setError('Only a pending Zambia mobile number can be approved.');
+      setError('Only a pending Zambia mobile number or Airtel Agent Code can be approved.');
       return;
     }
     if (saving) return;
@@ -431,33 +450,35 @@ function AdminReceivingDetail({
           ) : detail.verificationStatus === 'pending_reverification' ? (
             <>
               <p className="text-sm">
-                Current Verified Mobile Number:{' '}
-                {detail.verifiedDestinationValue
-                  ? formatZambiaReceivingMobile(detail.verifiedDestinationValue)
-                  : 'Unavailable'}
+                Current Verified {receivingIdentifierNoun(detail.destinationType)}:{' '}
+                {displayReceivingIdentifier(
+                  detail.verifiedDestinationValue,
+                  detail.destinationType
+                )}
               </p>
               <p className="text-sm">
-                Pending Replacement Mobile Number:{' '}
-                {detail.pendingDestinationValue
-                  ? formatZambiaReceivingMobile(detail.pendingDestinationValue)
-                  : 'Unavailable'}
+                Pending Replacement {receivingIdentifierNoun(detail.destinationType)}:{' '}
+                {displayReceivingIdentifier(
+                  detail.pendingDestinationValue,
+                  detail.destinationType
+                )}
               </p>
             </>
           ) : detail.verificationStatus === 'verified' ? (
             <p className="text-sm">
-              Current Verified Mobile Number:{' '}
-              {detail.verifiedDestinationValue
-                ? formatZambiaReceivingMobile(detail.verifiedDestinationValue)
-                : 'Unavailable'}
+              Current Verified {receivingIdentifierNoun(detail.destinationType)}:{' '}
+              {displayReceivingIdentifier(
+                detail.verifiedDestinationValue,
+                detail.destinationType
+              )}
             </p>
           ) : (
             <p className="text-sm">
-              Submitted Receiving Mobile Number:{' '}
-              {detail.pendingDestinationValue || detail.destinationValue
-                ? formatZambiaReceivingMobile(
-                    detail.pendingDestinationValue || detail.destinationValue || ''
-                  )
-                : 'Unavailable'}
+              Submitted Receiving {receivingIdentifierNoun(detail.destinationType)}:{' '}
+              {displayReceivingIdentifier(
+                detail.pendingDestinationValue || detail.destinationValue,
+                detail.destinationType
+              )}
             </p>
           )}
           <p className="text-sm">Submitted: {formatZambiaOperationalTime(detail.submittedAtIso)}</p>
@@ -500,7 +521,7 @@ function AdminReceivingDetail({
       ) : null}
       {action && detail ? (
         <CashPickupConfirmDialog
-          title={reviewTitle(action)}
+          title={reviewTitle(action, detail.destinationType)}
           confirmLabel={reviewConfirmLabel(action)}
           destructive={action === 'reject' || action === 'suspend'}
           details={[

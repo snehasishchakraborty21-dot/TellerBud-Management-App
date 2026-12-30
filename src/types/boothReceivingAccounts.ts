@@ -47,7 +47,7 @@ export interface SubmitBoothReceivingAccountInput {
   storeId: string;
   boothId: string;
   vendorCode: string;
-  destinationType: 'msisdn';
+  destinationType: 'msisdn' | 'agent_code';
   destinationValue: string;
   displayName?: string | null;
   expectedVersion: number;

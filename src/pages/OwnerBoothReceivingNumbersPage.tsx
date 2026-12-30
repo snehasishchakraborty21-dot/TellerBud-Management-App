@@ -43,10 +43,18 @@ function asError(err: unknown): CashPickupCallableError {
 
 function displayReceivingNumber(
   value: string | null | undefined,
-  historical = false
+  destinationTypeOrHistorical: string | boolean | null = false
 ): string {
   if (!value) return 'Unavailable';
-  return historical ? value : formatZambiaReceivingMobile(value);
+  if (
+    destinationTypeOrHistorical === true ||
+    destinationTypeOrHistorical === 'agent_code' ||
+    destinationTypeOrHistorical === 'bank_account' ||
+    destinationTypeOrHistorical === 'merchant_id'
+  ) {
+    return value;
+  }
+  return formatZambiaReceivingMobile(value);
 }
 
 export const OwnerBoothReceivingNumbersPage: React.FC = () => {
@@ -330,6 +338,14 @@ function OwnerReceivingForm({
     findPhase1Provider(initial?.vendorCode ?? '')?.vendorType ?? 'mno'
   );
   const [vendorCode, setVendorCode] = useState(initial?.vendorCode ?? '');
+  const [destinationType, setDestinationType] = useState<'msisdn' | 'agent_code'>(
+    initial?.destinationType === 'agent_code' ? 'agent_code' : 'msisdn'
+  );
+  const [agentCode, setAgentCode] = useState(
+    initial?.destinationType === 'agent_code'
+      ? initial.pendingDestinationValue ?? initial.destinationValue ?? ''
+      : ''
+  );
   const [localDigits, setLocalDigits] = useState('');
   const [canonical, setCanonical] = useState<string | null>(null);
   const [mobileError, setMobileError] = useState<string | null>(null);
@@ -392,6 +408,7 @@ function OwnerReceivingForm({
     ) {
       return;
     }
+    setDestinationType('msisdn');
     const submitted =
       initial.pendingDestinationValue ??
       (initial.verificationStatus === 'unverified' ||
@@ -444,12 +461,18 @@ function OwnerReceivingForm({
     providers.some((provider) => provider.vendorCode === vendorCode) &&
     vendorCode !== blockedVendorCode;
   const providerReady = locked ? Boolean(vendorCode) : selectedApproved;
+  const airtelAgentCodeAllowed = vendorCode === 'AIRTEL-ZM';
+  const identifierReady =
+    destinationType === 'agent_code'
+      ? airtelAgentCodeAllowed &&
+        agentCode.trim() !== '' &&
+        !/^TB-[A-Z]{3}-\d{6}$/i.test(agentCode.trim())
+      : Boolean(canonical && !mobileError);
   const reviewReady = Boolean(
     storeId &&
       boothId &&
       providerReady &&
-      canonical &&
-      !mobileError &&
+      identifierReady &&
       !stale &&
       (locked || (!approvalsLoading && !approvalsError && providers.length > 0))
   );
@@ -495,7 +518,16 @@ function OwnerReceivingForm({
     if (!locked && !selectedApproved) {
       return setError('Select an approved provider.');
     }
-    if (!canonical) return setError('Enter a valid Zambia mobile number.');
+    if (destinationType === 'agent_code') {
+      if (!airtelAgentCodeAllowed) {
+        return setError('Agent Code receiving destinations are available only for Airtel Money.');
+      }
+      if (!agentCode.trim() || /^TB-[A-Z]{3}-\d{6}$/i.test(agentCode.trim())) {
+        return setError('Enter the provider-issued Agent Code. A TellerBud Agent ID cannot be used.');
+      }
+    } else if (!canonical) {
+      return setError('Enter a valid Zambia mobile number.');
+    }
     setSaving(true);
     setError(null);
     try {
@@ -503,8 +535,9 @@ function OwnerReceivingForm({
         storeId,
         boothId,
         vendorCode,
-        destinationType: 'msisdn',
-        destinationValue: canonical,
+        destinationType,
+        destinationValue:
+          destinationType === 'agent_code' ? agentCode.trim() : canonical ?? '',
         displayName: displayName.trim() || null,
         expectedVersion,
       });
@@ -576,7 +609,13 @@ function OwnerReceivingForm({
           onSubmit={(event) => {
             event.preventDefault();
             if (!reviewReady) {
-              setError(!canonical ? 'Enter a valid Zambia mobile number.' : 'Complete the required selections.');
+              setError(
+                destinationType === 'agent_code'
+                  ? 'Enter the provider-issued Agent Code.'
+                  : !canonical
+                    ? 'Enter a valid Zambia mobile number.'
+                    : 'Complete the required selections.'
+              );
               return;
             }
             setReviewing(true);
@@ -642,6 +681,10 @@ function OwnerReceivingForm({
                   value={vendorCode}
                   onChange={(e) => {
                     setVendorCode(e.target.value);
+                    if (e.target.value !== 'AIRTEL-ZM') {
+                      setDestinationType('msisdn');
+                      setAgentCode('');
+                    }
                     if (e.target.value !== blockedVendorCode) {
                       setBlockedVendorCode(null);
                     }
@@ -680,20 +723,53 @@ function OwnerReceivingForm({
           )}
           {replacement ? (
             <p className="text-sm">
-              Current Verified Mobile Number:{' '}
-              {displayReceivingNumber(currentVerified)}
+              Current Verified{' '}
+              {initial?.destinationType === 'agent_code' ? 'Agent Code' : 'Mobile Number'}:{' '}
+              {displayReceivingNumber(currentVerified, initial?.destinationType)}
             </p>
           ) : null}
-          <ZambiaMobileNumberInput
-            label={replacement ? 'New Receiving Mobile Number' : 'Receiving mobile number'}
-            value={localDigits}
-            error={mobileError}
-            onChange={(next) => {
-              setLocalDigits(next.localDigits);
-              setCanonical(next.canonical);
-              setMobileError(next.error);
-            }}
-          />
+          {airtelAgentCodeAllowed ? (
+            <label className="block text-xs font-semibold">
+              Receiving identifier type
+              <select
+                value={destinationType}
+                onChange={(e) => {
+                  const next = e.target.value as 'msisdn' | 'agent_code';
+                  setDestinationType(next);
+                  setCanonical(null);
+                  setLocalDigits('');
+                  setMobileError(null);
+                  if (next !== 'agent_code') setAgentCode('');
+                }}
+                className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm font-normal"
+              >
+                <option value="msisdn">Registered Agent mobile number</option>
+                <option value="agent_code">Provider-issued Agent Code</option>
+              </select>
+            </label>
+          ) : null}
+          {destinationType === 'agent_code' ? (
+            <label className="block text-xs font-semibold">
+              Agent Code
+              <input
+                value={agentCode}
+                onChange={(e) => setAgentCode(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm font-normal"
+                autoComplete="off"
+              />
+            </label>
+          ) : (
+            <ZambiaMobileNumberInput
+              label={replacement ? 'New Receiving Mobile Number' : 'Receiving mobile number'}
+              value={localDigits}
+              error={mobileError}
+              onChange={(next) => {
+                setLocalDigits(next.localDigits);
+                setCanonical(next.canonical);
+                setMobileError(next.error);
+              }}
+            />
+          )}
           <label className="block text-xs font-semibold">
             Display name (optional)
             <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm font-normal" />
@@ -713,13 +789,25 @@ function OwnerReceivingForm({
           <p className="text-sm">Provider: {providerLabel}</p>
           {replacement ? (
             <p className="text-sm">
-              Current Verified Mobile Number:{' '}
-              {displayReceivingNumber(currentVerified)}
+              Current Verified{' '}
+              {initial?.destinationType === 'agent_code' ? 'Agent Code' : 'Mobile Number'}:{' '}
+              {displayReceivingNumber(currentVerified, initial?.destinationType)}
             </p>
           ) : null}
           <p className="text-sm">
-            {replacement ? 'New receiving mobile number' : 'Receiving mobile number'}:{' '}
-            {canonical ? formatZambiaReceivingMobile(canonical) : localDigits}
+            {destinationType === 'agent_code'
+              ? replacement
+                ? 'New Agent Code'
+                : 'Agent Code'
+              : replacement
+                ? 'New receiving mobile number'
+                : 'Receiving mobile number'}
+            :{' '}
+            {destinationType === 'agent_code'
+              ? agentCode.trim()
+              : canonical
+                ? formatZambiaReceivingMobile(canonical)
+                : localDigits}
           </p>
           {displayName ? <p className="text-sm">Display name: {displayName}</p> : null}
           <div className="flex flex-wrap gap-2">
@@ -827,24 +915,38 @@ function OwnerReceivingDetail({
           {pendingReplacement ? (
             <>
               <p className="text-sm">
-                Current Verified Mobile Number:{' '}
-                {displayReceivingNumber(verifiedNumber)}
+                Current Verified{' '}
+                {detail.destinationType === 'agent_code' ? 'Agent Code' : 'Mobile Number'}:{' '}
+                {displayReceivingNumber(verifiedNumber, detail.destinationType)}
               </p>
               <p className="text-sm">
-                Pending Replacement Mobile Number:{' '}
-                {displayReceivingNumber(pendingNumber ?? submittedNumber, historical)}
+                Pending Replacement{' '}
+                {detail.destinationType === 'agent_code' ? 'Agent Code' : 'Mobile Number'}
+                :{' '}
+                {displayReceivingNumber(
+                  pendingNumber ?? submittedNumber,
+                  historical ? true : detail.destinationType
+                )}
               </p>
             </>
           ) : initialPending ? (
             <p className="text-sm">
-              Submitted Receiving Mobile Number:{' '}
-              {displayReceivingNumber(submittedNumber, historical)}
+              Submitted Receiving{' '}
+              {detail.destinationType === 'agent_code' ? 'Agent Code' : 'Mobile Number'}:{' '}
+              {displayReceivingNumber(
+                submittedNumber,
+                historical ? true : detail.destinationType
+              )}
             </p>
           ) : detail.verificationStatus === 'verified' ||
             (detail.verificationStatus === 'rejected' && verifiedNumber) ? (
             <p className="text-sm">
-              Current Verified Mobile Number:{' '}
-              {displayReceivingNumber(verifiedNumber, historical)}
+              Current Verified{' '}
+              {detail.destinationType === 'agent_code' ? 'Agent Code' : 'Mobile Number'}:{' '}
+              {displayReceivingNumber(
+                verifiedNumber,
+                historical ? true : detail.destinationType
+              )}
             </p>
           ) : historical ? (
             <p className="text-sm">
@@ -854,7 +956,7 @@ function OwnerReceivingDetail({
           ) : (
             <p className="text-sm">
               Receiving mobile number:{' '}
-              {displayReceivingNumber(detail.destinationValue)}
+              {displayReceivingNumber(detail.destinationValue, detail.destinationType)}
             </p>
           )}
           <p className="text-sm">Submitted: {formatZambiaOperationalTime(detail.submittedAtIso)}</p>

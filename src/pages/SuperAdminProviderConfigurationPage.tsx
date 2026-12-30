@@ -20,6 +20,7 @@ import {
   hasUnsavedProviderConfigurationChanges,
   purchaseServiceCategoryLabel,
   isCompleteCustomerProcedure,
+  documentedManualProcedureCatalog,
   isRestrictedUssdTemplate,
   methodsRequireGeneratedTemplate,
   savedProviderReviewBlockMessage,
@@ -451,7 +452,12 @@ function ProviderConfigurationDetail({ vendorCode }: { vendorCode: string }) {
       setError(validation);
       return;
     }
-    if (templateRequired && draft.ussd && !isRestrictedUssdTemplate(draft.ussd.template)) {
+    if (
+      templateRequired &&
+      draft.manualProcedure?.mode !== 'interactive_menu_root' &&
+      draft.ussd &&
+      !isRestrictedUssdTemplate(draft.ussd.template)
+    ) {
       setError('Enter an officially confirmed USSD template.');
       return;
     }
@@ -461,9 +467,19 @@ function ProviderConfigurationDetail({ vendorCode }: { vendorCode: string }) {
       const payloadDraft: ProviderConfigurationDraft = toSaveableProviderDraft({
         ...draft,
         executionMethod: compatibleLegacyExecutionMethod(draft),
-        supportedDestinationTypes: ['msisdn'],
+        supportedDestinationTypes:
+          vendorCode === 'AIRTEL-ZM' &&
+          draft.supportedDestinationTypes.includes('agent_code')
+            ? ['msisdn', 'agent_code']
+            : ['msisdn'],
         beneficiaryIdentifierTypes: ['msisdn'],
-        ussd: templateRequired
+        ussd: draft.manualProcedure?.mode === 'interactive_menu_root'
+          ? {
+              officiallyConfirmed: draft.manualProcedure.officiallyConfirmed === true,
+              template: draft.manualProcedure.entryCode,
+              placeholders: [],
+            }
+          : templateRequired
           ? {
               officiallyConfirmed: draft.ussd?.officiallyConfirmed === true,
               template: draft.ussd?.template ?? '',
@@ -472,6 +488,7 @@ function ProviderConfigurationDetail({ vendorCode }: { vendorCode: string }) {
                 : ['destination', 'amount'],
             }
           : draft.ussd,
+        manualProcedure: draft.manualProcedure ?? null,
       });
       const storedProcedure = configuration?.customerProcedure;
       if (
@@ -996,6 +1013,11 @@ function ProviderConfigurationDetail({ vendorCode }: { vendorCode: string }) {
               configuration={configuration}
               onChange={setDraft}
             />
+            <ManualProcedureSection
+              vendorCode={provider.vendorCode}
+              draft={draft}
+              onChange={setDraft}
+            />
             {templateRequired ? (
               <div className="space-y-2 rounded-xl border border-gray-100 p-3">
                 <label className="block text-xs font-semibold text-[#102025]">
@@ -1391,6 +1413,165 @@ function CustomerPaymentProcedureSection({
             {procedure.officiallyConfirmed ? 'Yes' : 'No'}
           </div>
         </dl>
+      ) : null}
+    </section>
+  );
+}
+
+function ManualProcedureSection({
+  vendorCode,
+  draft,
+  onChange,
+}: {
+  vendorCode: string;
+  draft: import('../types/cashPickupProviderConfiguration').ProviderConfigurationDraft;
+  onChange: React.Dispatch<
+    React.SetStateAction<
+      import('../types/cashPickupProviderConfiguration').ProviderConfigurationDraft
+    >
+  >;
+}) {
+  const catalog = documentedManualProcedureCatalog(vendorCode);
+  const procedure = draft.manualProcedure ?? null;
+  return (
+    <section className="space-y-2 rounded-xl border border-gray-100 p-3">
+      <h3 className="text-xs font-semibold text-[#102025]">Manual USSD procedure</h3>
+      <p className="text-xs text-gray-600">
+        Customer and Agent menus stay separate. Interactive procedures dial only the approved
+        entry code. Saving a documented draft does not activate the provider.
+      </p>
+      {catalog ? (
+        <button
+          type="button"
+          className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold"
+          onClick={() =>
+            onChange((current) => ({
+              ...current,
+              ussd: {
+                officiallyConfirmed: false,
+                template: '*115#',
+                placeholders: [],
+              },
+              manualProcedure: catalog,
+              supportedDestinationTypes:
+                vendorCode === 'AIRTEL-ZM' ? ['msisdn', 'agent_code'] : ['msisdn'],
+            }))
+          }
+        >
+          Load documented {vendorCode} menu draft
+        </button>
+      ) : (
+        <p className="text-xs text-gray-500">
+          No client-confirmed interactive procedure is available for this provider.
+        </p>
+      )}
+      {vendorCode === 'AIRTEL-ZM' ? (
+        <label className="flex items-center gap-2 text-xs text-gray-700">
+          <input
+            type="checkbox"
+            checked={draft.supportedDestinationTypes.includes('agent_code')}
+            onChange={(event) =>
+              onChange((current) => ({
+                ...current,
+                supportedDestinationTypes: event.target.checked
+                  ? ['msisdn', 'agent_code']
+                  : ['msisdn'],
+              }))
+            }
+          />
+          Allow verified Airtel Agent Code as a Booth receiving identifier
+        </label>
+      ) : null}
+      {procedure ? (
+        <div className="space-y-1 text-xs text-gray-700">
+          <div>Mode: {procedure.mode}</div>
+          <div>Entry code: {procedure.entryCode}</div>
+          <div>
+            Customer withdrawal steps: {procedure.customerWithdrawal?.steps.length ?? 0}
+          </div>
+          <div>Agent deposit steps: {procedure.agentDeposit?.steps.length ?? 0}</div>
+          <div>Agent airtime steps: {procedure.agentAirtime?.steps.length ?? 0}</div>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={procedure.officiallyConfirmed === true}
+              onChange={(event) =>
+                onChange((current) => ({
+                  ...current,
+                  manualProcedure: current.manualProcedure
+                    ? {
+                        ...current.manualProcedure,
+                        officiallyConfirmed: event.target.checked,
+                        customerWithdrawal: current.manualProcedure.customerWithdrawal
+                          ? {
+                              ...current.manualProcedure.customerWithdrawal,
+                              officiallyConfirmed: event.target.checked,
+                            }
+                          : null,
+                        agentDeposit: current.manualProcedure.agentDeposit
+                          ? {
+                              ...current.manualProcedure.agentDeposit,
+                              officiallyConfirmed: event.target.checked,
+                            }
+                          : null,
+                        agentAirtime: current.manualProcedure.agentAirtime
+                          ? {
+                              ...current.manualProcedure.agentAirtime,
+                              officiallyConfirmed: event.target.checked,
+                            }
+                          : null,
+                        customerBalanceEnquiry: current.manualProcedure.customerBalanceEnquiry
+                          ? {
+                              ...current.manualProcedure.customerBalanceEnquiry,
+                              officiallyConfirmed: event.target.checked,
+                            }
+                          : null,
+                        agentBalanceEnquiry: current.manualProcedure.agentBalanceEnquiry
+                          ? {
+                              ...current.manualProcedure.agentBalanceEnquiry,
+                              officiallyConfirmed: event.target.checked,
+                            }
+                          : null,
+                        agentLastFiveTransactions:
+                          current.manualProcedure.agentLastFiveTransactions
+                            ? {
+                                ...current.manualProcedure.agentLastFiveTransactions,
+                                officiallyConfirmed: event.target.checked,
+                              }
+                            : null,
+                      }
+                    : current.manualProcedure,
+                }))
+              }
+            />
+            Manual procedure officially confirmed
+          </label>
+          {procedure.mtnSenderReference ? (
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={procedure.mtnSenderReference.operationallyValidated === true}
+                onChange={(event) =>
+                  onChange((current) => ({
+                    ...current,
+                    manualProcedure: current.manualProcedure
+                      ? {
+                          ...current.manualProcedure,
+                          mtnSenderReference: current.manualProcedure.mtnSenderReference
+                            ? {
+                                ...current.manualProcedure.mtnSenderReference,
+                                operationallyValidated: event.target.checked,
+                              }
+                            : null,
+                        }
+                      : current.manualProcedure,
+                  }))
+                }
+              />
+              MTN sender-reference format operationally validated
+            </label>
+          ) : null}
+        </div>
       ) : null}
     </section>
   );

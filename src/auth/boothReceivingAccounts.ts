@@ -199,21 +199,25 @@ export function canApproveReceivingDestination(input: {
   destinationType: string | null;
   destinationValue: string | null;
 }): boolean {
-  return (
+  if (
     input.destinationType === 'msisdn' &&
     typeof input.destinationValue === 'string' &&
     /^\+260[1-9]\d{8}$/.test(input.destinationValue)
+  ) {
+    return true;
+  }
+  return (
+    input.destinationType === 'agent_code' &&
+    typeof input.destinationValue === 'string' &&
+    input.destinationValue.trim() !== '' &&
+    !/^TB-[A-Z]{3}-\d{6}$/i.test(input.destinationValue.trim())
   );
 }
 
 export function isHistoricalReceivingIdentifier(
   destinationType: string | null
 ): boolean {
-  return (
-    destinationType === 'bank_account' ||
-    destinationType === 'merchant_id' ||
-    destinationType === 'agent_code'
-  );
+  return destinationType === 'bank_account' || destinationType === 'merchant_id';
 }
 
 export interface BusinessOwnerApprovedProvider {

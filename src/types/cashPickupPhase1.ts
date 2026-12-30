@@ -122,7 +122,7 @@ export function identifierTypeLabel(type: string | null | undefined): string {
   if (type === 'msisdn') return 'Mobile number';
   if (type === 'bank_account') return 'Historical bank account';
   if (type === 'merchant_id') return 'Historical merchant ID';
-  if (type === 'agent_code') return 'Historical agent code';
+  if (type === 'agent_code') return 'Agent Code';
   return 'Unavailable';
 }
 
